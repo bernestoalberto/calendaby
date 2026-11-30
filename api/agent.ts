@@ -2,6 +2,9 @@ import { apiKey, runAgent } from '../agent/agent.js'
 import { googleFor } from '../agent/google.js'
 import { authenticate } from '../backend/auth.js'
 import { sharedDb } from '../backend/app.js'
+import { entitlementsFrom } from '../backend/entitlement.js'
+import { playConfigFromEnv } from '../backend/play.js'
+import { sharedStore } from '../backend/sharedStore.js'
 import { isAllowedOrigin } from '../backend/origins.js'
 import { AgentRequest, AgentResponse } from '../src/agents/remote.js'
 
@@ -36,6 +39,18 @@ export async function POST(request: Request): Promise<Response> {
   const auth = await authenticate(request)
   if (auth instanceof Response) {
     return new Response(auth.body, { status: auth.status, headers: { ...headers, 'content-type': 'application/json' } })
+  }
+
+  // The assistant is a paid feature. Not gated until Play is configured, nor for a signed-out user (local dev).
+  if (auth.userId && playConfigFromEnv()) {
+    try {
+      if (!(await entitlementsFrom(sharedStore).isEntitled(auth.userId))) {
+        return Response.json({ error: 'Subscription required' }, { status: 402, headers })
+      }
+    } catch (err) {
+      console.error('entitlement check failed', err)
+      return Response.json({ error: 'Could not check the subscription' }, { status: 503, headers })
+    }
   }
 
   const parsed = AgentRequest.safeParse(await request.json().catch(() => null))

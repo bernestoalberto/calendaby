@@ -1,24 +1,14 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
-import { handle } from 'hono/vercel'
 import { gmailImporter } from '../../agent/appointments.js'
 import { createApp, sharedDb } from '../../backend/app.js'
 import { userCalendar } from '../../backend/calendar.js'
-import { openShared, type SharedStore } from '../../backend/household.js'
+import { entitlementsFrom } from '../../backend/entitlement.js'
+import { googlePlayClient, playConfigFromEnv } from '../../backend/play.js'
+import { sharedStore } from '../../backend/sharedStore.js'
 import { isAllowedOrigin } from '../../backend/origins.js'
 
 // Same origins as api/agent.ts: the web app, plus the Capacitor shells that call us cross-origin.
-
-let opening: Promise<SharedStore> | undefined
-
-// A failed open (Turso not configured, network) is retried on the next request instead of cached.
-function sharedStore(): Promise<SharedStore> {
-  opening ??= openShared().catch((err: unknown) => {
-    opening = undefined
-    throw err
-  })
-  return opening
-}
 
 function handler() {
   const root = new Hono()
@@ -31,9 +21,14 @@ function handler() {
     }),
   )
   // route() mounts under the prefix; basePath() would not re-prefix routes createApp already registered (404).
-  root.route('/api/backend', createApp(sharedDb(), { importer: gmailImporter, calendar: userCalendar, shared: sharedStore }))
-  return handle(root)
+  // Without the PLAY_* settings nothing is gated and the subscription routes answer 503.
+  const config = playConfigFromEnv()
+  const play = config && googlePlayClient(config)
+  const entitlements = play && entitlementsFrom(sharedStore)
+  root.route('/api/backend', createApp(sharedDb(), { importer: gmailImporter, calendar: userCalendar, shared: sharedStore, entitlements, play }))
+  return root
 }
 
-export const POST = (request: Request) => handler()(request)
-export const OPTIONS = (request: Request) => handler()(request)
+// Vercel calls these with a standard Request; hono/vercel's handle() did only this and is deprecated.
+export const POST = (request: Request) => handler().fetch(request)
+export const OPTIONS = (request: Request) => handler().fetch(request)

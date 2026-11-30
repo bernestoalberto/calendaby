@@ -3,6 +3,9 @@ import { z } from 'zod'
 import type { CalEvent } from './calendar.js'
 import type { Appointment } from '../src/domain/appointments.js'
 import { authenticate, type Verifier } from './auth.js'
+import { mountEntitlement, PAID_ROUTES, requireEntitlement } from './entitlement.js'
+import type { Entitlements } from './entitlementTypes.js'
+import type { PlayClient } from './playTypes.js'
 import { openDb, type Db } from './db.js'
 import { GoogleError } from './gmail.js'
 import { operations } from './operations.js'
@@ -16,12 +19,15 @@ export interface AppOptions {
   importer?: Importer
   calendar?: (userId: string, from: number, to: number) => Promise<CalEvent[]>
   shared?: SharedProvider
+  /** When set, the paid routes answer 402 to a signed-in user without a subscription. Left out, nothing is gated. */
+  entitlements?: Entitlements
+  play?: PlayClient
 }
 
 const ImportInput = z.strictObject({ now: z.string().min(1) })
 const CalendarInput = z.strictObject({ from: z.number().int().nonnegative(), to: z.number().int().positive() })
 
-export function createApp(db: Db, { verify, importer, calendar, shared }: AppOptions = {}) {
+export function createApp(db: Db, { verify, importer, calendar, shared, entitlements, play }: AppOptions = {}) {
   const app = new Hono<Env>()
   app.use('*', async (c, next) => {
     const auth = await authenticate(c.req.raw, verify)
@@ -29,6 +35,7 @@ export function createApp(db: Db, { verify, importer, calendar, shared }: AppOpt
     c.set('userId', auth.userId)
     return next()
   })
+  if (entitlements) for (const path of PAID_ROUTES) app.use(path, requireEntitlement(entitlements))
   for (const [operationId, op] of Object.entries(operations)) {
     app.post(`/${operationId}`, async (c) => {
       const input = op.input.safeParse(await c.req.json().catch(() => null))
@@ -63,7 +70,10 @@ export function createApp(db: Db, { verify, importer, calendar, shared }: AppOpt
       return c.json({ error: err instanceof GoogleError ? err.message : 'Could not read Google Calendar' }, 502)
     }
   })
-  if (shared) mountSharing(app, shared)
+  if (shared) {
+    mountSharing(app, shared)
+    mountEntitlement(app, { provider: shared, play })
+  }
   return app
 }
 

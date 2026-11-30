@@ -1,6 +1,7 @@
 import { createHash, randomInt } from 'node:crypto'
 import { createClient, type Client } from '@libsql/client'
 import { BabyEvent } from '../src/domain/events.js'
+import { EntitlementState, type Entitlement } from './entitlementTypes.js'
 import { SettingChange, type SharedSetting } from '../src/domain/sharedSettings.js'
 
 /**
@@ -71,6 +72,10 @@ export interface SharedStore {
    * back; `more` says to ask again from `seq`.
    */
   changesSince(householdId: string, since: number, limit?: number): Promise<{ changes: SharedChange[]; seq: number; more: boolean }>
+  /** Saves what Play says about a buyer's subscription. 'token_in_use' when that purchase token already belongs to someone else. */
+  putEntitlement(entitlement: Entitlement, purchaseToken: string): Promise<'saved' | 'token_in_use'>
+  /** The user's own subscription and those of their household's members, without any token. */
+  entitlementsFor(userId: string): Promise<Entitlement[]>
 }
 
 const INVITE_TTL_MS = 48 * 3_600_000
@@ -86,8 +91,18 @@ const PROMOTE_SUCCESSOR_SQL = `UPDATE member SET role = 'owner'
   WHERE user_id = (SELECT user_id FROM member WHERE household_id = ?1 ORDER BY joined_at, user_id LIMIT 1)
     AND NOT EXISTS (SELECT 1 FROM member WHERE household_id = ?1 AND role = 'owner')`
 
+const TOKEN_OWNER_SQL = 'SELECT user_id FROM entitlement WHERE purchase_token = ?'
+const UPSERT_ENTITLEMENT_SQL = `INSERT INTO entitlement (user_id, product_id, purchase_token, state, expires_at, auto_renewing, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT (user_id) DO UPDATE SET product_id = excluded.product_id, purchase_token = excluded.purchase_token,
+    state = excluded.state, expires_at = excluded.expires_at, auto_renewing = excluded.auto_renewing, updated_at = excluded.updated_at`
+// The caller's own row and their household's. The purchase token is never selected.
+const HOUSEHOLD_ENTITLEMENTS_SQL = `SELECT user_id, product_id, state, expires_at, auto_renewing, updated_at FROM entitlement
+  WHERE user_id = ?1 OR user_id IN (SELECT user_id FROM member WHERE household_id = (SELECT household_id FROM member WHERE user_id = ?1))`
+
 const FORGET_USER_SQL = [
   'DELETE FROM member WHERE user_id = ?',
+  'DELETE FROM entitlement WHERE user_id = ?',
   'DELETE FROM invite WHERE created_by = ?',
   'DELETE FROM failed_try WHERE user_id = ?',
 ]
@@ -141,6 +156,18 @@ const MIGRATIONS: string[][] = [
       value TEXT NOT NULL,
       updated_at INTEGER NOT NULL,
       PRIMARY KEY (household_id, key)
+    )`,
+  ],
+  [
+    // docs/PLAN_SUBSCRIPTION.md. One row per buyer; the token is a secret and the UNIQUE keeps one token from two accounts.
+    `CREATE TABLE entitlement (
+      user_id TEXT PRIMARY KEY,
+      product_id TEXT NOT NULL,
+      purchase_token TEXT NOT NULL UNIQUE,
+      state TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      auto_renewing INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
     )`,
   ],
 ]
@@ -383,6 +410,28 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
         deleted: r.deleted_at !== null,
       }))
       return { changes, seq: changes.at(-1)?.seq ?? since, more: rows.length > limit }
+    },
+
+    async putEntitlement(e, purchaseToken) {
+      const owner = (await db.execute({ sql: TOKEN_OWNER_SQL, args: [purchaseToken] })).rows[0]
+      if (owner && String(owner.user_id) !== e.userId) return 'token_in_use'
+      await db.execute({
+        sql: UPSERT_ENTITLEMENT_SQL,
+        args: [e.userId, e.productId, purchaseToken, e.state, e.expiresAt, e.autoRenewing ? 1 : 0, e.updatedAt],
+      })
+      return 'saved'
+    },
+
+    async entitlementsFor(userId) {
+      const { rows } = await db.execute({ sql: HOUSEHOLD_ENTITLEMENTS_SQL, args: [userId] })
+      return rows.map((r) => ({
+        userId: String(r.user_id),
+        productId: String(r.product_id),
+        state: EntitlementState.parse(r.state),
+        expiresAt: Number(r.expires_at),
+        autoRenewing: Number(r.auto_renewing) === 1,
+        updatedAt: Number(r.updated_at),
+      }))
     },
   }
 }
