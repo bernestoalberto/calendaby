@@ -37,7 +37,7 @@ import { clock, eventDetail } from './kinds'
 import { ago, duration, formatAmount, type Unit } from './time'
 import { useSection } from './themeContext'
 
-export type QuickKind = 'feed' | 'diaper' | 'med' | 'note' | 'pump' | 'activity'
+export type QuickKind = 'feed' | 'breast' | 'diaper' | 'med' | 'note' | 'pump' | 'activity'
 
 interface Props {
   on: (feature: string) => boolean
@@ -113,9 +113,17 @@ export function Today(p: Props) {
 
       <section {...quick}>
         <QuickRow>
-          <button type="button" className={p.asleep ? 'quick sleep on' : 'quick sleep'} onClick={p.onToggleSleep}>
-            <span>{p.asleep ? <SunIcon /> : <MoonIcon />}</span>
-            {p.asleep ? 'Wake' : 'Sleep'}
+          <button type="button" className="quick feed" onClick={() => p.onQuick('feed')}>
+            <span>
+              <BottleIcon />
+            </span>
+            Bottle
+          </button>
+          <button type="button" className="quick breast" onClick={() => p.onQuick('breast')}>
+            <span>
+              <BreastIcon />
+            </span>
+            Breast
           </button>
           <button type="button" className="quick diaper" onClick={() => p.onQuick('diaper')}>
             <span>
@@ -123,11 +131,9 @@ export function Today(p: Props) {
             </span>
             Diaper
           </button>
-          <button type="button" className="quick feed" onClick={() => p.onQuick('feed')}>
-            <span>
-              <BottleIcon />
-            </span>
-            Feed
+          <button type="button" className={p.asleep ? 'quick sleep on' : 'quick sleep'} onClick={p.onToggleSleep}>
+            <span>{p.asleep ? <SunIcon /> : <MoonIcon />}</span>
+            {p.asleep ? 'Wake' : 'Sleep'}
           </button>
           <button type="button" className="quick med" onClick={() => p.onQuick('med')}>
             <span>
@@ -199,26 +205,6 @@ export function Today(p: Props) {
       {p.on('lastCards') && (
       <div className="last-grid">
         <LastCard
-          icon={<MoonIcon />}
-          tone="lilac"
-          badge={p.asleep ? <Badge tone="sage">Sleeping</Badge> : p.napsToday ? <Badge tone="lilac">Nap {p.napsToday}</Badge> : null}
-          label="Last Sleep"
-          value={
-            p.asleep && p.current
-              ? duration(p.now - p.current.start)
-              : p.lastDone?.end !== undefined
-                ? duration(p.lastDone.end - p.lastDone.start)
-                : '—'
-          }
-          detail={
-            p.asleep && p.current
-              ? `Since ${clock(p.current.start)}`
-              : p.lastDone?.end !== undefined
-                ? `${clock(p.lastDone.start)} – ${clock(p.lastDone.end)}`
-                : 'No sleep logged'
-          }
-        />
-        <LastCard
           icon={p.lastFeed?.kind === 'feed' && p.lastFeed.method === 'breast' ? <BreastIcon /> : <BottleIcon />}
           tone="oat"
           badge={p.lastFeed ? <Badge>{ago(p.now - p.lastFeed.at)}</Badge> : null}
@@ -243,6 +229,26 @@ export function Today(p: Props) {
           label="Last Diaper"
           value={p.lastDiaper ? eventDetail(p.lastDiaper, p.unit) : '—'}
           detail={p.lastDiaper ? `${clock(p.lastDiaper.at)}${p.lastDiaper.note ? ` • ${p.lastDiaper.note}` : ''}` : 'No change logged'}
+        />
+        <LastCard
+          icon={<MoonIcon />}
+          tone="lilac"
+          badge={p.asleep ? <Badge tone="sage">Sleeping</Badge> : p.napsToday ? <Badge tone="lilac">Nap {p.napsToday}</Badge> : null}
+          label="Last Sleep"
+          value={
+            p.asleep && p.current
+              ? duration(p.now - p.current.start)
+              : p.lastDone?.end !== undefined
+                ? duration(p.lastDone.end - p.lastDone.start)
+                : '—'
+          }
+          detail={
+            p.asleep && p.current
+              ? `Since ${clock(p.current.start)}`
+              : p.lastDone?.end !== undefined
+                ? `${clock(p.lastDone.start)} – ${clock(p.lastDone.end)}`
+                : 'No sleep logged'
+          }
         />
         {p.lastMed && (
           <LastCard
@@ -337,18 +343,6 @@ export function Today(p: Props) {
             </button>
           )}
         </div>
-        <div className="goal-row">
-          <span>
-            <MoonIcon width={18} height={18} /> Sleep
-          </span>
-          <span>
-            <b>{formatMinutes(p.day.sleepMinutes)}</b> / {p.sleepGoalHours}h goal
-          </span>
-        </div>
-        {p.sleepGoalNote && <p className="muted small">{p.sleepGoalNote}</p>}
-        <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={sleepGoalMin} aria-valuenow={p.day.sleepMinutes}>
-          <span style={{ width: `${Math.min(100, (p.day.sleepMinutes / sleepGoalMin) * 100)}%` }} />
-        </div>
         <div className="mini-tiles">
           <div>
             <span className="mini-icon">
@@ -391,6 +385,18 @@ export function Today(p: Props) {
               </span>
             </div>
           )}
+        </div>
+        <div className="goal-row">
+          <span>
+            <MoonIcon width={18} height={18} /> Sleep
+          </span>
+          <span>
+            <b>{formatMinutes(p.day.sleepMinutes)}</b> / {p.sleepGoalHours}h goal
+          </span>
+        </div>
+        {p.sleepGoalNote && <p className="muted small">{p.sleepGoalNote}</p>}
+        <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={sleepGoalMin} aria-valuenow={p.day.sleepMinutes}>
+          <span style={{ width: `${Math.min(100, (p.day.sleepMinutes / sleepGoalMin) * 100)}%` }} />
         </div>
       </section>
       )}

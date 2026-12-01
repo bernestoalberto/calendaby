@@ -33,7 +33,7 @@ import { duration, fromLocalInput, OZ, stopwatch, toLocalInput, type Unit } from
 // Kept out of render so the component stays pure.
 const nowMs = () => Date.now()
 
-export type LogTab = 'feed' | 'sleep' | 'diaper' | 'med' | 'note' | 'activity' | 'pump' | 'growth' | 'vaccine'
+export type LogTab = 'feed' | 'breast' | 'sleep' | 'diaper' | 'med' | 'note' | 'activity' | 'pump' | 'growth' | 'vaccine'
 
 const STEP = { oz: 0.5, ml: 10 }
 const MAX = { oz: 12, ml: 360 }
@@ -134,12 +134,14 @@ export function Logger(p: Props) {
     const extra = withNote(tags, note)
     const drafts: DraftEvent[] = []
     if (p.tab === 'feed') {
-      if (nursing) drafts.push({ ...nursing, ...extra })
       if (amount !== null) {
         const amountMl = Math.round(p.unit === 'oz' ? amount * OZ : amount)
-        drafts.push({ kind: 'feed', at, method: 'bottle', milk, amountMl: amountMl > 0 ? amountMl : undefined, ...(nursing ? {} : extra) })
+        drafts.push({ kind: 'feed', at, method: 'bottle', milk, amountMl: amountMl > 0 ? amountMl : undefined, ...extra })
       }
-      if (nursing) p.onTimer(EMPTY_TIMER)
+    }
+    if (p.tab === 'breast' && nursing) {
+      drafts.push({ ...nursing, ...extra })
+      p.onTimer(EMPTY_TIMER)
     }
     if (p.tab === 'sleep' && rangeOk) {
       drafts.push({ kind: 'sleep', at: startMs, phase: 'start' }, { kind: 'sleep', at: endMs, phase: 'end', ...extra })
@@ -176,7 +178,8 @@ export function Logger(p: Props) {
   }
 
   const canSave =
-    (p.tab === 'feed' && (nursing !== undefined || amount !== null)) ||
+    (p.tab === 'feed' && amount !== null) ||
+    (p.tab === 'breast' && nursing !== undefined) ||
     (p.tab === 'sleep' && rangeOk) ||
     (p.tab === 'diaper' && contents !== null) ||
     (p.tab === 'med' && med.trim() !== '') ||
@@ -186,7 +189,7 @@ export function Logger(p: Props) {
     (p.tab === 'growth' && hasMeasure(growth, units)) ||
     (p.tab === 'vaccine' && chosenVaccine !== undefined)
 
-  const saveLabel = { feed: 'Save Feed', sleep: 'Save Sleep', diaper: 'Save Diaper', med: 'Save Medicine', note: 'Save Note', activity: 'Save Activity', pump: 'Save Pump', growth: 'Save Growth', vaccine: 'Save Vaccine' }[p.tab]
+  const saveLabel = { feed: 'Save Bottle', breast: 'Save Nursing', sleep: 'Save Sleep', diaper: 'Save Diaper', med: 'Save Medicine', note: 'Save Note', activity: 'Save Activity', pump: 'Save Pump', growth: 'Save Growth', vaccine: 'Save Vaccine' }[p.tab]
   const awake = p.awakeSince !== undefined ? `Awake ${duration(p.now - p.awakeSince)}` : undefined
 
   return (
@@ -215,9 +218,10 @@ export function Logger(p: Props) {
           value={p.tab}
           onChange={switchTab}
           options={[
-            { value: 'feed', label: <><BottleIcon width={18} height={18} /> Nursing &amp; Bottle</> },
-            { value: 'sleep', label: <><MoonIcon width={18} height={18} /> Sleep</> },
+            { value: 'feed', label: <><BottleIcon width={18} height={18} /> Bottle</> },
+            { value: 'breast', label: <><BreastIcon width={18} height={18} /> Breast</> },
             { value: 'diaper', label: <><DiaperIcon width={18} height={18} /> Diaper</> },
+            { value: 'sleep', label: <><MoonIcon width={18} height={18} /> Sleep</> },
             { value: 'med', label: <><PillIcon width={18} height={18} /> Meds &amp; Health</> },
             ...(p.on('activities') ? [{ value: 'activity' as const, label: <><FaceIcon width={18} height={18} /> Tummy &amp; Play</> }] : []),
             ...(p.on('pumping') ? [{ value: 'pump' as const, label: <><PumpIcon width={18} height={18} /> Pump</> }] : []),
@@ -228,7 +232,7 @@ export function Logger(p: Props) {
         />
       </div>
 
-      {p.tab === 'feed' && (
+      {p.tab === 'breast' && (
         <>
           <section className="card">
             <div className="card-head">
@@ -267,6 +271,12 @@ export function Logger(p: Props) {
             </div>
           </section>
 
+          <TagsCard title="Symptoms & Tags" options={p.lists.feedTags} tags={tags} onTags={setTags} note={note} onNote={setNote} placeholder={`e.g. ${p.baby} latched well, drifted off quickly…`} />
+        </>
+      )}
+
+      {p.tab === 'feed' && (
+        <>
           <section className="card">
             <div className="card-head">
               <h3>
@@ -332,7 +342,7 @@ export function Logger(p: Props) {
               {p.asleep && p.current ? stopwatch(p.now - p.current.start) : p.awakeSince !== undefined ? stopwatch(p.now - p.awakeSince) : '00:00'}
             </span>
             <p className="muted">
-              {p.asleep && p.current ? `${p.baby} fell asleep at ${clock(p.current.start)}` : p.awakeSince !== undefined ? `Up since ${clock(p.awakeSince)}` : `Start the timer when ${p.baby} falls asleep`}
+              {p.asleep && p.current ? `${p.baby} fell asleep at ${clock(p.current.start)}` : p.awakeSince !== undefined ? `Up since ${clock(p.awakeSince)}` : `Tap Fell asleep, then pick the time`}
             </p>
             <button type="button" className={p.asleep ? 'pill sage wide' : 'pill primary wide'} onClick={p.onToggleSleep}>
               {p.asleep ? <StopIcon width={20} height={20} /> : <PlayIcon width={20} height={20} />}
@@ -589,7 +599,7 @@ export function Logger(p: Props) {
               {adjust ? (
                 <input type="datetime-local" value={time} max={toLocalInput(p.now)} onChange={(e) => setTime(e.target.value)} aria-label="When" />
               ) : (
-                <>Logged at {p.tab === 'feed' && nursing ? clock(nursing.at) : `${clock(p.now)} (Now)`}</>
+                <>Logged at {p.tab === 'breast' && nursing ? clock(nursing.at) : `${clock(p.now)} (Now)`}</>
               )}
             </span>
             <button

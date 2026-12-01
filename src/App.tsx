@@ -41,6 +41,8 @@ import { speakable } from './domain/replyBlocks'
 import { Listen } from './ui/Listen'
 import { Sheet } from './ui/controls'
 import { EditSheet, type EventEdit } from './ui/EditSheet'
+import { SleepWhen } from './ui/SleepWhen'
+import type { SleepPhase } from './domain/sleepWhen'
 import { ClockIcon, FaceIcon, ListIcon, LogoIcon, PlusIcon, ShareIcon, SparkIcon, TodayIcon } from './ui/icons'
 import { eventTitle } from './ui/kinds'
 import type { GrowthRef, Sex } from './domain/growthReference'
@@ -151,6 +153,7 @@ function Tracker({ store }: { store: SqliteEventStore }) {
   }, [tab, joinCode])
   const [logTab, setLogTab] = useState<LogTab>('feed')
   const [sheet, setSheet] = useState<'handoff' | null>(null)
+  const [sleepPrompt, setSleepPrompt] = useState<SleepPhase | null>(null)
   const [text, setText] = useState('')
   const [toast, setToast] = useState<Toast | null>(null)
   const [chat, setChat] = useState<Chat[]>([])
@@ -486,12 +489,15 @@ function Tracker({ store }: { store: SqliteEventStore }) {
     )
   }
 
+  /** Sleep and Wake ask for the time first: most sleep is logged after the baby is already down. */
   function toggleSleep() {
-    void quickLog({
-      kind: 'sleep',
-      at: nowMs(),
-      phase: asleep ? 'end' : 'start',
-    })
+    setSleepPrompt(asleep ? 'end' : 'start')
+  }
+
+  function saveSleepTime(at: number) {
+    const phase = sleepPrompt
+    setSleepPrompt(null)
+    if (phase) void quickLog({ kind: 'sleep', at, phase })
   }
 
   /** What was logged, what could not be saved and what was not understood, as one line. */
@@ -1056,6 +1062,18 @@ function Tracker({ store }: { store: SqliteEventStore }) {
             </button>
           )}
         </div>
+      )}
+
+      {sleepPrompt && (
+        <SleepWhen
+          phase={sleepPrompt}
+          baby={baby}
+          now={now}
+          startedAt={current?.start}
+          agoChoices={lists.sleepAgo.map(Number)}
+          onPick={saveSleepTime}
+          onClose={() => setSleepPrompt(null)}
+        />
       )}
 
       {editing && <EditSheet events={editing} unit={unit} types={activityTypes} onSave={saveEdit} onClose={() => setEditing(null)} />}

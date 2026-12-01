@@ -120,6 +120,12 @@ export const SEEDS: Seed[] = [
       `INSERT OR IGNORE INTO features (id, label, hint, grp, sort, enabled) SELECT 'vaccines', 'Vaccines', 'Vaccination record and the CDC schedule for the age', 'Log', COALESCE(MAX(sort), 0) + 1, 1 FROM features`,
     ],
   },
+  // The "minutes ago" choices for the sleep prompt arrived after lists-v1 shipped, so phones that ran it still receive them.
+  {
+    id: 'sleepAgo-v1',
+    since: Infinity,
+    statements: DEFAULT_LISTS.sleepAgo.map((v, i) => `INSERT OR IGNORE INTO option_list (list, value, sort) VALUES ('sleepAgo', ${sqlText(v)}, ${i})`),
+  },
   {
     id: 'activityTypes-v1',
     since: 4,

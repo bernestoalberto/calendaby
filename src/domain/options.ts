@@ -13,6 +13,7 @@ export const OPTION_LISTS = [
   { id: 'amountsMl', label: 'Bottle amounts (mL)', hint: 'Quick amounts when units are millilitres', kind: 'number' },
   { id: 'durations', label: 'Durations (minutes)', hint: 'Quick lengths for nursing and pumping', kind: 'number' },
   { id: 'activityMinutes', label: 'Activity minutes', hint: 'One-tap lengths on the Activity tab', kind: 'number' },
+  { id: 'sleepAgo', label: 'Sleep: minutes ago', hint: 'One-tap "fell asleep N min ago" choices when you tap Sleep', kind: 'number' },
   { id: 'swatches', label: 'Colour swatches', hint: 'Name|#colour, shown in Look & feel', kind: 'swatch' },
 ] as const
 
@@ -26,6 +27,7 @@ export const DEFAULT_LISTS: Record<ListId, string[]> = {
   amountsMl: ['60', '90', '120', '150', '180'],
   durations: ['3', '5', '10', '15', '30'],
   activityMinutes: ['3', '5', '10'],
+  sleepAgo: ['5', '10', '15', '30', '45'],
   swatches: [
     'Lavender|#673ab7',
     'Ocean|#1e6fd9',

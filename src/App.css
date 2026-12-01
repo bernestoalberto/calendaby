@@ -749,6 +749,7 @@ main {
 }
 
 .quick.feed > span,
+.quick.breast > span,
 .quick.note > span {
   background: var(--surface-high);
   color: var(--primary);
