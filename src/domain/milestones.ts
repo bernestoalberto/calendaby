@@ -2,9 +2,8 @@ import type { BabyEvent } from './events.js'
 import { MILESTONE_AREAS, type Milestone } from '../knowledge/milestones.js'
 
 export type MilestoneState = 'yes' | 'not_yet' | 'unsure'
-export type MilestoneEvent = Extract<BabyEvent, { kind: 'milestone' }>
 
-export interface Answer {
+interface Answer {
   state: MilestoneState
   at: number
   by: string
@@ -32,7 +31,7 @@ export function wholeMonths(birth: string | undefined, now: number): number | un
   return Math.max(0, months)
 }
 
-export interface BandItem {
+interface BandItem {
   milestone: Milestone
   state?: MilestoneState
 }
@@ -43,7 +42,7 @@ export interface Band {
   yes: number
 }
 
-export interface MilestoneView {
+interface MilestoneView {
   /** The latest checklist the baby is old enough for; undefined under the first checkpoint. */
   current?: Band
   /** The checklist coming up next. */

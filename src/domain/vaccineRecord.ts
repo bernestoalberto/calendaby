@@ -5,7 +5,7 @@ import type { VaccineType } from './vaccines.js'
 
 type Vaccine = Extract<BabyEvent, { kind: 'vaccine' }>
 
-export interface RecordedDose {
+interface RecordedDose {
   id: string
   at: number
   label: string
@@ -22,12 +22,12 @@ export interface ListedMatch {
   doses: number
 }
 
-export interface ScheduleRow {
+interface ScheduleRow {
   label: string
   items: { text: string; matches: ListedMatch[] }[]
 }
 
-export interface VaccineView {
+interface VaccineView {
   recorded: RecordedDose[]
   /** The visit at or before the baby's age and the next one, as the CDC schedule lists them. Empty without an age. */
   rows: ScheduleRow[]

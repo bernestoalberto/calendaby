@@ -14,85 +14,94 @@ function measureParts(e: Extract<BabyEvent, { kind: 'measure' }>, unit: Unit): s
   })
 }
 
+type Kind = BabyEvent['kind']
+type Of<K extends Kind> = Extract<BabyEvent, { kind: K }>
+/** One rule per event kind, so adding a kind is a compile error until every table covers it. */
+type Rules<Args extends unknown[]> = { [K in Kind]: (e: Of<K>, ...args: Args) => string }
+
+/** The table's rule for this event's kind. The cast is safe because the key is the event's own kind. */
+function rule<Args extends unknown[]>(table: Rules<Args>, e: BabyEvent): (e: BabyEvent, ...args: Args) => string {
+  return table[e.kind] as (e: BabyEvent, ...args: Args) => string
+}
+
+const withMinutes = (min?: number) => (min ? ` · ${min}m` : '')
+const withAmount = (ml: number | undefined, unit: Unit) => (ml ? ` · ${formatAmount(ml, unit)}` : '')
+
+function feedTitle(e: Of<'feed'>, unit: Unit): string {
+  if (e.method === 'solids') return 'Solids'
+  if (e.method !== 'breast') return `Bottle${withAmount(e.amountMl, unit)}`
+  if (e.durationMin) return `Nursing${withMinutes(e.durationMin)}`
+  return `Nursing${e.side ? `, ${e.side}` : ''}`
+}
+
+const TITLES: Rules<[Unit, ActivityType[]]> = {
+  feed: feedTitle,
+  sleep: (e) => (e.phase === 'start' ? 'Fell asleep' : 'Woke up'),
+  diaper: (e) => (e.contents === 'both' ? 'Diaper · wet + dirty' : `Diaper · ${e.contents}`),
+  med: (e) => `${titleCase(e.name)}${e.doseMl ? ` · ${e.doseMl} ml` : ''}`,
+  note: (e) => e.note,
+  activity: (e, _unit, types) => `${activityLabel(types, e.type)}${withMinutes(e.durationMin)}`,
+  pump: (e, unit) => `Pumped${withAmount(e.amountMl, unit)}`,
+  measure: (e, unit) => `Growth · ${measureParts(e, unit).join(', ')}`,
+  milestone: (e) => e.text,
+  vaccine: (e) => `${e.label}${e.dose ? ` · dose ${e.dose}` : ''}`,
+}
+
 export function eventTitle(e: BabyEvent, unit: Unit = 'ml', types: ActivityType[] = DEFAULT_ACTIVITY_TYPES): string {
-  switch (e.kind) {
-    case 'feed':
-      if (e.method === 'breast') return `Nursing${e.durationMin ? ` · ${e.durationMin}m` : e.side ? `, ${e.side}` : ''}`
-      if (e.method === 'solids') return 'Solids'
-      return `Bottle${e.amountMl ? ` · ${formatAmount(e.amountMl, unit)}` : ''}`
-    case 'sleep':
-      return e.phase === 'start' ? 'Fell asleep' : 'Woke up'
-    case 'diaper':
-      return e.contents === 'both' ? 'Diaper · wet + dirty' : `Diaper · ${e.contents}`
-    case 'med':
-      return `${titleCase(e.name)}${e.doseMl ? ` · ${e.doseMl} ml` : ''}`
-    case 'note':
-      return e.note
-    case 'activity':
-      return `${activityLabel(types, e.type)}${e.durationMin ? ` · ${e.durationMin}m` : ''}`
-    case 'pump':
-      return `Pumped${e.amountMl ? ` · ${formatAmount(e.amountMl, unit)}` : ''}`
-    case 'measure':
-      return `Growth · ${measureParts(e, unit).join(', ')}`
-    case 'milestone':
-      return e.text
-    case 'vaccine':
-      return `${e.label}${e.dose ? ` · dose ${e.dose}` : ''}`
-  }
+  return rule(TITLES, e)(e, unit, types)
+}
+
+const FEED_HEADINGS = { breast: 'Nursing Feed', solids: 'Solids', bottle: 'Bottle Feed' } as const
+
+const HEADINGS: Rules<[ActivityType[]]> = {
+  feed: (e) => FEED_HEADINGS[e.method === 'breast' || e.method === 'solids' ? e.method : 'bottle'],
+  sleep: (e) => (e.phase === 'start' ? 'Fell Asleep' : 'Woke Up'),
+  diaper: () => 'Diaper Change',
+  med: (e) => titleCase(e.name),
+  note: () => 'Note',
+  activity: (e, types) => activityLabel(types, e.type),
+  pump: () => 'Pumping',
+  measure: () => 'Growth',
+  milestone: () => 'Milestone',
+  vaccine: () => 'Vaccine',
 }
 
 export function eventHeading(e: BabyEvent, types: ActivityType[] = DEFAULT_ACTIVITY_TYPES): string {
-  switch (e.kind) {
-    case 'feed':
-      return e.method === 'breast' ? 'Nursing Feed' : e.method === 'solids' ? 'Solids' : 'Bottle Feed'
-    case 'sleep':
-      return e.phase === 'start' ? 'Fell Asleep' : 'Woke Up'
-    case 'diaper':
-      return 'Diaper Change'
-    case 'med':
-      return titleCase(e.name)
-    case 'note':
-      return 'Note'
-    case 'activity':
-      return activityLabel(types, e.type)
-    case 'pump':
-      return 'Pumping'
-    case 'measure':
-      return 'Growth'
-    case 'milestone':
-      return 'Milestone'
-    case 'vaccine':
-      return 'Vaccine'
+  return rule(HEADINGS, e)(e, types)
+}
+
+const MILK_NAMES = { formula: 'Formula', breastmilk: 'Breast milk' } as const
+
+function feedDetail(e: Of<'feed'>, unit: Unit): string {
+  if (e.method === 'solids') return 'Solids'
+  if (e.method === 'breast') {
+    if (e.durationMin) return `Total duration: ${e.durationMin} mins`
+    return e.side ? `${titleCase(e.side)} side` : 'Nursing'
   }
+  const milk = e.milk === 'formula' || e.milk === 'breastmilk' ? MILK_NAMES[e.milk] : 'Bottle'
+  return e.amountMl ? `${milk} · ${formatAmount(e.amountMl, unit)}` : milk
+}
+
+function pumpDetail(e: Of<'pump'>, unit: Unit): string {
+  const parts = [e.amountMl ? formatAmount(e.amountMl, unit) : '', e.side ? `${titleCase(e.side)} side` : '', e.durationMin ? `${e.durationMin} mins` : '']
+  return parts.filter(Boolean).join(' · ') || 'Logged'
+}
+
+const DETAILS: Rules<[Unit]> = {
+  feed: feedDetail,
+  sleep: () => '',
+  diaper: (e) => (e.contents === 'both' ? 'Wet & Dirty' : titleCase(e.contents)),
+  med: (e) => (e.doseMl ? `${e.doseMl} ml` : 'Given'),
+  note: () => '',
+  activity: (e) => (e.durationMin ? `${e.durationMin} mins` : 'Logged'),
+  pump: pumpDetail,
+  measure: (e, unit) => measureParts(e, unit).join(' · '),
+  milestone: (e) => STATE_TEXT[e.state],
+  vaccine: (e) => [e.place, e.lot ? `Lot ${e.lot}` : ''].filter(Boolean).join(' · ') || 'Given',
 }
 
 export function eventDetail(e: BabyEvent, unit: Unit): string {
-  switch (e.kind) {
-    case 'feed': {
-      if (e.method === 'breast') return e.durationMin ? `Total duration: ${e.durationMin} mins` : e.side ? `${titleCase(e.side)} side` : 'Nursing'
-      if (e.method === 'solids') return 'Solids'
-      const milk = e.milk === 'formula' ? 'Formula' : e.milk === 'breastmilk' ? 'Breast milk' : 'Bottle'
-      return e.amountMl ? `${milk} · ${formatAmount(e.amountMl, unit)}` : milk
-    }
-    case 'diaper':
-      return e.contents === 'both' ? 'Wet & Dirty' : titleCase(e.contents)
-    case 'med':
-      return e.doseMl ? `${e.doseMl} ml` : 'Given'
-    case 'activity':
-      return e.durationMin ? `${e.durationMin} mins` : 'Logged'
-    case 'pump': {
-      const parts = [e.amountMl ? formatAmount(e.amountMl, unit) : '', e.side ? `${titleCase(e.side)} side` : '', e.durationMin ? `${e.durationMin} mins` : '']
-      return parts.filter(Boolean).join(' · ') || 'Logged'
-    }
-    case 'measure':
-      return measureParts(e, unit).join(' · ')
-    case 'milestone':
-      return STATE_TEXT[e.state]
-    case 'vaccine':
-      return [e.place, e.lot ? `Lot ${e.lot}` : ''].filter(Boolean).join(' · ') || 'Given'
-    default:
-      return ''
-  }
+  return rule(DETAILS, e)(e, unit)
 }
 
 export function clock(ms: number): string {

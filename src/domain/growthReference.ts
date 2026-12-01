@@ -2,7 +2,7 @@
 // by the CDC at https://www.cdc.gov/growthcharts/who-data-files.htm). Do not edit by hand.
 // Weight is in kilograms, length and head circumference in centimetres. L, M and S are the WHO LMS parameters.
 export type Sex = 'boy' | 'girl'
-export type GrowthKind = 'weight' | 'length' | 'head'
+type GrowthKind = 'weight' | 'length' | 'head'
 export type GrowthRef = [sex: Sex, kind: GrowthKind, month: number, l: number, m: number, s: number]
 
 export const WHO_GROWTH_REFERENCE: GrowthRef[] = [

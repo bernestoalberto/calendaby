@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { Share } from '@capacitor/share'
 
-export type ShareResult = 'shared' | 'cancelled' | 'copied'
+type ShareResult = 'shared' | 'cancelled' | 'copied'
 
 function cancelled(err: unknown): boolean {
   if (err instanceof DOMException) return err.name === 'AbortError'

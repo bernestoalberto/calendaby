@@ -2,7 +2,7 @@ import { mo } from './guidance.js'
 import type { SourceId } from './sources.js'
 
 export type Checkup = { at: number; label: string; vaccines: string[] }
-export type CheckupSchedule = { name: string; note: string; visits: Checkup[]; sources: SourceId[] }
+type CheckupSchedule = { name: string; note: string; visits: Checkup[]; sources: SourceId[] }
 
 /**
  * Visit ages follow the AAP schedule as published by MedlinePlus. Vaccines follow the CDC schedule in effect

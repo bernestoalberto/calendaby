@@ -1,9 +1,9 @@
 import { mo } from './guidance.js'
 import type { SourceId } from './sources.js'
 
-export type Urgency = 'emergency' | 'call-now' | 'call-soon'
+type Urgency = 'emergency' | 'call-now' | 'call-soon'
 
-export type RedFlag = {
+type RedFlag = {
   id: string
   urgency: Urgency
   from: number
@@ -113,7 +113,7 @@ const DOSING = /\bdos(e|age|ing)\b|how (much|many) .*(tylenol|motrin|advil|aceta
 export const DOSING_REPLY =
   'I cannot give medicine doses. The right dose depends on weight and the exact product, so ask the pediatrician or a pharmacist. Under 3 months, call the pediatrician before giving any medicine. Never give aspirin unless the doctor says so.'
 
-export type Screen = { flags: RedFlag[]; dosing: boolean }
+type Screen = { flags: RedFlag[]; dosing: boolean }
 
 /** Keyword safety net over a parent's message; the agent also gets the full list via its tool. */
 export function screen(text: string, ageWeeks?: number): Screen {

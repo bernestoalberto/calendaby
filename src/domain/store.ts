@@ -13,14 +13,14 @@ import { DEFAULT_LISTS, OPTION_LISTS, optionProblem, type ListId } from './optio
 import { SEEDS, type Seed } from './seeds'
 import { isSharedKey, SHARED_KEYS, type SettingChange, type SharedSetting } from './sharedSettings'
 
-export interface EventStore {
+interface EventStore {
   list(): BabyEvent[]
   append(draft: DraftEvent, loggedBy: string): Promise<BabyEvent>
   remove(id: string): Promise<void>
 }
 
 /** Two events of the same kind within this window are treated as one. */
-export const DUPLICATE_WINDOW_MS = 2 * 60 * 1000
+const DUPLICATE_WINDOW_MS = 2 * 60 * 1000
 
 export class DuplicateEventError extends Error {
   readonly existing: BabyEvent
@@ -31,16 +31,17 @@ export class DuplicateEventError extends Error {
   }
 }
 
-export function findDuplicate(events: BabyEvent[], draft: DraftEvent): BabyEvent | undefined {
-  return events.find(
-    (e) =>
-      e.kind === draft.kind &&
-      Math.abs(e.at - draft.at) < DUPLICATE_WINDOW_MS &&
-      (e.kind !== 'sleep' || draft.kind !== 'sleep' || e.phase === draft.phase) &&
-      (e.kind !== 'activity' || draft.kind !== 'activity' || e.type === draft.type) &&
-      (e.kind !== 'milestone' || draft.kind !== 'milestone' || (e.milestoneId === draft.milestoneId && e.state === draft.state)) &&
-      (e.kind !== 'vaccine' || draft.kind !== 'vaccine' || (e.vaccineId === draft.vaccineId && e.dose === draft.dose)),
-  )
+/** Same kind of event and, where a kind has one, the same thing being recorded (phase, activity, milestone, dose). */
+function sameSubject(e: BabyEvent, draft: DraftEvent): boolean {
+  if (e.kind === 'sleep' && draft.kind === 'sleep') return e.phase === draft.phase
+  if (e.kind === 'activity' && draft.kind === 'activity') return e.type === draft.type
+  if (e.kind === 'milestone' && draft.kind === 'milestone') return e.milestoneId === draft.milestoneId && e.state === draft.state
+  if (e.kind === 'vaccine' && draft.kind === 'vaccine') return e.vaccineId === draft.vaccineId && e.dose === draft.dose
+  return true
+}
+
+function findDuplicate(events: BabyEvent[], draft: DraftEvent): BabyEvent | undefined {
+  return events.find((e) => e.kind === draft.kind && Math.abs(e.at - draft.at) < DUPLICATE_WINDOW_MS && sameSubject(e, draft))
 }
 
 // crypto.randomUUID exists only on https or localhost; getRandomValues works everywhere.
@@ -208,13 +209,13 @@ const LIST_MILESTONES_SQL = 'SELECT id, age_months AS ageMonths, area, text, sor
 const LIST_GROWTH_REFERENCE_SQL = 'SELECT sex, kind, month, l, m, s FROM growth_reference ORDER BY sex, kind, month'
 
 /** What a phone has to send: events to upload, ids to delete, and the outbox rows these came from. */
-export interface PendingBatch {
+interface PendingBatch {
   events: BabyEvent[]
   deleted: string[]
   sent: { n: number; id: string }[]
 }
 
-export interface RemoteChange {
+interface RemoteChange {
   event: BabyEvent
   deleted: boolean
 }

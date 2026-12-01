@@ -1,4 +1,4 @@
-export interface OpenLink {
+interface OpenLink {
   joinCode?: string
 }
 

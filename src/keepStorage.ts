@@ -1,4 +1,4 @@
-export type StorageAnswer = 'kept' | 'refused' | 'unsupported'
+type StorageAnswer = 'kept' | 'refused' | 'unsupported'
 
 /**
  * Asks the browser not to clear this site's saved data (the log lives in it) when space runs low or the app has not been

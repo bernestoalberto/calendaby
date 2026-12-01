@@ -14,7 +14,7 @@ import { mountSharing, type Env, type SharedProvider } from './sharing.js'
 /** Finds proposed appointments in the user's mail. Injected so tests never touch Gmail or a model. */
 export type Importer = (userId: string, now: string) => Promise<Appointment[]>
 
-export interface AppOptions {
+interface AppOptions {
   verify?: Verifier
   importer?: Importer
   calendar?: (userId: string, from: number, to: number) => Promise<CalEvent[]>
@@ -80,5 +80,6 @@ export function createApp(db: Db, { verify, importer, calendar, shared, entitlem
 let sharedDbInstance: Db | undefined
 
 export function sharedDb(): Db {
-  return (sharedDbInstance ??= openDb())
+  sharedDbInstance ??= openDb()
+  return sharedDbInstance
 }

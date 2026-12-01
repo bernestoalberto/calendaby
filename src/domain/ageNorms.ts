@@ -8,8 +8,6 @@ export type AgeNorm = {
   napsHigh: number
 }
 
-export const AGE_NORMS_SOURCE = 'Typical ranges from common pediatric sleep guidance. Every baby differs; confirm with your pediatrician.'
-
 /** Seed for a fresh database. Rows already stored are never overwritten. */
 export const DEFAULT_AGE_NORMS: AgeNorm[] = [
   { fromWeeks: 0, toWeeks: 4, wakeMinLow: 35, wakeMinHigh: 60, napsLow: 4, napsHigh: 8 },

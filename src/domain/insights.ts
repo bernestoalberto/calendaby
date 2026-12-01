@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { SOURCES, type Source, type SourceId } from '../knowledge/sources.js'
 import type { BabyEvent } from './events.js'
 
-export const INSIGHT_TOPICS = ['growth', 'milestones', 'sleep', 'rhythm', 'health'] as const
-export type InsightTopic = (typeof INSIGHT_TOPICS)[number]
+const INSIGHT_TOPICS = ['growth', 'milestones', 'sleep', 'rhythm', 'health'] as const
+type InsightTopic = (typeof INSIGHT_TOPICS)[number]
 
 /** Topics that make a claim about the baby's health or development and so must cite a source. */
 const NEEDS_SOURCE: readonly InsightTopic[] = ['growth', 'milestones', 'health']
@@ -58,11 +58,11 @@ export function sanitizeInsights(raw: unknown): InsightCard[] {
   return out
 }
 
-export const HOUR = 3_600_000
+const HOUR = 3_600_000
 /** Fewest hours between two runs when something changed. */
-export const MIN_GAP_HOURS = 6
+const MIN_GAP_HOURS = 6
 /** A run happens at least this often while there is data to talk about. */
-export const MAX_GAP_HOURS = 24
+const MAX_GAP_HOURS = 24
 
 /**
  * What the insights are about: how many measurements and milestone answers there are, the newest of each, and the

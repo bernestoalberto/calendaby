@@ -9,21 +9,27 @@ import { SettingChange, type SharedSetting } from '../src/domain/sharedSettings.
  * signs in with their own account; the server maps the verified user to a household and passes that id to the event
  * methods, never one taken from the request body.
  */
-export interface SharedChange {
+/** A text column as a string. A database value of any other type means the schema drifted, so fail loudly. */
+function text(value: unknown): string {
+  if (typeof value === 'string') return value
+  throw new TypeError(`Expected a text column, got ${typeof value}`)
+}
+
+interface SharedChange {
   event: BabyEvent
   seq: number
   updatedAt: number
   deleted: boolean
 }
 
-export interface Member {
+interface Member {
   userId: string
   name: string
   role: 'owner' | 'member'
   joinedAt: number
 }
 
-export type InviteProblem = 'invalid' | 'too_many_attempts' | 'owner_leaving' | 'not_owner'
+type InviteProblem = 'invalid' | 'too_many_attempts' | 'owner_leaving' | 'not_owner'
 
 /** A problem the caller can show the parent. The message never says whether a code existed, expired or was used. */
 export class HouseholdError extends Error {
@@ -176,9 +182,12 @@ async function migrate(db: Client): Promise<void> {
   await db.execute('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
   const { rows } = await db.execute('SELECT MAX(version) AS v FROM schema_version')
   const done = Number(rows[0]?.v ?? 0)
-  for (let v = done; v < MIGRATIONS.length; v++) {
-    await db.batch([...MIGRATIONS[v], { sql: 'INSERT INTO schema_version (version) VALUES (?)', args: [v + 1] }], 'write')
-  }
+  // One ordered batch (a single transaction): either every pending migration applies or none does.
+  const pending = MIGRATIONS.slice(done).flatMap((statements, i) => [
+    ...statements,
+    { sql: 'INSERT INTO schema_version (version) VALUES (?)', args: [done + i + 1] },
+  ])
+  if (pending.length) await db.batch(pending, 'write')
 }
 
 // Phones and messaging apps swap the hyphen for an en dash, a non-breaking hyphen or a space, so only letters and digits count.
@@ -204,7 +213,7 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
 
   const householdOf = async (userId: string) => {
     const { rows } = await db.execute({ sql: 'SELECT household_id FROM member WHERE user_id = ?', args: [userId] })
-    return rows[0] ? String(rows[0].household_id) : undefined
+    return rows[0] ? text(rows[0].household_id) : undefined
   }
 
   const members = async (householdId: string): Promise<Member[]> => {
@@ -213,8 +222,8 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
       args: [householdId],
     })
     return rows.map((r) => ({
-      userId: String(r.user_id),
-      name: String(r.name),
+      userId: text(r.user_id),
+      name: text(r.name),
       role: r.role === 'owner' ? 'owner' : 'member',
       joinedAt: Number(r.joined_at),
     }))
@@ -268,7 +277,7 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
       console.warn('invite refused', { reason: await refusalReason(code), user: userId.slice(-6) })
       throw new HouseholdError('invalid', 'That code did not work. Ask for a new one.')
     }
-    return String(rows[0].household_id)
+    return text(rows[0].household_id)
   }
 
   return {
@@ -277,7 +286,7 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
     ensureHousehold,
 
     async createInvite(householdId, createdBy) {
-      const owner = (await members(householdId)).find((m) => m.userId === createdBy && m.role === 'owner')
+      const owner = (await members(householdId)).some((m) => m.userId === createdBy && m.role === 'owner')
       if (!owner) throw new HouseholdError('not_owner', 'Only the owner can invite')
       const code = newCode()
       const expiresAt = now() + INVITE_TTL_MS
@@ -395,7 +404,7 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
         )
       }
       const { rows } = await db.execute({ sql: 'SELECT key, value FROM household_setting WHERE household_id = ? ORDER BY key', args: [householdId] })
-      return rows.map((r) => ({ key: String(r.key) as SharedSetting['key'], value: String(r.value) }))
+      return rows.map((r) => ({ key: text(r.key) as SharedSetting['key'], value: text(r.value) }))
     },
 
     async changesSince(householdId, since, limit = 500) {
@@ -404,7 +413,7 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
         args: [householdId, since, limit + 1],
       })
       const changes = rows.slice(0, limit).map((r) => ({
-        event: BabyEvent.parse(JSON.parse(String(r.body))),
+        event: BabyEvent.parse(JSON.parse(text(r.body))),
         seq: Number(r.seq),
         updatedAt: Number(r.updated_at),
         deleted: r.deleted_at !== null,
@@ -414,7 +423,7 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
 
     async putEntitlement(e, purchaseToken) {
       const owner = (await db.execute({ sql: TOKEN_OWNER_SQL, args: [purchaseToken] })).rows[0]
-      if (owner && String(owner.user_id) !== e.userId) return 'token_in_use'
+      if (owner && text(owner.user_id) !== e.userId) return 'token_in_use'
       await db.execute({
         sql: UPSERT_ENTITLEMENT_SQL,
         args: [e.userId, e.productId, purchaseToken, e.state, e.expiresAt, e.autoRenewing ? 1 : 0, e.updatedAt],
@@ -425,8 +434,8 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
     async entitlementsFor(userId) {
       const { rows } = await db.execute({ sql: HOUSEHOLD_ENTITLEMENTS_SQL, args: [userId] })
       return rows.map((r) => ({
-        userId: String(r.user_id),
-        productId: String(r.product_id),
+        userId: text(r.user_id),
+        productId: text(r.product_id),
         state: EntitlementState.parse(r.state),
         expiresAt: Number(r.expires_at),
         autoRenewing: Number(r.auto_renewing) === 1,

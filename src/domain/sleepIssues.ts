@@ -2,7 +2,7 @@ import { dailyStats } from './analytics.js'
 import type { BabyEvent } from './events.js'
 import { formatMinutes } from './summary.js'
 
-export type SleepIssueKind = 'double_start' | 'orphan_end' | 'too_long' | 'still_open' | 'day_total'
+type SleepIssueKind = 'double_start' | 'orphan_end' | 'too_long' | 'still_open' | 'day_total'
 
 export interface SleepIssue {
   /** Stable for the same problem, so a notification is sent once. */
@@ -15,11 +15,11 @@ export interface SleepIssue {
 }
 
 /** A single stretch longer than this is more likely a missed wake-up than real sleep. */
-export const LONGEST_STRETCH_H = 18
+const LONGEST_STRETCH_H = 18
 /** Still "asleep" after this long with no wake-up logged. */
-export const OPEN_TOO_LONG_H = 14
+const OPEN_TOO_LONG_H = 14
 /** More than this in one calendar day cannot be right: sleep was logged twice or a wake-up was missed. */
-export const DAY_TOTAL_H = 20
+const DAY_TOTAL_H = 20
 
 const HOUR_MS = 3_600_000
 const clock = (ms: number) => new Date(ms).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })

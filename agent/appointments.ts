@@ -5,9 +5,9 @@ import { gmailMailbox, googleAccessToken, type Mail } from '../backend/gmail.js'
 import type { Appointment } from '../src/domain/appointments.js'
 import { pickModel } from './agent.js'
 
-export type Complete = (system: string, prompt: string) => Promise<string>
+type Complete = (system: string, prompt: string) => Promise<string>
 
-export const SEARCH =
+const SEARCH =
   'newer_than:90d (appointment OR "your visit" OR "well visit" OR pediatric OR pediatrician OR clinic OR "scheduled for")'
 
 const SYSTEM = `

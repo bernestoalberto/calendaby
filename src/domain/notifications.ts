@@ -2,7 +2,7 @@ import { NIGHT_END_HOUR, NIGHT_START_HOUR, type NapForecast } from './analytics.
 import type { BabyEvent } from './events.js'
 import type { LogGap } from './logReminder.js'
 import type { Tonight } from './outlook.js'
-import { diaperForecast, feedForecast, sleepForecast, type FeedForecast } from './predictions.js'
+import { clockText, diaperForecast, feedForecast, sleepForecast, type FeedForecast } from './predictions.js'
 import { formatMinutes, sleepSessions } from './summary.js'
 
 export interface NapAlert {
@@ -23,7 +23,7 @@ export const NO_LOGS_ID = 108
 export const ALL_ALERT_IDS = [NAP_SOON_ID, NAP_DUE_ID, WAKE_SOON_ID, FEED_DUE_ID, DIAPER_CHECK_ID, BRIEFING_ID, SLEEP_CHECK_ID, NO_LOGS_ID] as const
 
 /** The `features` row that switches each alert on or off. */
-export const ALERT_FEATURE: Record<number, string> = {
+const ALERT_FEATURE: Record<number, string> = {
   [NAP_SOON_ID]: 'alertWindDown',
   [NAP_DUE_ID]: 'alertNapDue',
   [WAKE_SOON_ID]: 'alertWake',
@@ -52,10 +52,6 @@ export function sleepCheckAlert(baby: string, start: number, usualNapMin: number
     title: `${baby}: still asleep?`,
     body: `Asleep since ${clockText(start)}. If ${baby} is up, log the wake-up so the sleep totals stay right.`,
   }
-}
-
-function clockText(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
 function isDaytime(ms: number): boolean {

@@ -17,8 +17,8 @@ const EVENTS = {
 } as const
 
 type Events = typeof EVENTS
-export type EventName = keyof Events
-export type EventParams<N extends EventName> = { [K in keyof Events[N]]: Events[N][K] extends readonly (infer V)[] ? V : never }
+type EventName = keyof Events
+type EventParams<N extends EventName> = { [K in keyof Events[N]]: Events[N][K] extends readonly (infer V)[] ? V : never }
 
 /** The phone apps do not measure anything; the switch in Profile is only shown on the web. */
 export const analyticsAvailable = !Capacitor.isNativePlatform()

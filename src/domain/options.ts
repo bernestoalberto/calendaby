@@ -3,8 +3,6 @@
  * values of the numbers they can tune. The rows live in SQLite; these are only the seed for a fresh database and the
  * rules for what a row may hold. Seeds never overwrite what is stored.
  */
-export type OptionKind = 'text' | 'number' | 'swatch'
-
 export const OPTION_LISTS = [
   { id: 'feedTags', label: 'Feed tags', hint: 'Quick notes on a feed', kind: 'text' },
   { id: 'diaperTags', label: 'Diaper tags', hint: 'Quick notes on a diaper change', kind: 'text' },
@@ -48,10 +46,6 @@ export const DEFAULT_SETTINGS = {
   sleepGoalHours: '14',
   briefingTime: '07:30',
 } as const
-
-export function isListId(id: string): id is ListId {
-  return OPTION_LISTS.some((l) => l.id === id)
-}
 
 /** The problem with a value for a list, or undefined when it is fine. */
 export function optionProblem(list: ListId, raw: string): string | undefined {

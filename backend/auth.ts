@@ -3,7 +3,7 @@ import { verifyToken } from '@clerk/backend'
 /** Returns the Clerk user id for a valid session token, or null. */
 export type Verifier = (token: string) => Promise<string | null>
 
-export function clerkVerifier(secretKey: string): Verifier {
+function clerkVerifier(secretKey: string): Verifier {
   return async (token) => {
     try {
       const claims = await verifyToken(token, { secretKey })

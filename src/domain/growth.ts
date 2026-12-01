@@ -58,7 +58,7 @@ export function series(events: BabyEvent[], m: Measure): MeasurePoint[] {
     .sort((a, b) => a.at - b.at)
 }
 
-export interface Latest {
+interface Latest {
   at: number
   value: number
   /** Change since the reading before it, when there is one. */
@@ -155,7 +155,7 @@ export const SEX_CHOICES: { value: Sex; label: string }[] = [
   { value: 'boy', label: 'Boy' },
 ]
 
-export interface GrowthReading {
+interface GrowthReading {
   date: string
   value: number
   /** Where it falls among babies of that age and sex (0 to 100), when the sex and birth date are known and the baby is under 24 months. */
@@ -163,7 +163,7 @@ export interface GrowthReading {
   ageMonths?: number
 }
 
-export interface GrowthLine {
+interface GrowthLine {
   measure: Measure
   unit: 'kg' | 'cm'
   latest: GrowthReading
@@ -173,7 +173,7 @@ export interface GrowthLine {
   history: GrowthReading[]
 }
 
-export interface GrowthReport {
+interface GrowthReport {
   lines: GrowthLine[]
   percentiles: 'WHO growth standards' | 'not available: needs the baby sex and birth date, and a baby under 24 months'
 }

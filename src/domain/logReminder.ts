@@ -8,7 +8,7 @@ const HOUR = 3_600_000
 export type LogGapSetting = 'off' | 'auto' | number
 
 export const LOG_GAP_CHOICES: LogGapSetting[] = ['auto', 2, 3, 4, 6, 'off']
-export const DEFAULT_LOG_GAP: LogGapSetting = 'auto'
+const DEFAULT_LOG_GAP: LogGapSetting = 'auto'
 const FALLBACK_HOURS = 3
 
 export function parseLogGap(stored: string | undefined): LogGapSetting {

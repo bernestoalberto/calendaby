@@ -5,9 +5,9 @@ import { feedForecast } from './predictions.js'
 import { formatMinutes, sleepSessions, type SleepSession } from './summary.js'
 
 /** Where a range came from: the baby's own logs, the age table, or both when there is little data. */
-export type Basis = 'own' | 'age' | 'blend'
+type Basis = 'own' | 'age' | 'blend'
 
-export interface OutlookItem {
+interface OutlookItem {
   id: 'nap' | 'wake' | 'feed' | 'bedtime'
   title: string
   from: number

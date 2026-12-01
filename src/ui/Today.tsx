@@ -37,7 +37,7 @@ import { clock, eventDetail } from './kinds'
 import { ago, duration, formatAmount, type Unit } from './time'
 import { useSection } from './themeContext'
 
-export type QuickKind = 'feed' | 'breast' | 'diaper' | 'med' | 'note' | 'pump' | 'activity'
+type QuickKind = 'feed' | 'breast' | 'diaper' | 'med' | 'note' | 'pump' | 'activity'
 
 interface Props {
   on: (feature: string) => boolean
@@ -531,7 +531,7 @@ function LastCard(props: {
   )
 }
 
-function NapCard(p: Props) {
+function NapCard(p: Pick<Props, 'asleep' | 'baby' | 'current' | 'forecast' | 'now'>) {
   const sec = useSection('nap')
   const f = p.forecast
   if (p.asleep && p.current) {
@@ -618,7 +618,7 @@ function NapCard(p: Props) {
 }
 
 // Three items at most and advice behind a tap, so the screen stays calm.
-function ComingUp(p: Props) {
+function ComingUp(p: Pick<Props, 'on' | 'baby' | 'now' | 'outlook' | 'checkup' | 'onAsk'>) {
   const [open, setOpen] = useState<string>()
   const sec = useSection('advice')
   const items = p.outlook.items.slice(0, 3)

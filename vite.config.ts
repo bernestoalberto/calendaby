@@ -1,10 +1,33 @@
 /// <reference types="vitest/config" />
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { gmailImporter } from './agent/appointments.ts'
 import { createApp, sharedDb } from './backend/app.ts'
 import { userCalendar } from './backend/calendar.ts'
+
+/** Dev middleware: turns a Node request into a Fetch Request (forwarding the given headers), calls `handle`, writes its JSON reply. */
+function jsonHandler(
+  fallbackUrl: string,
+  headersFor: (req: IncomingMessage) => Record<string, string>,
+  handle: (request: Request) => Promise<Response>,
+) {
+  return async (req: IncomingMessage, res: ServerResponse) => {
+    const chunks: Buffer[] = []
+    for await (const chunk of req) chunks.push(chunk as Buffer)
+    const out = await handle(
+      new Request(`http://localhost${req.url ?? fallbackUrl}`, {
+        method: req.method,
+        headers: headersFor(req),
+        body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
+      }),
+    )
+    res.statusCode = out.status
+    res.setHeader('content-type', 'application/json')
+    res.end(await out.text())
+  }
+}
 
 /** Local dev: serve /api/agent with the same function Vercel runs, so no second process is needed. */
 function vercelApi(): Plugin {
@@ -13,39 +36,19 @@ function vercelApi(): Plugin {
     configureServer(server) {
       // Server-side settings (MODEL_NAME, OPENROUTER_API_KEY) from .env.local, for the dev functions only; never bundled.
       Object.assign(process.env, loadEnv(server.config.mode, process.cwd(), ''))
-      server.middlewares.use('/api/backend', async (req, res) => {
-        const chunks: Buffer[] = []
-        for await (const chunk of req) chunks.push(chunk as Buffer)
-        const out: Response = await createApp(sharedDb(), { importer: gmailImporter, calendar: userCalendar }).fetch(
-          new Request(`http://localhost${req.url ?? '/'}`, {
-            method: req.method,
-            headers: { authorization: req.headers.authorization ?? '' },
-            body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
-          }),
-        )
-        res.statusCode = out.status
-        res.setHeader('content-type', 'application/json')
-        res.end(await out.text())
-      })
-      server.middlewares.use('/api/agent', async (req, res) => {
-        const chunks: Buffer[] = []
-        for await (const chunk of req) chunks.push(chunk as Buffer)
-        const { POST } = await server.ssrLoadModule('/api/agent.ts')
-        const out: Response = await POST(
-          new Request(`http://localhost${req.url ?? ''}`, {
-            method: req.method,
-            headers: {
-              'content-type': 'application/json',
-              origin: req.headers.origin ?? '',
-              authorization: req.headers.authorization ?? '',
-            },
-            body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
-          }),
-        )
-        res.statusCode = out.status
-        res.setHeader('content-type', 'application/json')
-        res.end(await out.text())
-      })
+      server.middlewares.use(
+        '/api/backend',
+        jsonHandler('/', (req) => ({ authorization: req.headers.authorization ?? '' }), async (request) =>
+          createApp(sharedDb(), { importer: gmailImporter, calendar: userCalendar }).fetch(request),
+        ),
+      )
+      server.middlewares.use(
+        '/api/agent',
+        jsonHandler('', (req) => ({ 'content-type': 'application/json', origin: req.headers.origin ?? '', authorization: req.headers.authorization ?? '' }), async (request) => {
+          const { POST } = await server.ssrLoadModule('/api/agent.ts')
+          return POST(request)
+        }),
+      )
     },
   }
 }

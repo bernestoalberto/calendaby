@@ -54,13 +54,18 @@ function addEventToDayStats(s: DayStats, e: BabyEvent): void {
   }
 }
 
+/** One entry for each of the last `days` local days, oldest first; `build` gets that day's midnight and the next. */
+export function eachDay<T>(days: number, now: number, build: (day: number, next: number) => T): T[] {
+  const today = startOfDay(now)
+  return Array.from({ length: days }, (_, k) => {
+    const day = addDays(today, k + 1 - days)
+    return build(day, addDays(day, 1))
+  })
+}
+
 export function dailyStats(events: BabyEvent[], days: number, now: number): DayStats[] {
   const sessions = sleepSessions(events).map((s) => ({ start: s.start, end: s.end ?? now }))
-  const today = startOfDay(now)
-  const out: DayStats[] = []
-  for (let i = days - 1; i >= 0; i--) {
-    const day = addDays(today, -i)
-    const next = addDays(day, 1)
+  return eachDay(days, now, (day, next) => {
     const morning = at(day, NIGHT_END_HOUR)
     const evening = at(day, NIGHT_START_HOUR)
     const s: DayStats = { day, nightMin: 0, dayMin: 0, naps: 0, feeds: 0, nursing: 0, bottles: 0, bottleMl: 0, wet: 0, dirty: 0 }
@@ -76,9 +81,8 @@ export function dailyStats(events: BabyEvent[], days: number, now: number): DayS
     }
     s.nightMin = Math.round(s.nightMin)
     s.dayMin = Math.round(s.dayMin)
-    out.push(s)
-  }
-  return out
+    return s
+  })
 }
 
 export interface NapForecast {

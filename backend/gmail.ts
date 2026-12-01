@@ -21,7 +21,7 @@ export interface Mail {
   body: string
 }
 
-export interface Mailbox {
+interface Mailbox {
   search(query: string, max: number): Promise<Mail[]>
 }
 
@@ -51,9 +51,24 @@ function textOf(part: Part, mime: string): string {
   return ''
 }
 
+/** Removes every <tag>...</tag> block by position, so a long page cannot make a regex backtrack. */
+function dropBlocks(html: string, tag: string): string {
+  const lower = html.toLowerCase()
+  const open = `<${tag}`
+  const close = `</${tag}>`
+  let out = ''
+  let from = 0
+  for (let start = lower.indexOf(open); start !== -1; start = lower.indexOf(open, from)) {
+    out += html.slice(from, start) + ' '
+    const end = lower.indexOf(close, start)
+    from = end === -1 ? html.length : end + close.length
+  }
+  return out + html.slice(from)
+}
+
 function bodyText(payload: Part): string {
   const plain = textOf(payload, 'text/plain')
-  const text = plain || textOf(payload, 'text/html').replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')
+  const text = plain || dropBlocks(dropBlocks(textOf(payload, 'text/html'), 'style'), 'script').replace(/<[^>]+>/g, ' ')
   return text.replace(/\s+/g, ' ').trim().slice(0, MAX_BODY)
 }
 
@@ -68,19 +83,19 @@ export function gmailMailbox(accessToken: string, fetchImpl: typeof fetch = fetc
       const list = await get<{ messages?: { id: string }[] }>(
         `${API}?${new URLSearchParams({ q: query, maxResults: String(max) })}`,
       )
-      const mails: Mail[] = []
-      for (const { id } of list.messages ?? []) {
-        const msg = await get<Message>(`${API}/${id}?format=full`)
-        const header = (name: string) => msg.payload?.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? ''
-        mails.push({
-          id,
-          from: header('from'),
-          subject: header('subject'),
-          date: header('date'),
-          body: msg.payload ? bodyText(msg.payload) : '',
-        })
-      }
-      return mails
+      return Promise.all(
+        (list.messages ?? []).map(async ({ id }): Promise<Mail> => {
+          const msg = await get<Message>(`${API}/${id}?format=full`)
+          const header = (name: string) => msg.payload?.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? ''
+          return {
+            id,
+            from: header('from'),
+            subject: header('subject'),
+            date: header('date'),
+            body: msg.payload ? bodyText(msg.payload) : '',
+          }
+        }),
+      )
     },
   }
 }

@@ -4,7 +4,7 @@
  * draws these blocks as React elements, never as markup.
  */
 export type Inline = { kind: 'text'; text: string } | { kind: 'bold'; text: string } | { kind: 'link'; text: string; href: string }
-export type Block = { type: 'p'; inline: Inline[] } | { type: 'ul' | 'ol'; items: Inline[][] }
+type Block = { type: 'p'; inline: Inline[] } | { type: 'ul' | 'ol'; items: Inline[][] }
 
 const BULLET = /^\s*[-*•]\s+(.*)$/
 const NUMBER = /^\s*\d+[.)]\s+(.*)$/

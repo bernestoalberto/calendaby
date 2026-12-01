@@ -18,8 +18,8 @@ export type SectionId = (typeof SECTIONS)[number]['id']
 
 // Strict hex only: the value ends up in a style attribute, so nothing else may pass.
 const Hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
-export const Shape = z.enum(['sharp', 'soft', 'round'])
-export const Look = z.enum(['default', 'tint', 'solid', 'outline'])
+const Shape = z.enum(['sharp', 'soft', 'round'])
+const Look = z.enum(['default', 'tint', 'solid', 'outline'])
 export type Shape = z.infer<typeof Shape>
 export type Look = z.infer<typeof Look>
 
@@ -102,7 +102,7 @@ export function readableAccent(hex: string): string {
   return `#${out.join('')}`
 }
 
-export interface ThemeCss {
+interface ThemeCss {
   attrs: Record<string, string>
   style: Record<string, string>
 }

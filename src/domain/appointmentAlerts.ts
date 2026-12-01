@@ -7,7 +7,7 @@ import { formatMinutes } from './summary.js'
 
 /** Ids 1000+ are appointment alerts, three per visit; the nap and feed alerts use 101 to 105. */
 export const APPT_ID_BASE = 1000
-export const MAX_APPOINTMENTS = 20
+const MAX_APPOINTMENTS = 20
 export const APPT_ID_COUNT = MAX_APPOINTMENTS * 3
 
 const HOUR = 3_600_000

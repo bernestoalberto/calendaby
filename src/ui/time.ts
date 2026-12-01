@@ -1,3 +1,5 @@
+import { wholeMonths } from '../domain/milestones'
+
 export function toLocalInput(ms: number): string {
   const d = new Date(ms)
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -48,8 +50,7 @@ export function babyAge(birth: string, now: number): string | undefined {
   const b = new Date(`${birth}T00:00`)
   if (Number.isNaN(b.getTime()) || b.getTime() > now) return undefined
   const n = new Date(now)
-  let months = (n.getFullYear() - b.getFullYear()) * 12 + n.getMonth() - b.getMonth()
-  if (n.getDate() < b.getDate()) months--
+  const months = wholeMonths(birth, now) ?? 0
   const anchor = new Date(b)
   anchor.setMonth(b.getMonth() + months)
   const days = Math.floor((n.getTime() - anchor.getTime()) / 86_400_000)

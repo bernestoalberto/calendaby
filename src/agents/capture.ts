@@ -17,12 +17,6 @@ export interface CaptureAgent {
 const OZ_TO_ML = 29.5735
 const MINUTE = 60_000
 
-export class RuleCaptureAgent implements CaptureAgent {
-  async capture(text: string, now: Date): Promise<CaptureResult> {
-    return parseLog(text, now)
-  }
-}
-
 export function parseLog(text: string, now: Date): CaptureResult {
   const drafts: DraftEvent[] = []
   const unsure: string[] = []

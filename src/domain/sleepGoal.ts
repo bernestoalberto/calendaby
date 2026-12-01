@@ -8,8 +8,6 @@ export interface SleepNeed {
   highHours: number
 }
 
-export const SLEEP_NEED_SOURCE = 'CDC, About Sleep (https://www.cdc.gov/sleep/about/index.html)'
-
 const WEEKS_PER_MONTH = 30.44 / 7
 
 /** Seed for a fresh database: the CDC ranges for babies, infants, toddlers and young children. */
@@ -24,7 +22,7 @@ export function needFor(needs: SleepNeed[], weeks: number | undefined): SleepNee
   return weeks === undefined ? undefined : needs.find((n) => weeks >= n.fromWeeks && weeks < n.toWeeks)
 }
 
-export interface SleepGoal {
+interface SleepGoal {
   hours: number
   /** The range for the baby's age, when known. */
   range?: { low: number; high: number }
@@ -33,7 +31,7 @@ export interface SleepGoal {
 }
 
 /** Days of the baby's own log needed before it moves the goal; fewer days say little. */
-export const OWN_LOG_DAYS = 3
+const OWN_LOG_DAYS = 3
 /** A day with less than this logged is a day the log was skipped, not a day of little sleep. */
 const LOGGED_DAY_MIN = 4 * 60
 

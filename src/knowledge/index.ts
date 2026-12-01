@@ -3,14 +3,14 @@ import { GAPS, GUIDES, TOPICS, type GapTopic } from './guidance.js'
 import { DOSING_REPLY, RED_FLAGS } from './red-flags.js'
 import { SOURCES, type Source, type SourceId } from './sources.js'
 
-export { screen, type Screen, type RedFlag } from './red-flags.js'
-export { nextCheckups, type Region } from './checkups.js'
+export { screen } from './red-flags.js'
+export { nextCheckups } from './checkups.js'
 
 export const TOPIC_NAMES = [...TOPICS, 'checkups', 'red-flags', 'medicine', 'wake-windows', 'leaps'] as const
-export type Topic = (typeof TOPIC_NAMES)[number]
+type Topic = (typeof TOPIC_NAMES)[number]
 
-export type Fact = { text: string; cite: number }
-export type Answer = { topic: Topic; ageWeeks?: number; facts: Fact[]; sources: Source[]; note?: string }
+type Fact = { text: string; cite: number }
+type Answer = { topic: Topic; ageWeeks?: number; facts: Fact[]; sources: Source[]; note?: string }
 
 /** Whole weeks since a YYYY-MM-DD birth date; undefined when missing or in the future. */
 export function weeksOld(birth: string | undefined, now: number): number | undefined {
@@ -22,30 +22,33 @@ export function weeksOld(birth: string | undefined, now: number): number | undef
 const inBand = (age: number | undefined, from: number, to: number) =>
   age === undefined || (age >= from && age < to)
 
+type Raw = { text: string; source: SourceId }
+type Picked = { raw: Raw[]; note?: string }
+
+function checkupFacts(ageWeeks: number | undefined, region: Region): Picked {
+  const schedule = CHECKUPS[region]
+  const visits = ageWeeks === undefined ? schedule.visits : nextCheckups(ageWeeks, region, 3)
+  const raw = visits.map((v) => {
+    const shots = v.vaccines.length ? ` Vaccines usually offered: ${v.vaccines.join('; ')}.` : ''
+    return { text: `${v.label} checkup.${shots}`, source: v.vaccines.length ? 'cdcVaccines' : 'medlineWellChild' } satisfies Raw
+  })
+  return { raw, note: schedule.note }
+}
+
+function pickFacts(topic: Topic, ageWeeks: number | undefined, region: Region): Picked {
+  if (topic === 'wake-windows' || topic === 'leaps') return { raw: [], note: GAPS[topic satisfies GapTopic] }
+  if (topic === 'medicine') return { raw: [{ text: DOSING_REPLY, source: 'medlineFever' }] }
+  if (topic === 'checkups') return checkupFacts(ageWeeks, region)
+  if (topic === 'red-flags') {
+    return { raw: RED_FLAGS.filter((f) => inBand(ageWeeks, f.from, f.to)).map((f) => ({ text: f.say, source: f.source })) }
+  }
+  return { raw: GUIDES.filter((g) => g.topic === topic && inBand(ageWeeks, g.from, g.to)) }
+}
+
 /** Curated guidance for a topic, filtered to the baby's age when known, with numbered citations. */
 export function guide(topic: Topic, ageWeeks?: number, region: Region = 'us'): Answer {
-  const raw: { text: string; source: SourceId }[] = []
-  let note: string | undefined
-
-  if (topic === 'wake-windows' || topic === 'leaps') {
-    note = GAPS[topic satisfies GapTopic]
-  } else if (topic === 'medicine') {
-    raw.push({ text: DOSING_REPLY, source: 'medlineFever' })
-  } else if (topic === 'red-flags') {
-    for (const f of RED_FLAGS) if (inBand(ageWeeks, f.from, f.to)) raw.push({ text: f.say, source: f.source })
-  } else if (topic === 'checkups') {
-    const schedule = CHECKUPS[region]
-    const visits = ageWeeks === undefined ? schedule.visits : nextCheckups(ageWeeks, region, 3)
-    for (const v of visits) {
-      const shots = v.vaccines.length ? ` Vaccines usually offered: ${v.vaccines.join('; ')}.` : ''
-      raw.push({ text: `${v.label} checkup.${shots}`, source: v.vaccines.length ? 'cdcVaccines' : 'medlineWellChild' })
-    }
-    note = schedule.note
-  } else {
-    for (const g of GUIDES) if (g.topic === topic && inBand(ageWeeks, g.from, g.to)) raw.push(g)
-  }
-
-  if (!raw.length && !note) note = 'No vetted guidance for this topic at this age. Suggest asking the pediatrician.'
+  const { raw, note: found } = pickFacts(topic, ageWeeks, region)
+  const note = !raw.length && !found ? 'No vetted guidance for this topic at this age. Suggest asking the pediatrician.' : found
 
   const ids: SourceId[] = []
   const facts = raw.map(({ text, source }) => {

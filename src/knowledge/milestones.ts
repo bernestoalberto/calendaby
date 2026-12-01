@@ -11,7 +11,7 @@ export const MILESTONE_AREAS = [
   { id: 'cognitive', label: 'Learning & thinking' },
   { id: 'movement', label: 'Movement & physical' },
 ] as const
-export type MilestoneArea = (typeof MILESTONE_AREAS)[number]['id']
+type MilestoneArea = (typeof MILESTONE_AREAS)[number]['id']
 
 export interface Milestone {
   id: string

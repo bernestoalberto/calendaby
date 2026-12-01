@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 /** The settings every caregiver in a household sees. Everything else (theme, units, reminders) stays on the phone. */
 export const SHARED_KEYS = ['baby', 'birth', 'tummyGoal', 'babySex'] as const
-export type SharedKey = (typeof SHARED_KEYS)[number]
+type SharedKey = (typeof SHARED_KEYS)[number]
 
 export function isSharedKey(key: string): key is SharedKey {
   return (SHARED_KEYS as readonly string[]).includes(key)

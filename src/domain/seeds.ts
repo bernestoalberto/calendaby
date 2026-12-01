@@ -25,7 +25,7 @@ export interface Seed {
   statements: string[]
 }
 
-export const sqlText = (v: string) => `'${v.replaceAll("'", "''")}'`
+const sqlText = (v: string) => `'${v.replaceAll("'", "''")}'`
 
 function featureRows(rows: typeof DEFAULT_FEATURES, firstSort: number): string[] {
   return rows.map(

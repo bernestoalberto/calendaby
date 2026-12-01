@@ -23,7 +23,7 @@ export interface DiaperForecast {
   nextCheckAt: number
 }
 
-export interface SmartInsight {
+interface SmartInsight {
   id: string
   kind: 'sleep' | 'feed' | 'diaper' | 'rhythm'
   tone: 'lilac' | 'sage' | 'oat'
@@ -34,8 +34,19 @@ export interface SmartInsight {
 
 type FeedItem = Extract<BabyEvent, { kind: 'feed' }>
 
-function clockText(ms: number): string {
+export function clockText(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+/** Mean minutes between neighbouring times, counting only gaps from 30 minutes to `maxHours`; undefined when fewer than two gaps qualify. */
+function usualIntervalMin(times: number[], maxHours: number): number | undefined {
+  const gaps: number[] = []
+  for (let i = 1; i < times.length; i++) {
+    const gap = times[i] - times[i - 1]
+    if (gap >= 30 * 60_000 && gap <= maxHours * 3_600_000) gaps.push(gap)
+  }
+  if (gaps.length < 2) return undefined
+  return Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length / 60_000)
 }
 
 function isDaytime(ms: number): boolean {
@@ -62,15 +73,9 @@ export function feedForecast(events: BabyEvent[], now: number): FeedForecast | u
     .sort((a, b) => a.at - b.at)
   if (feeds.length < 3) return undefined
 
-  const gaps: number[] = []
-  for (let i = 1; i < feeds.length; i++) {
-    const gap = feeds[i].at - feeds[i - 1].at
-    // Daytime-sized intervals between 30m and 5h avoid overnight stretches and split-feed double logs.
-    if (gap >= 30 * 60_000 && gap <= 5 * 3_600_000) gaps.push(gap)
-  }
-  if (gaps.length < 2) return undefined
-
-  const intervalMin = Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length / 60_000)
+  // Daytime-sized intervals between 30m and 5h avoid overnight stretches and split-feed double logs.
+  const intervalMin = usualIntervalMin(feeds.map((f) => f.at), 5)
+  if (intervalMin === undefined) return undefined
   const last = feeds.at(-1)!
   const bottles = feeds.filter((f) => f.method === 'bottle' && f.amountMl !== undefined)
   const usualBottleMl =
@@ -137,14 +142,8 @@ export function diaperForecast(events: BabyEvent[], now: number): DiaperForecast
     .sort((a, b) => a.at - b.at)
   if (diapers.length < 3) return undefined
 
-  const gaps: number[] = []
-  for (let i = 1; i < diapers.length; i++) {
-    const gap = diapers[i].at - diapers[i - 1].at
-    if (gap >= 30 * 60_000 && gap <= 6 * 3_600_000) gaps.push(gap)
-  }
-  if (gaps.length < 2) return undefined
-
-  const intervalMin = Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length / 60_000)
+  const intervalMin = usualIntervalMin(diapers.map((d) => d.at), 6)
+  if (intervalMin === undefined) return undefined
   const last = diapers.at(-1)!
   return {
     intervalMin,

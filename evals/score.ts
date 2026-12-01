@@ -1,6 +1,6 @@
 import type { DraftEvent } from '../src/domain/events'
 
-export interface Expected {
+interface Expected {
   kind: DraftEvent['kind']
   at: string // local HH:MM on the eval's day
   [field: string]: string | number

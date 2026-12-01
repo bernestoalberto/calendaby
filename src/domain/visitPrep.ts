@@ -10,7 +10,7 @@ import { formatMinutes } from './summary.js'
 import { matchListed } from './vaccineRecord.js'
 import { DEFAULT_VACCINE_TYPES } from './vaccines.js'
 
-export interface PrepLine {
+interface PrepLine {
   text: string
   source: Source
 }

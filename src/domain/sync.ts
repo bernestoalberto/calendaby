@@ -17,7 +17,7 @@ const SettingsResponse = z.object({ household: z.string().min(1), settings: z.ar
 /** One backend call by operation id; throws when the server says no. */
 export type Call = (operationId: string, body: unknown) => Promise<unknown>
 
-export interface SyncResult {
+interface SyncResult {
   pushed: number
   pulled: number
   /** The family changed the baby's name, birth date or goal: the screen needs to read them again. */
