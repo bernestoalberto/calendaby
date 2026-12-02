@@ -7,7 +7,14 @@ function operation<S extends z.ZodType, R>(description: string, input: S, run: (
   return { description, input, run }
 }
 
-// The key is the operationId: it names the route and the agent tool.
+/** An operation on rows that belong to one user. The id comes from the verified sign-in, never from the input. */
+function userOperation<S extends z.ZodType, R>(description: string, input: S, run: (db: Db, input: z.infer<S>, userId: string) => R) {
+  return { description, input, run }
+}
+
+// The key is the operationId: it names the agent tool, and the route for a user operation.
+
+/** Not served over HTTP: these rows have no owner, so only the agent uses them, on a log it makes for one request. */
 export const operations = {
   recordEvents: operation(
     'Store baby events, skipping ids already stored.',
@@ -19,14 +26,17 @@ export const operations = {
     z.strictObject({ since: z.number().int().nonnegative() }),
     (db, { since }) => db.since(since),
   ),
-  listAppointments: operation(
+}
+
+export const userOperations = {
+  listAppointments: userOperation(
     'List imported appointments, soonest first; those without a time come last.',
     z.strictObject({}),
-    (db) => db.appointments(),
+    (db, _input, userId) => db.appointments(userId),
   ),
-  setAppointmentStatus: operation(
+  setAppointmentStatus: userOperation(
     'Confirm or dismiss an appointment. An appointment without a time cannot be confirmed.',
     z.strictObject({ id: Appointment.shape.id, status: z.enum(['confirmed', 'dismissed']) }),
-    (db, { id, status }) => ({ updated: db.setAppointmentStatus(id, status) }),
+    (db, { id, status }, userId) => ({ updated: db.setAppointmentStatus(userId, id, status) }),
   ),
 }

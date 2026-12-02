@@ -17,6 +17,7 @@ afterAll(() => server.close())
 
 it('serves the app and the backend', async () => {
   expect((await fetch(base)).status).toBe(200)
-  const res = await fetch(`${base}/api/backend/listEvents`, { method: 'POST', body: JSON.stringify({ since: 0 }) })
-  expect(await res.json()).toEqual([])
+  // Signed out, so the route answers by asking for sign-in, which shows the backend is mounted.
+  const res = await fetch(`${base}/api/backend/listAppointments`, { method: 'POST', body: '{}' })
+  expect([res.status, await res.json()]).toEqual([401, { error: 'Sign in required' }])
 })

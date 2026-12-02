@@ -8,7 +8,7 @@ import type { Entitlements } from './entitlementTypes.js'
 import type { PlayClient } from './playTypes.js'
 import { openDb, type Db } from './db.js'
 import { GoogleError } from './gmail.js'
-import { operations } from './operations.js'
+import { userOperations } from './operations.js'
 import { mountSharing, type Env, type SharedProvider } from './sharing.js'
 
 /** Finds proposed appointments in the user's mail. Injected so tests never touch Gmail or a model. */
@@ -36,11 +36,13 @@ export function createApp(db: Db, { verify, importer, calendar, shared, entitlem
     return next()
   })
   if (entitlements) for (const path of PAID_ROUTES) app.use(path, requireEntitlement(entitlements))
-  for (const [operationId, op] of Object.entries(operations)) {
+  for (const [operationId, op] of Object.entries(userOperations)) {
     app.post(`/${operationId}`, async (c) => {
+      const userId = c.get('userId')
+      if (!userId) return c.json({ error: 'Sign in required' }, 401)
       const input = op.input.safeParse(await c.req.json().catch(() => null))
       if (!input.success) return c.json({ error: input.error.message }, 400)
-      return c.json(op.run(db, input.data as never))
+      return c.json(op.run(db, input.data as never, userId))
     })
   }
   app.post('/importAppointments', async (c) => {
@@ -51,7 +53,7 @@ export function createApp(db: Db, { verify, importer, calendar, shared, entitlem
     if (!importer) return c.json({ error: 'Import is not configured' }, 503)
     try {
       const found = await importer(userId, input.data.now)
-      return c.json({ found: found.length, added: db.putAppointments(found) })
+      return c.json({ found: found.length, added: db.putAppointments(userId, found) })
     } catch (err) {
       console.error('import failed', err)
       return c.json({ error: err instanceof GoogleError ? err.message : 'Could not read Gmail' }, 502)
@@ -71,7 +73,7 @@ export function createApp(db: Db, { verify, importer, calendar, shared, entitlem
     }
   })
   if (shared) {
-    mountSharing(app, shared)
+    mountSharing(app, shared, (userId) => db.forgetAppointments(userId))
     mountEntitlement(app, { provider: shared, play })
   }
   return app

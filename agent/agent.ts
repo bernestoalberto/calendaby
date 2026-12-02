@@ -2,7 +2,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { generateText, isStepCount, tool, type LanguageModel } from 'ai'
 import { z } from 'zod'
 import { operations } from '../backend/operations.js'
-import type { Db } from '../backend/db.js'
+import { openDb, type Db } from '../backend/db.js'
 import type { AgentRequest, AgentResponse } from '../src/agents/remote.js'
 import { googleTools, type Google } from './google.js'
 import { DEFAULT_AGE_NORMS, normFor } from '../src/domain/ageNorms.js'
@@ -142,7 +142,9 @@ export async function runAgent(
   google?: Google,
 ): Promise<AgentResponse> {
   const session = new Session(new Date(req.now))
-  operations.recordEvents.run(db, { events: req.events ?? [] })
+  // A warm server serves many families from one `db`, so each request's events get a log that is gone when it ends.
+  const log = openDb(':memory:')
+  operations.recordEvents.run(log, { events: req.events ?? [] })
 
   const recordEvents = tool({
     description:
@@ -164,7 +166,7 @@ export async function runAgent(
     inputSchema: z.object({ hours: z.number().positive().max(720) }),
     execute: ({ hours }) =>
       operations.listEvents
-        .run(db, { since: Math.floor(session.now.getTime() - hours * 3_600_000) })
+        .run(log, { since: Math.floor(session.now.getTime() - hours * 3_600_000) })
         .map((e) => ({ ...e, at: localTime(e.at, req.now) })),
   })
   const getPredictions = tool({
@@ -172,7 +174,7 @@ export async function runAgent(
       "Compute deduced rhythm predictions (next nap, usual nap length, expected wake time, next feed, usual bottle ml, next breast side, diaper cadence, bedtime sweet-spot), 7-day daily stats, and smart advice from the baby's past logs.",
     inputSchema: z.object({ babyName: z.string().optional() }),
     execute: ({ babyName }) => {
-      const all = operations.listEvents.run(db, { since: Math.floor(session.now.getTime() - 7 * 24 * 3_600_000) })
+      const all = operations.listEvents.run(log, { since: Math.floor(session.now.getTime() - 7 * 24 * 3_600_000) })
       const nowMs = session.now.getTime()
       const sleep = sleepForecast(all, nowMs)
       const feed = feedForecast(all, nowMs)
@@ -214,7 +216,7 @@ export async function runAgent(
     inputSchema: z.object({}),
     execute: () => {
       const nowMs = session.now.getTime()
-      const all = operations.listEvents.run(db, { since: nowMs - 14 * 24 * 3_600_000 })
+      const all = operations.listEvents.run(log, { since: nowMs - 14 * 24 * 3_600_000 })
       const weeks = weeksOld(req.birth, nowMs)
       const { items, tonight } = outlook(all, normFor(DEFAULT_AGE_NORMS, weeks), weeks, nowMs)
       return {

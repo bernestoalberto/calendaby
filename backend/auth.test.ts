@@ -25,7 +25,7 @@ describe('authorize', () => {
   it('protects the backend routes', async () => {
     const app = createApp(openDb(':memory:'), { verify })
     const post = (headers: Record<string, string>) =>
-      app.request('/listEvents', { method: 'POST', headers, body: JSON.stringify({ since: 0 }) })
+      app.request('/listAppointments', { method: 'POST', headers, body: '{}' })
     expect((await post({})).status).toBe(401)
     expect((await post({ authorization: 'Bearer good' })).status).toBe(200)
   })

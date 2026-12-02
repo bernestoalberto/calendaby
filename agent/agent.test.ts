@@ -49,6 +49,24 @@ describe('runAgent', () => {
   })
 })
 
+describe('one warm server, two families', () => {
+  const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 1, text: 1, reasoning: undefined } }
+  const list = { content: [{ type: 'tool-call' as const, toolCallId: 'l1', toolName: 'listEvents', input: '{"hours":24}' }], finishReason: { unified: 'tool-calls' as const, raw: 'tool-calls' }, usage, warnings: [] }
+  const stop = { content: [{ type: 'text' as const, text: 'ok' }], finishReason: { unified: 'stop' as const, raw: 'stop' }, usage, warnings: [] }
+  const note = (id: string, text: string) => ({ id, kind: 'note' as const, at: now.getTime() - 3_600_000, loggedBy: 'dad', note: text })
+  const req: AgentRequest = { mode: 'chat', prompt: 'What happened today?', now: '2026-10-22T16:10:00-04:00' }
+
+  it('never shows one request the events another request sent', async () => {
+    const db = openDb(':memory:')
+    await runAgent({ ...req, events: [note('a1', 'first family only')] }, db, new MockLanguageModelV4({ doGenerate: stop }))
+    const model = new MockLanguageModelV4({ doGenerate: [list, stop] })
+    await runAgent({ ...req, events: [note('b1', 'second family only')] }, db, model)
+    const seen = JSON.stringify(model.doGenerateCalls[1].prompt.filter((m) => m.role === 'tool'))
+    expect(seen).toContain('second family only')
+    expect(seen).not.toContain('first family only')
+  })
+})
+
 describe('getGrowth', () => {
   const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 1, text: 1, reasoning: undefined } }
   const call = { content: [{ type: 'tool-call' as const, toolCallId: 'g1', toolName: 'getGrowth', input: '{}' }], finishReason: { unified: 'tool-calls' as const, raw: 'tool-calls' }, usage, warnings: [] }

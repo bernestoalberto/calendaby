@@ -3,16 +3,19 @@ import { z } from 'zod'
 import type { Db } from '../backend/db.js'
 import { userCalendar, type CalEvent } from '../backend/calendar.js'
 import { gmailMailbox, googleAccessToken, type Mail } from '../backend/gmail.js'
-import { operations } from '../backend/operations.js'
+import { userOperations } from '../backend/operations.js'
 
 /** What the chat agent may read from the signed-in parent's Google account. Read-only. */
 export interface Google {
+  /** Whose imported appointments the tools may read. */
+  userId: string
   searchMail(query: string, max: number): Promise<Mail[]>
   calendar(from: number, to: number): Promise<CalEvent[]>
 }
 
 export function googleFor(userId: string): Google {
   return {
+    userId,
     searchMail: async (query, max) => gmailMailbox(await googleAccessToken(userId)).search(query, max),
     calendar: (from, to) => userCalendar(userId, from, to),
   }
@@ -44,7 +47,7 @@ export function googleTools(google: Google, db: Db, now: number) {
     listAppointments: tool({
       description: "List the baby's doctor appointments the parent imported from Gmail, with their status.",
       inputSchema: z.object({}),
-      execute: () => operations.listAppointments.run(db, {}),
+      execute: () => userOperations.listAppointments.run(db, {}, google.userId),
     }),
   }
 }

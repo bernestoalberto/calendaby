@@ -32,17 +32,22 @@ async function member(c: Context<Env>, provider: SharedProvider, name?: string) 
   }
 }
 
+function statusFor(problem: HouseholdError['problem']) {
+  if (problem === 'too_many_attempts') return 429
+  if (problem === 'not_owner') return 403
+  return 400
+}
+
 function failure(c: Context<Env>, err: unknown) {
   if (err instanceof HouseholdError) {
-    const status = err.problem === 'too_many_attempts' ? 429 : err.problem === 'not_owner' ? 403 : 400
-    return c.json({ error: err.message, problem: err.problem }, status)
+    return c.json({ error: err.message, problem: err.problem }, statusFor(err.problem))
   }
   console.error('sharing failed', err)
   return c.json({ error: 'Could not reach the shared log' }, 502)
 }
 
 /** Registers the household routes: one POST per operation, like the rest of the backend. */
-export function mountSharing(app: Hono<Env>, provider: SharedProvider) {
+export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLocal: (userId: string) => void) {
   function route<S extends z.ZodType>(
     id: string,
     input: S,
@@ -94,6 +99,7 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider) {
     const userId = c.get('userId')
     if (!userId) return c.json({ error: 'Sign in required' }, 401)
     try {
+      forgetLocal(userId)
       await (await provider()).forget(userId)
       return c.json({ deleted: true })
     } catch (err) {
