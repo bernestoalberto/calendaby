@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react'
 
-type IconProps = SVGProps<SVGSVGElement>
+type IconProps = Readonly<SVGProps<SVGSVGElement>>
 
 function Base({ children, ...props }: IconProps) {
   return (
@@ -190,5 +190,20 @@ export const LogoIcon = (p: IconProps) => (
   <Base {...p} strokeWidth="1.6">
     <path d="M15.5 4.5A7.5 7.5 0 1 0 19.5 16 6 6 0 0 1 15.5 4.5z" fill="currentColor" fillOpacity="0.18" />
     <path d="M17.5 3.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z" />
+  </Base>
+)
+export const ChevronUpIcon = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M6 15l6-6 6 6" />
+  </Base>
+)
+export const ChevronDownIcon = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M6 9l6 6 6-6" />
+  </Base>
+)
+export const GripIcon = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M5 9h14M5 15h14" />
   </Base>
 )

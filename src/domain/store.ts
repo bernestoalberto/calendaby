@@ -31,17 +31,25 @@ export class DuplicateEventError extends Error {
   }
 }
 
-/** Same kind of event and, where a kind has one, the same thing being recorded (phase, activity, milestone, dose). */
-function sameSubject(e: BabyEvent, draft: DraftEvent): boolean {
-  if (e.kind === 'sleep' && draft.kind === 'sleep') return e.phase === draft.phase
-  if (e.kind === 'activity' && draft.kind === 'activity') return e.type === draft.type
-  if (e.kind === 'milestone' && draft.kind === 'milestone') return e.milestoneId === draft.milestoneId && e.state === draft.state
-  if (e.kind === 'vaccine' && draft.kind === 'vaccine') return e.vaccineId === draft.vaccineId && e.dose === draft.dose
-  return true
+/** What is being recorded within a kind (phase, activity, milestone, dose). Empty where the kind alone says it. */
+function subjectOf(e: BabyEvent | DraftEvent): string {
+  switch (e.kind) {
+    case 'sleep':
+      return e.phase
+    case 'activity':
+      return e.type
+    case 'milestone':
+      return JSON.stringify([e.milestoneId, e.state])
+    case 'vaccine':
+      return JSON.stringify([e.vaccineId, e.dose])
+    default:
+      return ''
+  }
 }
 
 function findDuplicate(events: BabyEvent[], draft: DraftEvent): BabyEvent | undefined {
-  return events.find((e) => e.kind === draft.kind && Math.abs(e.at - draft.at) < DUPLICATE_WINDOW_MS && sameSubject(e, draft))
+  const subject = subjectOf(draft)
+  return events.find((e) => e.kind === draft.kind && Math.abs(e.at - draft.at) < DUPLICATE_WINDOW_MS && subjectOf(e) === subject)
 }
 
 // crypto.randomUUID exists only on https or localhost; getRandomValues works everywhere.
@@ -49,7 +57,54 @@ function randomId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+/** Runs one step per item, each only after the one before finished; the first failure stops the rest. */
+async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown>): Promise<void> {
+  await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
+}
+
 const SCHEMA_VERSION = 15
+const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
+// PRAGMA takes no bound parameters.
+const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
+
+const LIST_SETTINGS_SQL = 'SELECT key, value FROM settings'
+const LIST_EVENT_BODIES_SQL = 'SELECT body FROM events ORDER BY at'
+const QUEUE_CHANGE_SQL = 'INSERT OR REPLACE INTO sync_pending (id, op) VALUES (?, ?)'
+const LIST_OPTIONS_SQL = 'SELECT list, value FROM option_list ORDER BY sort, value'
+const ADD_OPTION_SQL = 'INSERT OR IGNORE INTO option_list (list, value, sort) VALUES (?, ?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM option_list WHERE list = ?))'
+const REMOVE_OPTION_SQL = 'DELETE FROM option_list WHERE list = ? AND value = ?'
+const UPDATE_EVENT_SQL = 'UPDATE events SET kind = ?, at = ?, body = ? WHERE id = ?'
+const LIST_PENDING_SQL = `SELECT p.n, p.id, p.op, e.body FROM sync_pending p LEFT JOIN events e ON e.id = p.id ORDER BY p.n LIMIT ?`
+const OFFER_SETTINGS_SQL = 'UPDATE shared_setting SET fill = 1 WHERE version > synced'
+const QUEUE_ALL_EVENTS_SQL = "INSERT OR REPLACE INTO sync_pending (id, op) SELECT id, 'put' FROM events ORDER BY at"
+const RESEND_SETTINGS_SQL = 'UPDATE shared_setting SET version = version + 1, fill = 1'
+const LIST_FEATURES_SQL = 'SELECT id, label, hint, grp, enabled FROM features ORDER BY sort'
+const SET_FEATURE_SQL = 'UPDATE features SET enabled = ? WHERE id = ?'
+const LIST_AGE_NORMS_SQL = `SELECT from_weeks AS fromWeeks, to_weeks AS toWeeks, wake_min_low AS wakeMinLow, wake_min_high AS wakeMinHigh,
+  naps_low AS napsLow, naps_high AS napsHigh FROM age_norms ORDER BY from_weeks`
+const LIST_ACTIVITY_TYPES_SQL = 'SELECT id, label FROM activity_types ORDER BY sort, label'
+const ADD_ACTIVITY_TYPE_SQL = 'INSERT OR IGNORE INTO activity_types (id, label, sort) VALUES (?, ?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM activity_types))'
+const GET_ACTIVITY_TYPE_SQL = 'SELECT id, label FROM activity_types WHERE id = ?'
+const MARK_SETTING_EDITED_SQL = `INSERT INTO shared_setting (key, version, synced, fill) VALUES (?, 1, 0, 0)
+  ON CONFLICT(key) DO UPDATE SET version = version + 1, fill = 0`
+const PUT_SETTING_SQL = 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+const LIST_UNSENT_SETTINGS_SQL = `SELECT s.key, v.value, s.version, s.fill FROM shared_setting s JOIN settings v ON v.key = s.key
+  WHERE s.version > s.synced ORDER BY s.key`
+// The verb is one of two fixed strings, never input.
+const insertEventSql = (verb: 'INSERT' | 'INSERT OR IGNORE') =>
+  `${verb} INTO events (id, kind, at, logged_by, body, created_at) VALUES (?, ?, ?, ?, ?, ?)`
+
+const LIST_APPLIED_SEEDS_SQL = 'SELECT id FROM seed_applied'
+const MARK_SEED_APPLIED_SQL = 'INSERT OR IGNORE INTO seed_applied (id, applied_at) VALUES (?, ?)'
+const RESTORE_OPTION_SQL = 'INSERT OR IGNORE INTO option_list (list, value, sort) VALUES (?, ?, ?)'
+const DELETE_SENT_SQL = 'DELETE FROM sync_pending WHERE n = ? AND id = ?'
+const GET_PENDING_FOR_EVENT_SQL = 'SELECT n FROM sync_pending WHERE id = ?'
+const DELETE_EVENT_SQL = 'DELETE FROM events WHERE id = ?'
+const MARK_SETTING_SYNCED_SQL = 'UPDATE shared_setting SET synced = ? WHERE key = ? AND version = ?'
+const GET_SETTING_DIRTY_SQL = 'SELECT version > synced AS dirty FROM shared_setting WHERE key = ?'
+const ADD_SYNCED_SETTING_SQL = 'INSERT OR IGNORE INTO shared_setting (key, version, synced, fill) VALUES (?, 0, 0, 0)'
+const TAKE_REMOTE_SETTING_SQL = `INSERT INTO shared_setting (key, version, synced, fill) VALUES (?, 0, 0, 0)
+  ON CONFLICT(key) DO UPDATE SET fill = 0`
 
 // An entry this phone already had keeps its origin; the server also sends back what this phone uploaded.
 const UPSERT_REMOTE_EVENT_SQL = `INSERT OR REPLACE INTO events (id, kind, at, logged_by, body, created_at, remote)
@@ -231,8 +286,8 @@ export const LEGACY_KEY = 'calendaby.events.v1'
  */
 export class SqliteEventStore implements EventStore {
   private events: BabyEvent[] = []
-  private settings = new Map<string, string>()
-  private lists = new Map<string, string[]>()
+  private readonly settings = new Map<string, string>()
+  private readonly lists = new Map<string, string[]>()
   private readonly db: SqlDriver
   private readonly newId: () => string
 
@@ -274,23 +329,26 @@ export class SqliteEventStore implements EventStore {
 
   /** Runs the schema steps this phone has not had yet. Returns the version it started from. */
   private async migrate(): Promise<number> {
-    const [{ user_version }] = await this.db.query<{ user_version: number }>('PRAGMA user_version')
-    for (let v = user_version + 1; v <= SCHEMA_VERSION; v++) {
-      for (const sql of MIGRATIONS[v]) await this.runStep(sql)
-      await this.db.exec(`PRAGMA user_version = ${v}`)
-    }
+    const [{ user_version }] = await this.db.query<{ user_version: number }>(GET_SCHEMA_VERSION_SQL)
+    const missing = Array.from({ length: SCHEMA_VERSION - user_version }, (_, i) => user_version + 1 + i)
+    await inOrder(missing, async (v) => {
+      await inOrder(MIGRATIONS[v], (sql) => this.runStep(sql))
+      await this.db.exec(setSchemaVersionSql(v))
+    })
     return user_version
   }
 
   /** Plants each seed this phone has not had. `from` is the schema version the phone started at. */
   private async plant(seeds: Seed[], from: number): Promise<void> {
-    const done = new Set((await this.db.query<{ id: string }>('SELECT id FROM seed_applied')).map((r) => r.id))
-    for (const seed of seeds) {
-      if (done.has(seed.id)) continue
-      // A phone already past `since` got this data from the migrations that used to plant it; do not plant it again.
-      if (!(from > 0 && from >= seed.since)) for (const sql of seed.statements) await this.db.exec(sql)
-      await this.db.exec('INSERT OR IGNORE INTO seed_applied (id, applied_at) VALUES (?, ?)', [seed.id, Date.now()])
-    }
+    const done = new Set((await this.db.query<{ id: string }>(LIST_APPLIED_SEEDS_SQL)).map((r) => r.id))
+    await inOrder(
+      seeds.filter((seed) => !done.has(seed.id)),
+      async (seed) => {
+        // A phone already past `since` got this data from the migrations that used to plant it; do not plant it again.
+        if (!(from > 0 && from >= seed.since)) await inOrder(seed.statements, (sql) => this.db.exec(sql))
+        await this.db.exec(MARK_SEED_APPLIED_SQL, [seed.id, Date.now()])
+      },
+    )
   }
 
   private async importLegacy(storage: Storage): Promise<void> {
@@ -298,7 +356,7 @@ export class SqliteEventStore implements EventStore {
     if (!raw) return
     const parsed = z.array(BabyEvent).safeParse(JSON.parse(raw))
     if (parsed.success) {
-      for (const e of parsed.data) await this.insert(e, 'INSERT OR IGNORE')
+      await inOrder(parsed.data, (e) => this.insert(e, 'INSERT OR IGNORE'))
     }
     // Keep a copy under another key rather than deleting the parent's only backup.
     storage.setItem(`${LEGACY_KEY}.migrated`, raw)
@@ -306,13 +364,13 @@ export class SqliteEventStore implements EventStore {
   }
 
   private async load(): Promise<void> {
-    for (const r of await this.db.query<{ key: string; value: string }>('SELECT key, value FROM settings')) this.settings.set(r.key, r.value)
+    for (const r of await this.db.query<{ key: string; value: string }>(LIST_SETTINGS_SQL)) this.settings.set(r.key, r.value)
     await this.loadLists()
     await this.reloadEvents()
   }
 
   private async reloadEvents(): Promise<void> {
-    const rows = await this.db.query<{ body: string }>('SELECT body FROM events ORDER BY at')
+    const rows = await this.db.query<{ body: string }>(LIST_EVENT_BODIES_SQL)
     this.events = rows.flatMap((r) => {
       const parsed = BabyEvent.safeParse(JSON.parse(r.body))
       return parsed.success ? [parsed.data] : []
@@ -320,21 +378,18 @@ export class SqliteEventStore implements EventStore {
   }
 
   private async insert(e: BabyEvent, verb: 'INSERT' | 'INSERT OR IGNORE' = 'INSERT'): Promise<void> {
-    await this.db.exec(
-      `${verb} INTO events (id, kind, at, logged_by, body, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-      [e.id, e.kind, e.at, e.loggedBy, JSON.stringify(e), Date.now()],
-    )
+    await this.db.exec(insertEventSql(verb), [e.id, e.kind, e.at, e.loggedBy, JSON.stringify(e), Date.now()])
     await this.queue(e.id, 'put')
   }
 
   /** REPLACE gives the row a new number, so a sync in flight will not clear a change made after it read. */
   private queue(id: string, op: 'put' | 'delete'): Promise<void> {
-    return this.db.exec('INSERT OR REPLACE INTO sync_pending (id, op) VALUES (?, ?)', [id, op])
+    return this.db.exec(QUEUE_CHANGE_SQL, [id, op])
   }
 
   private async loadLists(): Promise<void> {
     this.lists.clear()
-    const rows = await this.db.query<{ list: string; value: string }>('SELECT list, value FROM option_list ORDER BY sort, value')
+    const rows = await this.db.query<{ list: string; value: string }>(LIST_OPTIONS_SQL)
     for (const r of rows) this.lists.set(r.list, [...(this.lists.get(r.list) ?? []), r.value])
   }
 
@@ -350,23 +405,18 @@ export class SqliteEventStore implements EventStore {
   async addOption(list: ListId, raw: string): Promise<void> {
     const problem = optionProblem(list, raw)
     if (problem) throw new Error(problem)
-    await this.db.exec(
-      'INSERT OR IGNORE INTO option_list (list, value, sort) VALUES (?, ?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM option_list WHERE list = ?))',
-      [list, raw.trim(), list],
-    )
+    await this.db.exec(ADD_OPTION_SQL, [list, raw.trim(), list])
     await this.loadLists()
   }
 
   async removeOption(list: ListId, value: string): Promise<void> {
-    await this.db.exec('DELETE FROM option_list WHERE list = ? AND value = ?', [list, value])
+    await this.db.exec(REMOVE_OPTION_SQL, [list, value])
     await this.loadLists()
   }
 
   /** Puts back any of the original items that were removed; anything added stays. */
   async restoreOptions(list: ListId): Promise<void> {
-    for (const [i, value] of DEFAULT_LISTS[list].entries()) {
-      await this.db.exec('INSERT OR IGNORE INTO option_list (list, value, sort) VALUES (?, ?, ?)', [list, value, i])
-    }
+    await inOrder(DEFAULT_LISTS[list].entries(), ([i, value]) => this.db.exec(RESTORE_OPTION_SQL, [list, value, i]))
     await this.loadLists()
   }
 
@@ -386,7 +436,7 @@ export class SqliteEventStore implements EventStore {
   }
 
   async remove(id: string): Promise<void> {
-    await this.db.exec('DELETE FROM events WHERE id = ?', [id])
+    await this.db.exec(DELETE_EVENT_SQL, [id])
     await this.queue(id, 'delete')
     this.events = this.events.filter((e) => e.id !== id)
   }
@@ -398,7 +448,7 @@ export class SqliteEventStore implements EventStore {
     const problem = vaccineProblem(draft, Date.now())
     if (problem) throw new Error(problem)
     const event = BabyEvent.parse({ ...draft, id, loggedBy: existing.loggedBy })
-    await this.db.exec('UPDATE events SET kind = ?, at = ?, body = ? WHERE id = ?', [event.kind, event.at, JSON.stringify(event), id])
+    await this.db.exec(UPDATE_EVENT_SQL, [event.kind, event.at, JSON.stringify(event), id])
     await this.queue(id, 'put')
     this.events = this.events.map((e) => (e.id === id ? event : e)).sort((a, b) => a.at - b.at)
     return event
@@ -407,7 +457,7 @@ export class SqliteEventStore implements EventStore {
   /** Up to `limit` unsent changes, oldest first. */
   async pending(limit: number): Promise<PendingBatch> {
     const rows = await this.db.query<{ n: number; id: string; op: string; body: string | null }>(
-      `SELECT p.n, p.id, p.op, e.body FROM sync_pending p LEFT JOIN events e ON e.id = p.id ORDER BY p.n LIMIT ?`,
+      LIST_PENDING_SQL,
       [limit],
     )
     const batch: PendingBatch = { events: [], deleted: [], sent: [] }
@@ -424,7 +474,7 @@ export class SqliteEventStore implements EventStore {
 
   /** Clears what the server has taken. A row that changed since it was read has a new number and stays. */
   async markSynced(sent: PendingBatch['sent']): Promise<void> {
-    for (const { n, id } of sent) await this.db.exec('DELETE FROM sync_pending WHERE n = ? AND id = ?', [n, id])
+    await inOrder(sent, ({ n, id }) => this.db.exec(DELETE_SENT_SQL, [n, id]))
   }
 
   /**
@@ -433,19 +483,24 @@ export class SqliteEventStore implements EventStore {
    */
   async applyRemote(changes: RemoteChange[]): Promise<number> {
     let applied = 0
-    for (const { event, deleted } of changes) {
-      const [waiting] = await this.db.query<{ n: number }>('SELECT n FROM sync_pending WHERE id = ?', [event.id])
-      if (waiting) continue
-      if (deleted) {
-        await this.db.exec('DELETE FROM events WHERE id = ?', [event.id])
-        this.events = this.events.filter((e) => e.id !== event.id)
-      } else {
-        await this.db.exec(UPSERT_REMOTE_EVENT_SQL, [event.id, event.kind, event.at, event.loggedBy, JSON.stringify(event), Date.now(), event.id])
-        this.events = [...this.events.filter((e) => e.id !== event.id), event].sort((a, b) => a.at - b.at)
-      }
-      applied++
-    }
+    await inOrder(changes, async (change) => {
+      if (await this.applyChange(change)) applied++
+    })
     return applied
+  }
+
+  /** False when the change was skipped. */
+  private async applyChange({ event, deleted }: RemoteChange): Promise<boolean> {
+    const [waiting] = await this.db.query<{ n: number }>(GET_PENDING_FOR_EVENT_SQL, [event.id])
+    if (waiting) return false
+    if (deleted) {
+      await this.db.exec(DELETE_EVENT_SQL, [event.id])
+      this.events = this.events.filter((e) => e.id !== event.id)
+    } else {
+      await this.db.exec(UPSERT_REMOTE_EVENT_SQL, [event.id, event.kind, event.at, event.loggedBy, JSON.stringify(event), Date.now(), event.id])
+      this.events = [...this.events.filter((e) => e.id !== event.id), event].sort((a, b) => a.at - b.at)
+    }
+    return true
   }
 
   /** The household this phone last synced with and the last change number it saw there. */
@@ -461,7 +516,7 @@ export class SqliteEventStore implements EventStore {
 
   /** The first household this phone ever meets: offer its unsent settings without overriding what the family already has. */
   async offerSettings(): Promise<void> {
-    await this.db.exec('UPDATE shared_setting SET fill = 1 WHERE version > synced')
+    await this.db.exec(OFFER_SETTINGS_SQL)
   }
 
   /**
@@ -473,15 +528,15 @@ export class SqliteEventStore implements EventStore {
     await this.db.exec(DROP_REMOTE_PENDING_SQL)
     await this.db.exec(DROP_REMOTE_EVENTS_SQL)
     await this.reloadEvents()
-    await this.db.exec("INSERT OR REPLACE INTO sync_pending (id, op) SELECT id, 'put' FROM events ORDER BY at")
-    await this.db.exec('UPDATE shared_setting SET version = version + 1, fill = 1')
+    await this.db.exec(QUEUE_ALL_EVENTS_SQL)
+    await this.db.exec(RESEND_SETTINGS_SQL)
   }
 
   /** Saves fresh cards, newest first when listed. */
   async addInsights(cards: InsightCard[], at: number): Promise<void> {
-    for (const [i, c] of cards.entries()) {
-      await this.db.exec(INSERT_INSIGHT_SQL, [`${at}-${i}`, at, c.topic, c.title, c.body, JSON.stringify(c.sources)])
-    }
+    await inOrder(cards.entries(), ([i, c]) =>
+      this.db.exec(INSERT_INSIGHT_SQL, [`${at}-${i}`, at, c.topic, c.title, c.body, JSON.stringify(c.sources)]),
+    )
     await this.db.exec(TRIM_INSIGHTS_SQL)
   }
 
@@ -515,8 +570,9 @@ export class SqliteEventStore implements EventStore {
 
   /** Drops every table and the schema version, so the next open starts like a fresh install with only the seeds. */
   async wipe(): Promise<void> {
-    for (const { name } of await this.db.query<{ name: string }>(LIST_TABLES_SQL)) await this.db.exec(dropTableSql(name))
-    await this.db.exec('PRAGMA user_version = 0')
+    const tables = await this.db.query<{ name: string }>(LIST_TABLES_SQL)
+    await inOrder(tables, ({ name }) => this.db.exec(dropTableSql(name)))
+    await this.db.exec(setSchemaVersionSql(0))
     this.events = []
     this.settings.clear()
     this.lists.clear()
@@ -524,35 +580,29 @@ export class SqliteEventStore implements EventStore {
 
   async listFeatures(): Promise<FeatureRow[]> {
     const rows = await this.db.query<{ id: string; label: string; hint: string; grp: string; enabled: number }>(
-      'SELECT id, label, hint, grp, enabled FROM features ORDER BY sort',
+      LIST_FEATURES_SQL,
     )
     return rows.map((r) => ({ id: r.id, label: r.label, hint: r.hint, group: r.grp, enabled: r.enabled === 1 }))
   }
 
   async setFeature(id: string, enabled: boolean): Promise<void> {
-    await this.db.exec('UPDATE features SET enabled = ? WHERE id = ?', [enabled ? 1 : 0, id])
+    await this.db.exec(SET_FEATURE_SQL, [enabled ? 1 : 0, id])
   }
 
   async listAgeNorms(): Promise<AgeNorm[]> {
-    return this.db.query<AgeNorm>(
-      `SELECT from_weeks AS fromWeeks, to_weeks AS toWeeks, wake_min_low AS wakeMinLow, wake_min_high AS wakeMinHigh,
-        naps_low AS napsLow, naps_high AS napsHigh FROM age_norms ORDER BY from_weeks`,
-    )
+    return this.db.query<AgeNorm>(LIST_AGE_NORMS_SQL)
   }
 
   async listActivityTypes(): Promise<ActivityType[]> {
-    return this.db.query<ActivityType>('SELECT id, label FROM activity_types ORDER BY sort, label')
+    return this.db.query<ActivityType>(LIST_ACTIVITY_TYPES_SQL)
   }
 
   /** Adds a custom activity ("Music time"); returns the existing one when the id is taken. */
   async addActivityType(label: string): Promise<ActivityType> {
     const id = activityId(label)
     if (!id) throw new Error('Give the activity a name')
-    await this.db.exec(
-      'INSERT OR IGNORE INTO activity_types (id, label, sort) VALUES (?, ?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM activity_types))',
-      [id, label.trim()],
-    )
-    const [row] = await this.db.query<ActivityType>('SELECT id, label FROM activity_types WHERE id = ?', [id])
+    await this.db.exec(ADD_ACTIVITY_TYPE_SQL, [id, label.trim()])
+    const [row] = await this.db.query<ActivityType>(GET_ACTIVITY_TYPE_SQL, [id])
     return row
   }
 
@@ -569,8 +619,8 @@ export class SqliteEventStore implements EventStore {
     return row
   }
 
-  async getSetting(key: string): Promise<string | undefined> {
-    return this.settings.get(key)
+  getSetting(key: string): Promise<string | undefined> {
+    return Promise.resolve(this.settings.get(key))
   }
 
   /** Same as getSetting, for screens that need the value on their first render. */
@@ -582,27 +632,19 @@ export class SqliteEventStore implements EventStore {
     await this.putSetting(key, value)
     if (isSharedKey(key)) {
       // A deliberate edit wins over the family's value, so it is no longer "fill only".
-      await this.db.exec(
-        `INSERT INTO shared_setting (key, version, synced, fill) VALUES (?, 1, 0, 0)
-         ON CONFLICT(key) DO UPDATE SET version = version + 1, fill = 0`,
-        [key],
-      )
+      await this.db.exec(MARK_SETTING_EDITED_SQL, [key])
     }
   }
 
   private async putSetting(key: string, value: string): Promise<void> {
     this.settings.set(key, value)
-    await this.db.exec(
-      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-      [key, value],
-    )
+    await this.db.exec(PUT_SETTING_SQL, [key, value])
   }
 
   /** Shared settings with an edit not yet sent. */
   async pendingSettings(): Promise<{ changes: SettingChange[]; sent: { key: string; version: number }[] }> {
     const rows = await this.db.query<{ key: string; value: string; version: number; fill: number }>(
-      `SELECT s.key, v.value, s.version, s.fill FROM shared_setting s JOIN settings v ON v.key = s.key
-       WHERE s.version > s.synced ORDER BY s.key`,
+      LIST_UNSENT_SETTINGS_SQL,
     )
     return {
       changes: rows.flatMap((r) => (isSharedKey(r.key) ? [{ key: r.key, value: r.value, onlyIfMissing: r.fill === 1 }] : [])),
@@ -612,29 +654,28 @@ export class SqliteEventStore implements EventStore {
 
   /** A setting edited again while it was being sent keeps its newer version, so it goes up next time. */
   async markSettingsSynced(sent: { key: string; version: number }[]): Promise<void> {
-    for (const { key, version } of sent) {
-      await this.db.exec('UPDATE shared_setting SET synced = ? WHERE key = ? AND version = ?', [version, key, version])
-    }
+    await inOrder(sent, ({ key, version }) => this.db.exec(MARK_SETTING_SYNCED_SQL, [version, key, version]))
   }
 
   /** Takes the household's values, except for a setting with an unsent edit. True when anything on screen changes. */
   async applyRemoteSettings(settings: SharedSetting[]): Promise<boolean> {
     let changed = false
-    for (const { key, value } of settings) {
-      const [row] = await this.db.query<{ dirty: number }>('SELECT version > synced AS dirty FROM shared_setting WHERE key = ?', [key])
-      if (row?.dirty === 1) continue
-      if ((await this.getSetting(key)) === value) {
-        await this.db.exec('INSERT OR IGNORE INTO shared_setting (key, version, synced, fill) VALUES (?, 0, 0, 0)', [key])
-        continue
-      }
-      await this.putSetting(key, value)
-      await this.db.exec(
-        `INSERT INTO shared_setting (key, version, synced, fill) VALUES (?, 0, 0, 0)
-         ON CONFLICT(key) DO UPDATE SET fill = 0`,
-        [key],
-      )
-      changed = true
-    }
+    await inOrder(settings, async (setting) => {
+      if (await this.applyRemoteSetting(setting)) changed = true
+    })
     return changed
+  }
+
+  /** True when the value on this phone changed. */
+  private async applyRemoteSetting({ key, value }: SharedSetting): Promise<boolean> {
+    const [row] = await this.db.query<{ dirty: number }>(GET_SETTING_DIRTY_SQL, [key])
+    if (row?.dirty === 1) return false
+    if ((await this.getSetting(key)) === value) {
+      await this.db.exec(ADD_SYNCED_SETTING_SQL, [key])
+      return false
+    }
+    await this.putSetting(key, value)
+    await this.db.exec(TAKE_REMOTE_SETTING_SQL, [key])
+    return true
   }
 }

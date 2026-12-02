@@ -79,7 +79,8 @@ Where this section and the text above differ, the difference is listed under "Op
 |---|---|
 | Decision 5: agent events | Code and test written, not committed. `npm run check` passes (56 files, 432 tests, 2026-12-02). Still to do: in STATUS, say each agent call now loads the events into a log of its own. |
 | Decision 8: appointments | Built and tested, not committed. The new tests failed before the change. |
-| Phases 1 to 5 | Not started |
+| Phase 2 | Partly built: Say-it on top, status pill gone, rearranging (`quick` is a movable card for now). Left: tap a card to log, remove the quick row, retire `lastCards`, new screenshots. |
+| Phases 1, 3 to 5 | Not started |
 
 ## Baseline
 - `npx vitest run` passed before any change (56 files, 431 tests) when run from `C:\store_work\calenbaby`. The "reading 'config'" failure STATUS mentions reproduced from a Git Bash `cd /c/store_work/calenbaby` and not from PowerShell, so it looks tied to how the folder path is entered. Correct the STATUS line in phase 1.

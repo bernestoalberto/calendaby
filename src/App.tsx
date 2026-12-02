@@ -26,6 +26,7 @@ import { EMPTY_TIMER, type NursingTimer } from './domain/nursing'
 import { diaperForecast, feedForecast, sleepForecast } from './domain/predictions'
 import { DuplicateEventError, SqliteEventStore } from './domain/store'
 import { sleepSessions, summarizeDay } from './domain/summary'
+import { parseCardOrder, type CardId } from './domain/cardOrder'
 import { DEFAULT_THEME, parseTheme, type Theme } from './domain/theme'
 import {
   notificationAccess,
@@ -93,7 +94,8 @@ type Toast = { text: string; undo?: BabyEvent[] }
 
 let opened: Promise<SqliteEventStore> | undefined
 function storeOpen(): Promise<SqliteEventStore> {
-  return (opened ??= openDriver().then((driver) => SqliteEventStore.open(driver, localStorage)))
+  opened ??= openDriver().then((driver) => SqliteEventStore.open(driver, localStorage))
+  return opened
 }
 
 export default function App() {
@@ -109,9 +111,14 @@ export default function App() {
   return <Tracker store={store} />
 }
 
+/** One write after another, because each must see the one before it (the duplicate guard does). A failure stops the rest. */
+function inOrder<T>(items: readonly T[], run: (item: T) => Promise<unknown>): Promise<unknown> {
+  return items.reduce<Promise<unknown>>((before, item) => before.then(() => run(item)), Promise.resolve())
+}
+
 const toSex = (v: string | undefined): Sex | undefined => (v === 'girl' || v === 'boy' ? v : undefined)
 
-function Tracker({ store }: { store: SqliteEventStore }) {
+function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const account = useAccount()
   const [events, setEvents] = useState(() => store.list())
   // Starting values come from the database (seeded on a fresh install), so nothing flashes a default first.
@@ -130,6 +137,7 @@ function Tracker({ store }: { store: SqliteEventStore }) {
   const [vaccineTypes, setVaccineTypes] = useState<VaccineType[]>([])
   const [tummyGoal, setTummyGoal] = useState(() => numberSetting(store.setting('tummyGoal'), DEFAULT_SETTINGS.tummyGoal, 0))
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME)
+  const [todayOrder, setTodayOrder] = useState(() => parseCardOrder(undefined))
   const [editing, setEditing] = useState<BabyEvent[] | null>(null)
   const [reminders, setReminders] = useState(false)
   const [sleepNeeds, setSleepNeeds] = useState<SleepNeed[]>([])
@@ -202,6 +210,7 @@ function Tracker({ store }: { store: SqliteEventStore }) {
     void loadShared()
     void store.listFeatures().then(setFeatureRows)
     void store.getSetting('theme').then((v) => setTheme(parseTheme(v)))
+    void store.getSetting('todayOrder').then((v) => setTodayOrder(parseCardOrder(v)))
     void store.listActivityTypes().then(setActivityTypes)
     void store.listVaccineTypes().then(setVaccineTypes)
     void store.getSetting('reminders').then((v) => setReminders(v === 'on'))
@@ -239,7 +248,7 @@ function Tracker({ store }: { store: SqliteEventStore }) {
   const sessions = useMemo(() => sleepSessions(events), [events])
   const forecast = useMemo(() => napForecast(events, now), [events, now])
   const weeks = weeksOld(birth, now)
-  const lastVaccine = useMemo(() => events.filter((e): e is Extract<BabyEvent, { kind: 'vaccine' }> => e.kind === 'vaccine').at(-1), [events])
+  const lastVaccine = useMemo(() => events.findLast((e): e is Extract<BabyEvent, { kind: 'vaccine' }> => e.kind === 'vaccine'), [events])
   const checkup = weeks === undefined ? undefined : nextCheckups(weeks, 'us', 1)[0]
   const view = useMemo(() => outlook(events, normFor(ageNorms, weeks), weeks, now), [events, ageNorms, weeks, now])
   const agenda = useMemo(
@@ -460,11 +469,11 @@ function Tracker({ store }: { store: SqliteEventStore }) {
   async function logAll(drafts: DraftEvent[]): Promise<{ added: BabyEvent[]; problems: string[] }> {
     const added: BabyEvent[] = []
     const problems: string[] = []
-    for (const d of drafts) {
+    await inOrder(drafts, async (d) => {
       const why = vaccineProblem(d, nowMs())
       if (why) {
         problems.push(why)
-        continue
+        return
       }
       try {
         added.push(await store.append(d, caregiver))
@@ -472,7 +481,7 @@ function Tracker({ store }: { store: SqliteEventStore }) {
       } catch (err) {
         problems.push(err instanceof DuplicateEventError ? err.message : `Couldn't save a ${d.kind}`)
       }
-    }
+    })
     refresh()
     return { added, problems }
   }
@@ -575,7 +584,7 @@ function Tracker({ store }: { store: SqliteEventStore }) {
   )
 
   async function undo(list: BabyEvent[]) {
-    for (const e of list) await store.remove(e.id)
+    await inOrder(list, (e) => store.remove(e.id))
     refresh()
     setToast({ text: 'Undone' })
   }
@@ -592,7 +601,7 @@ function Tracker({ store }: { store: SqliteEventStore }) {
     const why = edits.map((e) => vaccineProblem(e.draft, nowMs())).find(Boolean)
     if (why) return why
     try {
-      for (const e of edits) await store.update(e.id, e.draft)
+      await inOrder(edits, (e) => store.update(e.id, e.draft))
     } catch {
       return "Couldn't save those changes"
     }
@@ -603,7 +612,7 @@ function Tracker({ store }: { store: SqliteEventStore }) {
   }
 
   async function remove(list: BabyEvent[]) {
-    for (const e of list) await store.remove(e.id)
+    await inOrder(list, (e) => store.remove(e.id))
     refresh()
     setToast({
       text: list.length > 1 ? 'Deleted sleep' : `Deleted ${eventTitle(list[0], unit, activityTypes)}`,
@@ -666,6 +675,17 @@ function Tracker({ store }: { store: SqliteEventStore }) {
   function changeTheme(next: Theme) {
     setTheme(next)
     void store.setSetting('theme', JSON.stringify(next))
+  }
+
+  function changeTodayOrder(next: CardId[]) {
+    setTodayOrder(next)
+    void store.setSetting('todayOrder', JSON.stringify(next))
+  }
+
+  function resetTodayOrder() {
+    setTodayOrder(parseCardOrder(undefined))
+    // Nothing stored means the default, so a card added in a later version lands where it was meant to.
+    void store.setSetting('todayOrder', '')
   }
 
   function changeUnit(u: Unit) {
@@ -851,7 +871,6 @@ function Tracker({ store }: { store: SqliteEventStore }) {
             current={current}
             asleep={asleep}
             lastDone={lastDone}
-            napsToday={day.naps}
             day={day}
             forecast={forecast}
             outlook={view}
@@ -867,6 +886,9 @@ function Tracker({ store }: { store: SqliteEventStore }) {
             onAssistantText={logForAssistant}
             speech={speech}
             onToggleSleep={toggleSleep}
+            order={todayOrder}
+            onOrder={changeTodayOrder}
+            onResetOrder={resetTodayOrder}
             onQuick={openLog}
             onFullStats={() => setTab('analytics')}
             onGrowth={() => setTab('growth')}
@@ -1054,14 +1076,14 @@ function Tracker({ store }: { store: SqliteEventStore }) {
       </nav>
 
       {toast && (
-        <div className="toast" role="status">
+        <output className="toast">
           <span>{toast.text}</span>
           {toast.undo && (
             <button type="button" onClick={() => void undo(toast.undo ?? [])}>
               Undo
             </button>
           )}
-        </div>
+        </output>
       )}
 
       {sleepPrompt && (

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { NapForecast } from '../domain/analytics'
+import { SMALL_CARDS, type CardId } from '../domain/cardOrder'
 import type { BabyEvent } from '../domain/events'
 import type { LogGap } from '../domain/logReminder'
 import { logGapText } from '../domain/notifications'
@@ -14,6 +15,7 @@ import { formatMinutes } from '../domain/summary'
 import type { HandoffBrief } from '../agents/handoff'
 import { checkedLogText, SAY_IT_FORM_TOOL, type AgentSubmitEvent } from '../webmcp'
 import { Badge } from './controls'
+import { Rearrange } from './Rearrange'
 import {
   BottleIcon,
   BreastIcon,
@@ -54,7 +56,6 @@ interface Props {
   current?: SleepSession
   asleep: boolean
   lastDone?: SleepSession
-  napsToday: number
   day: DaySummary
   forecast?: NapForecast
   outlook: Outlook
@@ -70,6 +71,10 @@ interface Props {
   onSubmitText: () => void
   /** Logs a sentence an assistant filled in through the declarative WebMCP form and says what happened. */
   onAssistantText: (text: string) => Promise<string>
+  /** The order of the cards, as the parent left it. */
+  order: CardId[]
+  onOrder: (order: CardId[]) => void
+  onResetOrder: () => void
   speech: { supported: boolean; listening: boolean; start: () => void; stop: () => void }
   onToggleSleep: () => void
   onQuick: (k: QuickKind) => void
@@ -90,27 +95,51 @@ interface Props {
 export function Today(p: Props) {
   const sleepGoalMin = p.sleepGoalHours * 60
   const awakeFor = p.lastDone?.end !== undefined ? p.now - p.lastDone.end : undefined
-  const status = useSection('status')
   const quick = useSection('quick')
   const composer = useSection('composer')
   const totals = useSection('totals')
   const handoff = useSection('handoff')
+  const [arranging, setArranging] = useState(false)
+  const returnFocus = useRef(false)
 
-  return (
-    <div className="stack">
-      <div className={p.asleep ? 'status-pill asleep' : 'status-pill'} {...status}>
-        <span className="dot" />
-        <span>
-          {p.baby} is currently <b>{p.asleep ? 'Asleep' : 'Awake'}</b>
-          {p.asleep && p.current ? ` • ${duration(p.now - p.current.start)}` : awakeFor !== undefined ? ` • ${duration(awakeFor)}` : ''}
-        </span>
-        {p.asleep ? <MoonIcon width={18} height={18} /> : <SunIcon width={18} height={18} />}
-      </div>
-
-      {p.logGap && <LogGapCard baby={p.baby} gap={p.logGap} now={p.now} onQuick={p.onQuick} />}
-
-      {p.on('napForecast') && <NapCard {...p} />}
-
+  const cards: Record<CardId, ReactNode> = {
+    sayIt: p.on('freeText') && (
+      <form
+        className="composer"
+        {...composer}
+        {...SAY_IT_FORM_TOOL}
+        onSubmit={(e: FormEvent<HTMLFormElement>) => {
+          e.preventDefault()
+          const sent = e.nativeEvent as AgentSubmitEvent
+          if (sent.agentInvoked && sent.respondWith) {
+            // The parent pressed Log it after the assistant filled the box; the assistant is told what happened.
+            const outcome = Promise.resolve(new FormData(e.currentTarget).get('text')).then((text) => checkedLogText({ text })).then(p.onAssistantText)
+            sent.respondWith(outcome)
+            void outcome.then(() => p.onText(''), () => undefined)
+            return
+          }
+          p.onSubmitText()
+        }}
+      >
+        <SparkIcon width={20} height={20} className="composer-spark" />
+        <input name="text" value={p.text} onChange={(e) => p.onText(e.target.value)} placeholder="Say it: fed 4oz, she's down" aria-label="Log in your own words" />
+        {p.speech.supported && (
+          <button
+            type="button"
+            className={p.speech.listening ? 'icon-button listening' : 'icon-button'}
+            aria-label={p.speech.listening ? 'Stop listening' : 'Speak'}
+            onClick={p.speech.listening ? p.speech.stop : p.speech.start}
+          >
+            <MicIcon />
+          </button>
+        )}
+        <button type="submit" className="icon-button send" aria-label="Log it" disabled={!p.text.trim()}>
+          <SendIcon width={20} height={20} />
+        </button>
+      </form>
+    ),
+    logGap: p.logGap && <LogGapCard baby={p.baby} gap={p.logGap} now={p.now} onQuick={p.onQuick} />,
+    quick: (
       <section {...quick}>
         <QuickRow>
           <button type="button" className="quick feed" onClick={() => p.onQuick('feed')}>
@@ -165,46 +194,9 @@ export function Today(p: Props) {
           </button>
         </QuickRow>
       </section>
-
-      {p.on('freeText') && (
-      <form
-        className="composer"
-        {...composer}
-        {...SAY_IT_FORM_TOOL}
-        onSubmit={(e: FormEvent<HTMLFormElement>) => {
-          e.preventDefault()
-          const sent = e.nativeEvent as AgentSubmitEvent
-          if (sent.agentInvoked && sent.respondWith) {
-            // The parent pressed Log it after the assistant filled the box; the assistant is told what happened.
-            const outcome = Promise.resolve(new FormData(e.currentTarget).get('text')).then((text) => checkedLogText({ text })).then(p.onAssistantText)
-            sent.respondWith(outcome)
-            void outcome.then(() => p.onText(''), () => undefined)
-            return
-          }
-          p.onSubmitText()
-        }}
-      >
-        <SparkIcon width={20} height={20} className="composer-spark" />
-        <input name="text" value={p.text} onChange={(e) => p.onText(e.target.value)} placeholder="Say it: fed 4oz, she's down" aria-label="Log in your own words" />
-        {p.speech.supported && (
-          <button
-            type="button"
-            className={p.speech.listening ? 'icon-button listening' : 'icon-button'}
-            aria-label={p.speech.listening ? 'Stop listening' : 'Speak'}
-            onClick={p.speech.listening ? p.speech.stop : p.speech.start}
-          >
-            <MicIcon />
-          </button>
-        )}
-        <button type="submit" className="icon-button send" aria-label="Log it" disabled={!p.text.trim()}>
-          <SendIcon width={20} height={20} />
-        </button>
-      </form>
-      )}
-
-      {p.on('lastCards') && (
-      <div className="last-grid">
-        <LastCard
+    ),
+    feed: p.on('lastCards') && (
+<LastCard
           icon={p.lastFeed?.kind === 'feed' && p.lastFeed.method === 'breast' ? <BreastIcon /> : <BottleIcon />}
           tone="oat"
           badge={p.lastFeed ? <Badge>{ago(p.now - p.lastFeed.at)}</Badge> : null}
@@ -222,7 +214,9 @@ export function Today(p: Props) {
           }
           detail={p.lastFeed ? `${clock(p.lastFeed.at)} • ${eventDetail(p.lastFeed, p.unit).split(' · ')[0]}` : 'No feed logged'}
         />
-        <LastCard
+    ),
+    diaper: p.on('lastCards') && (
+<LastCard
           icon={<DiaperIcon />}
           tone="sage"
           badge={p.lastDiaper ? <Badge tone="sage">{ago(p.now - p.lastDiaper.at)}</Badge> : null}
@@ -230,10 +224,12 @@ export function Today(p: Props) {
           value={p.lastDiaper ? eventDetail(p.lastDiaper, p.unit) : '—'}
           detail={p.lastDiaper ? `${clock(p.lastDiaper.at)}${p.lastDiaper.note ? ` • ${p.lastDiaper.note}` : ''}` : 'No change logged'}
         />
-        <LastCard
+    ),
+    sleep: p.on('lastCards') && (
+<LastCard
           icon={<MoonIcon />}
           tone="lilac"
-          badge={p.asleep ? <Badge tone="sage">Sleeping</Badge> : p.napsToday ? <Badge tone="lilac">Nap {p.napsToday}</Badge> : null}
+          badge={p.asleep ? <Badge tone="sage">Sleeping</Badge> : awakeFor !== undefined ? <Badge tone="lilac">Awake {duration(awakeFor)}</Badge> : null}
           label="Last Sleep"
           value={
             p.asleep && p.current
@@ -250,22 +246,20 @@ export function Today(p: Props) {
                 : 'No sleep logged'
           }
         />
-        {p.lastMed && (
-          <LastCard
+    ),
+    med: p.on('lastCards') && (
+<LastCard
             icon={<PillIcon />}
             tone="lilac"
-            badge={<Badge>{ago(p.now - p.lastMed.at)}</Badge>}
+            badge={p.lastMed ? <Badge>{ago(p.now - p.lastMed.at)}</Badge> : null}
             label="Last Medicine"
-            value={p.lastMed.kind === 'med' ? p.lastMed.name.replace(/\b\w/g, (c) => c.toUpperCase()) : '—'}
-            detail={`${clock(p.lastMed.at)} • ${eventDetail(p.lastMed, p.unit)}`}
+            value={p.lastMed?.kind === 'med' ? p.lastMed.name.replace(/\b\w/g, (c) => c.toUpperCase()) : '—'}
+            detail={p.lastMed ? `${clock(p.lastMed.at)} • ${eventDetail(p.lastMed, p.unit)}` : 'No medicine logged'}
           />
-        )}
-      </div>
-      )}
-
-      {p.on('aiInsights') && <InsightCards cards={p.insights} limit={2} onDismiss={p.onDismissInsight} />}
-
-      {p.sleepIssues.length > 0 && (
+    ),
+    nap: p.on('napForecast') && <NapCard {...p} />,
+    insights: p.on('aiInsights') && p.insights.length > 0 && <InsightCards cards={p.insights} limit={2} onDismiss={p.onDismissInsight} />,
+    sleepIssues: p.sleepIssues.length > 0 && (
         <section className="card" role="alert" aria-label="Sleep log needs a look">
           <div className="card-head">
             <h3>Sleep log needs a look</h3>
@@ -280,9 +274,8 @@ export function Today(p: Props) {
           ))}
           {p.sleepIssues.length > 3 && <p className="muted small">and {p.sleepIssues.length - 3} more</p>}
         </section>
-      )}
-
-      {(p.on('growth') || p.on('milestones')) && (
+    ),
+    growth: (p.on('growth') || p.on('milestones')) && (
         <section className="card growth-card" aria-label="Growth">
           <div className="card-head">
             <h3>
@@ -307,9 +300,8 @@ export function Today(p: Props) {
             <p className="muted small">No measurements yet. Add weight, length or head size from Log &gt; Growth.</p>
           )}
         </section>
-      )}
-
-      {p.on('vaccines') && (
+    ),
+    vaccines: p.on('vaccines') && (
         <section className="card" aria-label="Vaccines">
           <div className="card-head">
             <h3>
@@ -328,9 +320,8 @@ export function Today(p: Props) {
             <p className="muted small">No vaccines recorded yet. Add them from Log &gt; Vaccines.</p>
           )}
         </section>
-      )}
-
-      {p.on('totals') && (
+    ),
+    totals: p.on('totals') && (
       <section className="card totals" {...totals}>
         <div className="card-head">
           <h3>
@@ -399,11 +390,9 @@ export function Today(p: Props) {
           <span style={{ width: `${Math.min(100, (p.day.sleepMinutes / sleepGoalMin) * 100)}%` }} />
         </div>
       </section>
-      )}
-
-      {p.on('insights') && <ComingUp {...p} />}
-
-      {p.on('handoff') && (
+    ),
+    comingUp: p.on('insights') && hasComingUp(p) && <ComingUp {...p} />,
+    handoff: p.on('handoff') && (
       <section className="card tip" {...handoff}>
         <span className="tip-icon">
           <BulbIcon />
@@ -423,7 +412,51 @@ export function Today(p: Props) {
           </div>
         </div>
       </section>
+    ),
+  }
+  const visible = new Set(p.order.filter((id) => cards[id]))
+
+  if (arranging) {
+    return (
+      <div className="stack">
+        <Rearrange
+          order={p.order}
+          visible={visible}
+          onChange={p.onOrder}
+          onReset={p.onResetOrder}
+          onDone={() => {
+            returnFocus.current = true
+            setArranging(false)
+          }}
+        />
+      </div>
+    )
+  }
+
+  // The cards are moved in the page itself, not with CSS, so Tab and TalkBack follow what is seen.
+  return (
+    <div className="today-grid">
+      {p.order.map(
+        (id) =>
+          visible.has(id) && (
+            <div key={id} data-card={id} className={SMALL_CARDS.has(id) ? 'slot small-card' : 'slot'}>
+              {cards[id]}
+            </div>
+          ),
       )}
+      <button
+        type="button"
+        className="link muted rearrange-open"
+        ref={(el) => {
+          if (el && returnFocus.current) {
+            returnFocus.current = false
+            el.focus()
+          }
+        }}
+        onClick={() => setArranging(true)}
+      >
+        Rearrange cards
+      </button>
     </div>
   )
 }
@@ -617,14 +650,22 @@ function NapCard(p: Pick<Props, 'asleep' | 'baby' | 'current' | 'forecast' | 'no
   )
 }
 
+/** The evening line is shown from 4 pm. */
+function tonightFor(p: Pick<Props, 'now' | 'outlook'>) {
+  return new Date(p.now).getHours() >= 16 ? p.outlook.tonight : undefined
+}
+
+function hasComingUp(p: Pick<Props, 'now' | 'outlook' | 'checkup'>) {
+  return p.outlook.items.length > 0 || Boolean(tonightFor(p)) || Boolean(p.checkup)
+}
+
 // Three items at most and advice behind a tap, so the screen stays calm.
 function ComingUp(p: Pick<Props, 'on' | 'baby' | 'now' | 'outlook' | 'checkup' | 'onAsk'>) {
   const [open, setOpen] = useState<string>()
   const sec = useSection('advice')
   const items = p.outlook.items.slice(0, 3)
-  const tonight = new Date(p.now).getHours() >= 16 ? p.outlook.tonight : undefined
+  const tonight = tonightFor(p)
   const checkup = p.checkup
-  if (items.length === 0 && !tonight && !checkup) return null
   return (
     <section className="card insight" {...sec}>
       <div className="card-head">

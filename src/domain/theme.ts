@@ -3,7 +3,6 @@ import { z } from 'zod'
 /** Where a parent can restyle the app. The ids match the `data-sec` hooks in the UI. */
 export const SECTIONS = [
   { id: 'topbar', label: 'Top bar', hint: 'Baby name and avatar' },
-  { id: 'status', label: 'Awake / asleep pill', hint: 'The status at the top of Today' },
   { id: 'nap', label: 'Next nap card', hint: 'Prediction and ring' },
   { id: 'quick', label: 'Quick buttons', hint: 'Sleep, diaper, feed, meds, note' },
   { id: 'composer', label: 'Say-it box', hint: 'Type or speak to log' },
