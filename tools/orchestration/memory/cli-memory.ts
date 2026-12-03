@@ -128,10 +128,19 @@ async function runSeedLessons(pack: DomainPack, args: readonly string[], io: Cli
     const results = await Promise.all(
       lessons.map((body) => store.remember({ agent: pack.coordinator, goal, kind: 'lesson', body })),
     )
-    return results.filter((r) => r.ok).length
+    const stored = results.filter((r) => r.ok).length
+    const errors = results.flatMap((r) => (r.ok ? [] : ['unavailable' in r ? r.message : r.reason]))
+    return { stored, errors }
   })
   if (!opened.ok) return opened.result
-  return { code: 0, output: `Seeded ${opened.value}/${lessons.length} cross-goal lesson(s) into RAG memory.` }
+  const { stored, errors } = opened.value
+  if (errors.length > 0) {
+    return {
+      code: 1,
+      output: `Seeded ${stored}/${lessons.length} cross-goal lesson(s). First error: ${errors[0]}`,
+    }
+  }
+  return { code: 0, output: `Seeded ${stored}/${lessons.length} cross-goal lesson(s) into RAG memory.` }
 }
 
 async function runHealth(pack: DomainPack, io: CliIo): Promise<CliResult> {

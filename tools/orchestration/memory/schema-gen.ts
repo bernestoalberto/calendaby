@@ -175,6 +175,8 @@ export function generatePostgresSchema(pack: DomainPack): GeneratedSchema {
     `  expires_at timestamptz,`,
     `  ${addressedCheck}`,
     `);`,
+    `ALTER TABLE memory_entries DROP CONSTRAINT IF EXISTS memory_entries_kind_check;`,
+    `ALTER TABLE memory_entries ADD CONSTRAINT memory_entries_kind_check CHECK (kind IN (${sqlList(allKinds)}));`,
     `ALTER TABLE memory_entries DROP CONSTRAINT IF EXISTS memory_entries_to_agent_known;`,
     `ALTER TABLE memory_entries ADD CONSTRAINT memory_entries_to_agent_known CHECK (to_agent IN (${sqlList(allAgents)}));`,
     ...tighterCaps,

@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS memory_entries (
   expires_at timestamptz,
   CHECK ((kind IN ('handoff')) = (to_agent IS NOT NULL))
 );
+ALTER TABLE memory_entries DROP CONSTRAINT IF EXISTS memory_entries_kind_check;
+ALTER TABLE memory_entries ADD CONSTRAINT memory_entries_kind_check CHECK (kind IN ('spec', 'plan', 'decision', 'lesson', 'finding', 'handoff', 'note'));
 ALTER TABLE memory_entries DROP CONSTRAINT IF EXISTS memory_entries_to_agent_known;
 ALTER TABLE memory_entries ADD CONSTRAINT memory_entries_to_agent_known CHECK (to_agent IN ('master', 'planner', 'plan-reviewer', 'implementer', 'simplifier', 'dead-code-remover', 'hardcoded-data-migrator', 'quality-reviewer', 'code-reviewer', 'standards-reviewer', 'lint-checker', 'type-checker', 'fallow-checker', 'unit-tester', 'check-auditor', 'e2e-tester', 'browser-tester', 'regression-tester', 'test-auditor'));
 ALTER TABLE memory_entries DROP CONSTRAINT IF EXISTS memory_entries_handoff_length;
