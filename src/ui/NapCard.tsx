@@ -1,6 +1,6 @@
 import { formatMinutes } from '../domain/summary'
 import { Badge } from './controls'
-import { MoonIcon, SparkIcon } from './icons'
+import { SparkIcon } from './icons'
 import { clock } from './kinds'
 import { useSection } from './themeContext'
 import { duration } from './time'
@@ -11,18 +11,10 @@ import { TodayCard } from './TodayCard'
 const RING_RADIUS = 44
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS
 
-export function NapCard({ asleep, baby, current, forecast, napDropped, now, onToggleSleep }: Readonly<NapCardProps>) {
-  const view = napView({ asleep, current, forecast, napDropped, now })
-  const actions = [sleepAction(asleep, onToggleSleep, 'next nap')]
-  if (view.kind === 'sleeping') {
-    return (
-      <NapShell tone="sleep" icon={<MoonIcon />} title="Sleeping" badge={<Badge tone="sage">Resting</Badge>} actions={actions}>
-        <p className="nap-label">Asleep since {clock(view.since)}</p>
-        <p className="nap-time">{duration(now - view.since)}</p>
-        {view.wakeWindowMin !== undefined && <p className="nap-meta">Usual wake window: {formatMinutes(view.wakeWindowMin)}</p>}
-      </NapShell>
-    )
-  }
+export function NapCard({ baby, forecast, napDropped, now, onToggleSleep }: Readonly<NapCardProps>) {
+  const view = napView({ forecast, napDropped, now })
+  // The card is hidden while the baby sleeps, so it only ever offers Sleep.
+  const actions = [sleepAction(false, onToggleSleep, 'next nap')]
   if (view.kind === 'held') {
     return (
       <NapShell tone="lilac" icon={<SparkIcon />} title="Next Nap" badge={<Badge tone="lilac">No estimate</Badge>} actions={actions}>

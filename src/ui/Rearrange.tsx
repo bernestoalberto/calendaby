@@ -4,31 +4,15 @@ import { placeCard, stepCard, type CardId } from '../domain/cardOrder'
 import type { Drag, RearrangeProps } from './rearrange.model'
 import { ChevronDownIcon, ChevronUpIcon, GripIcon } from './icons'
 
-const NAMES: Record<CardId, string> = {
-  sayIt: 'Say-it box',
-  logGap: 'Log reminder',
-  addWidget: 'Widget offer',
-  feed: 'Last feed',
-  diaper: 'Last diaper',
-  sleep: 'Last sleep',
-  med: 'Last medicine',
-  nap: 'Next nap',
-  insights: 'Assistant notes',
-  sleepIssues: 'Sleep log warnings',
-  growth: 'Growth',
-  vaccines: 'Vaccines',
-  totals: "Today's totals",
-  comingUp: 'Coming up',
-  handoff: 'Handoff',
-}
-
 /** How close to the top or bottom of the screen a drag starts scrolling; the bottom allows for the tab bar. */
 const EDGE_TOP = 90
 const EDGE_BOTTOM = 130
 const SCROLL_STEP = 8
 
 /** Today's cards as a plain list to reorder: drag the handle, or use the arrows. */
-export function Rearrange({ order, visible, onChange, onReset, onDone }: Readonly<RearrangeProps>) {
+export function Rearrange({ order, visible, cards, onChange, onReset, onDone }: Readonly<RearrangeProps>) {
+  const labels = new Map(cards.map((c) => [c.id, c.label]))
+  const name = (id: CardId) => labels.get(id) ?? id
   const shown = order.filter((id) => visible.has(id))
   const list = useRef<HTMLUListElement>(null)
   const doneButton = useRef<HTMLButtonElement>(null)
@@ -47,7 +31,7 @@ export function Rearrange({ order, visible, onChange, onReset, onDone }: Readonl
     if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(update)
     else update()
     const after = next.filter((other) => visible.has(other))
-    setMessage(`${NAMES[id]} moved to position ${after.indexOf(id) + 1} of ${after.length}`)
+    setMessage(`${name(id)} moved to position ${after.indexOf(id) + 1} of ${after.length}`)
   }
 
   function track() {
@@ -141,11 +125,11 @@ export function Rearrange({ order, visible, onChange, onReset, onDone }: Readonl
             >
               <GripIcon width={20} height={20} />
             </span>
-            <span className="rearrange-name">{NAMES[id]}</span>
+            <span className="rearrange-name">{name(id)}</span>
             <button
               type="button"
               className="icon-button"
-              aria-label={`Move ${NAMES[id]} up`}
+              aria-label={`Move ${name(id)} up`}
               aria-disabled={i === 0}
               onClick={(e) => apply(stepCard(order, id, -1, visible), id, e.currentTarget)}
             >
@@ -154,7 +138,7 @@ export function Rearrange({ order, visible, onChange, onReset, onDone }: Readonl
             <button
               type="button"
               className="icon-button"
-              aria-label={`Move ${NAMES[id]} down`}
+              aria-label={`Move ${name(id)} down`}
               aria-disabled={i === shown.length - 1}
               onClick={(e) => apply(stepCard(order, id, 1, visible), id, e.currentTarget)}
             >

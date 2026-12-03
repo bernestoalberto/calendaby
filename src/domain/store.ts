@@ -12,6 +12,7 @@ import type { Milestone } from '../knowledge/milestones'
 import { RedFlagSchema, type RedFlag, type RedFlagDbRow } from '../knowledge/red-flags.model'
 import { DEFAULT_LISTS, OPTION_LISTS, optionProblem, type ListId } from './options'
 import { SEEDS, type Seed } from './seeds'
+import { parseTodayCardRow, type TodayCardRow, type TodayCardDbRow } from './todayCards.model'
 import { isSharedKey, SHARED_KEYS, type SettingChange, type SharedSetting } from './sharedSettings'
 
 interface EventStore {
@@ -63,7 +64,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 17
+const SCHEMA_VERSION = 18
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -266,7 +267,20 @@ const MIGRATIONS: Record<number, string[]> = {
       sort INTEGER NOT NULL
     )`,
   ],
+  // The Today cards: name, order, width and the feature switches each needs, planted by the todayCards-v1 seed.
+  18: [
+    `CREATE TABLE IF NOT EXISTS today_card (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      sort INTEGER NOT NULL,
+      size TEXT NOT NULL,
+      features TEXT NOT NULL,
+      enabled INTEGER NOT NULL
+    )`,
+  ],
 }
+
+const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
 
 const LIST_VACCINE_TYPES_SQL = 'SELECT id, label FROM vaccine_type ORDER BY sort, label'
 const GET_VACCINE_TYPE_SQL = 'SELECT id, label FROM vaccine_type WHERE id = ?'
@@ -308,6 +322,7 @@ export class SqliteEventStore implements EventStore {
   private events: BabyEvent[] = []
   private readonly settings = new Map<string, string>()
   private readonly lists = new Map<string, string[]>()
+  private cards: TodayCardRow[] = []
   private readonly db: SqlDriver
   private readonly newId: () => string
 
@@ -386,7 +401,18 @@ export class SqliteEventStore implements EventStore {
   private async load(): Promise<void> {
     for (const r of await this.db.query<{ key: string; value: string }>(LIST_SETTINGS_SQL)) this.settings.set(r.key, r.value)
     await this.loadLists()
+    await this.loadTodayCards()
     await this.reloadEvents()
+  }
+
+  private async loadTodayCards(): Promise<void> {
+    const rows = await this.db.query<TodayCardDbRow>(LIST_TODAY_CARDS_SQL)
+    this.cards = rows.flatMap((r) => parseTodayCardRow(r) ?? [])
+  }
+
+  /** The Today cards in their stored order, read from memory. Rows that do not fit are left out. */
+  todayCards(): TodayCardRow[] {
+    return this.cards.map((c) => ({ ...c, features: [...c.features] }))
   }
 
   private async reloadEvents(): Promise<void> {
@@ -629,6 +655,7 @@ export class SqliteEventStore implements EventStore {
     await inOrder(tables, ({ name }) => this.db.exec(dropTableSql(name)))
     await this.db.exec(setSchemaVersionSql(0))
     this.events = []
+    this.cards = []
     this.settings.clear()
     this.lists.clear()
   }

@@ -9,6 +9,7 @@ import type { Outlook } from '../domain/outlook.model'
 import type { Schedule } from '../domain/schedule'
 import type { SleepIssue } from '../domain/sleepIssues'
 import type { StoredInsight } from '../domain/store'
+import type { TodayCardRow } from '../domain/todayCards.model'
 import type { DaySummary, SleepSession } from '../domain/summary'
 import type { Checkup } from '../knowledge/checkups'
 import type { SpeechControl } from './speech.model'
@@ -53,6 +54,8 @@ export interface TodayProps {
   onSubmitText: () => void
   /** Logs a sentence an assistant filled in through the declarative WebMCP form and says what happened. */
   onAssistantText: (text: string) => Promise<string>
+  /** The today_card rows: name, width, the feature switches each needs, and whether it is enabled. */
+  cards: readonly TodayCardRow[]
   /** The order of the cards, as the parent left it. */
   order: CardId[]
   onOrder: (order: CardId[]) => void
@@ -80,7 +83,7 @@ export type FeedCardProps = Pick<TodayProps, 'lastFeed' | 'unit' | 'now' | 'onQu
 export type DiaperCardProps = Pick<TodayProps, 'lastDiaper' | 'unit' | 'now' | 'onQuick'>
 export type SleepCardProps = Pick<TodayProps, 'asleep' | 'current' | 'lastDone' | 'now' | 'onToggleSleep'>
 export type MedCardProps = Pick<TodayProps, 'lastMed' | 'unit' | 'now' | 'onQuick'>
-export type NapCardProps = Pick<TodayProps, 'asleep' | 'baby' | 'current' | 'forecast' | 'napDropped' | 'now' | 'onToggleSleep'>
+export type NapCardProps = Pick<TodayProps, 'baby' | 'forecast' | 'napDropped' | 'now' | 'onToggleSleep'>
 export type SleepIssuesProps = Pick<TodayProps, 'sleepIssues' | 'onReviewSleep'>
 export type GrowthCardProps = Pick<TodayProps, 'growth' | 'onGrowth'>
 export type VaccineCardProps = Pick<TodayProps, 'lastVaccine' | 'onVaccines'>
@@ -160,7 +163,6 @@ export type PredictedNapCardProps = PredictedNapProps & { actions: CardAction[] 
 
 /** What the nap card has to say. */
 export type NapView =
-  | { kind: 'sleeping'; since: number; wakeWindowMin?: number }
   | { kind: 'learning' }
   | { kind: 'held' }
   | { kind: 'overdue'; awakeSince: number; wakeWindowMin: number }

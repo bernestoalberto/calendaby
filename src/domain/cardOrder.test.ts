@@ -1,29 +1,44 @@
 import { describe, expect, it } from 'vitest'
 import { CARD_IDS, parseCardOrder, placeCard, stepCard, type CardId } from './cardOrder'
+import { TABLE_CARD_ORDER as TABLE } from './todayCards.test-util'
 
 const all = new Set<CardId>(CARD_IDS)
 
 describe('parseCardOrder', () => {
   it('gives the default order when nothing readable is stored', () => {
-    for (const raw of [undefined, '', 'not json', '{"a":1}']) expect(parseCardOrder(raw)).toEqual([...CARD_IDS])
+    for (const raw of [undefined, '', 'not json', '{"a":1}']) expect(parseCardOrder(raw, TABLE)).toEqual([...TABLE])
   })
 
   it('keeps the stored order, dropping unknown and repeated ids', () => {
     const reversed = [...CARD_IDS].reverse()
-    expect(parseCardOrder(JSON.stringify(['gone', ...reversed, reversed[0]]))).toEqual(reversed)
+    expect(parseCardOrder(JSON.stringify(['gone', ...reversed, reversed[0]]), TABLE)).toEqual(reversed)
   })
 
   it('drops the quick row that an older version stored', () => {
-    expect(parseCardOrder(JSON.stringify(['sayIt', 'quick', 'handoff']))).not.toContain('quick')
+    expect(parseCardOrder(JSON.stringify(['sayIt', 'quick', 'handoff']), TABLE)).not.toContain('quick')
     expect(CARD_IDS).not.toContain('quick')
   })
 
   it('puts a card the stored order has never seen after its usual neighbour', () => {
     const without = CARD_IDS.filter((id) => id !== 'med' && id !== 'sayIt')
-    const order = parseCardOrder(JSON.stringify([...without].reverse()))
+    const order = parseCardOrder(JSON.stringify([...without].reverse()), TABLE)
     expect(order[0]).toBe('sayIt')
     expect(order[order.indexOf('sleep') + 1]).toBe('med')
     expect(order).toHaveLength(CARD_IDS.length)
+  })
+
+  it('follows the table order, not CARD_IDS, when nothing readable is stored', () => {
+    const table: CardId[] = ['handoff', 'feed', 'sayIt']
+    for (const raw of [undefined, 'not json']) expect(parseCardOrder(raw, table)).toEqual(table)
+  })
+
+  it('drops a saved id the table no longer has', () => {
+    expect(parseCardOrder(JSON.stringify(['feed', 'nap', 'sayIt']), ['sayIt', 'feed'])).toEqual(['feed', 'sayIt'])
+  })
+
+  it('puts a new table row after its table neighbour', () => {
+    expect(parseCardOrder(JSON.stringify(['handoff', 'sayIt']), ['sayIt', 'growth', 'handoff'])).toEqual(['handoff', 'sayIt', 'growth'])
+    expect(parseCardOrder(JSON.stringify(['handoff']), ['growth', 'handoff'])).toEqual(['growth', 'handoff'])
   })
 })
 

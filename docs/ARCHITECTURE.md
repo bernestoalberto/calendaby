@@ -54,7 +54,8 @@ Starting data is not scattered through the code. `src/domain/seeds.ts` holds a l
 - Every seed statement is `INSERT OR IGNORE`: a stored choice is never overwritten, and an item a parent removed does not come back.
 - **To add or change a default for everyone,** add a new seed with a new id containing only the new rows. Do not edit a seed that has shipped. Schema changes stay in `MIGRATIONS`; data does not.
 - A phone that already ran the old migrations that used to plant a seed has it marked done (`since`), so nothing is planted twice.
-- Code reads these through the database (`store.setting()`, `store.options()`, `listFeatures()`), never from the constants.
+- Code reads these through the database (`store.setting()`, `store.options()`, `listFeatures()`, `store.todayCards()`), never from the constants.
+- **Today cards** (`today_card`, schema v18, seed `todayCards-v1` from `src/domain/todayCards.seed.ts`): one row per card with its label, sort, size (`half` or `full`) and the feature switches it needs (comma-separated; empty means always allowed, otherwise any one on). Rows are checked by `src/domain/todayCards.model.ts`; a row with an unknown id or a bad size is skipped. A card shows when its row is enabled, its features allow it and it has something to show (`visibleCards` in `src/ui/todayRules.ts`). The starting order is the table's sort order; the parent's own order (`todayOrder` setting) is kept over it (`parseCardOrder` in `src/domain/cardOrder.ts`). `CARD_IDS` there only lists the ids the app can draw; it is no longer the default order.
 
 ## Models
 

@@ -1,5 +1,6 @@
 import type { CardId } from '../domain/cardOrder'
 import type { BabyEvent } from '../domain/events'
+import type { TodayCardRow } from '../domain/todayCards.model'
 import { minuteOfDay } from '../domain/schedule'
 import { clock, eventDetail } from './kinds'
 import { duration, formatAmount, type Unit } from './time'
@@ -49,9 +50,9 @@ export function sleepAction(asleep: boolean, onToggleSleep: () => void, card: Sl
   return { label, name: `${label}, from ${card}`, onClick: onToggleSleep }
 }
 
-export function napView(p: Pick<NapCardProps, 'asleep' | 'current' | 'forecast' | 'napDropped' | 'now'>): NapView {
+/** The nap card is only drawn while the baby is awake, so there is no sleeping view. */
+export function napView(p: Pick<NapCardProps, 'forecast' | 'napDropped' | 'now'>): NapView {
   const f = p.forecast
-  if (p.asleep && p.current) return { kind: 'sleeping', since: p.current.start, wakeWindowMin: f?.wakeWindowMin }
   if (p.napDropped) return { kind: 'held' }
   if (f?.nextNapAt === undefined || f.awakeSince === undefined) return { kind: 'learning' }
   const { nextNapAt, awakeSince, wakeWindowMin } = f
@@ -76,28 +77,42 @@ function hasComingUp(p: Pick<TodayProps, 'now' | 'outlook' | 'checkup' | 'schedu
   return p.outlook.items.length > 0 || Boolean(tonightFor(p)) || Boolean(p.checkup)
 }
 
-const SHOWN: Record<CardId, (p: TodayProps) => boolean> = {
-  sayIt: (p) => p.on('freeText'),
+const ALWAYS = () => true
+
+/** The rules that need the baby's data. Which feature switches a card needs comes from its today_card row. */
+const HAS_CONTENT: Record<CardId, (p: TodayProps) => boolean> = {
+  sayIt: ALWAYS,
   logGap: (p) => Boolean(p.logGap),
   addWidget: (p) => Boolean(p.widgetPrompt),
-  // Always there: these cards are the way to log.
-  feed: () => true,
-  diaper: () => true,
-  sleep: () => true,
-  med: () => true,
-  nap: (p) => p.on('napForecast'),
-  insights: (p) => p.on('aiInsights') && p.insights.length > 0,
+  feed: ALWAYS,
+  diaper: ALWAYS,
+  sleep: ALWAYS,
+  med: ALWAYS,
+  // The Last Sleep card already shows a running sleep and its Wake button.
+  nap: (p) => !(p.asleep && p.current),
+  insights: (p) => p.insights.length > 0,
   sleepIssues: (p) => p.sleepIssues.length > 0,
-  growth: (p) => p.on('growth') || p.on('milestones'),
-  vaccines: (p) => p.on('vaccines'),
-  totals: (p) => p.on('totals'),
-  comingUp: (p) => p.on('insights') && hasComingUp(p),
-  handoff: (p) => p.on('handoff'),
+  growth: ALWAYS,
+  vaccines: ALWAYS,
+  totals: ALWAYS,
+  comingUp: hasComingUp,
+  handoff: ALWAYS,
 }
 
-/** The cards that have something to show, in the parent's order. */
+/** A row with no features always passes; otherwise any one of its features being on is enough. */
+function featureGate(row: TodayCardRow, on: TodayProps['on']): boolean {
+  return row.features.length === 0 || row.features.some((f) => on(f))
+}
+
+/** The cards that have something to show, in the parent's order: the row is enabled, its features allow it, and it has content. */
 export function visibleCards(p: TodayProps): Set<CardId> {
-  return new Set(p.order.filter((id) => SHOWN[id](p)))
+  const rows = new Map(p.cards.map((c) => [c.id, c]))
+  return new Set(
+    p.order.filter((id) => {
+      const row = rows.get(id)
+      return row !== undefined && row.enabled && featureGate(row, p.on) && HAS_CONTENT[id](p)
+    }),
+  )
 }
 
 export function checkupNote(vaccines: readonly string[]): string {

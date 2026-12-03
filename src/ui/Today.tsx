@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { SMALL_CARDS, type CardId } from '../domain/cardOrder'
+import type { CardId } from '../domain/cardOrder'
 import { AddWidget } from './AddWidget'
 import { ComingUpCard } from './ComingUpCard'
 import { GrowthSummaryCard, SleepIssuesCard, VaccineSummaryCard } from './HealthCards'
@@ -36,6 +36,7 @@ export function Today(p: Readonly<TodayProps>) {
   const [arranging, setArranging] = useState(false)
   const returnFocus = useRef(false)
   const visible = visibleCards(p)
+  const half = new Set(p.cards.filter((c) => c.size === 'half').map((c) => c.id))
 
   if (arranging) {
     return (
@@ -43,6 +44,7 @@ export function Today(p: Readonly<TodayProps>) {
         <Rearrange
           order={p.order}
           visible={visible}
+          cards={p.cards}
           onChange={p.onOrder}
           onReset={p.onResetOrder}
           onDone={() => {
@@ -60,7 +62,7 @@ export function Today(p: Readonly<TodayProps>) {
       {p.order.map(
         (id) =>
           visible.has(id) && (
-            <div key={id} data-card={id} className={SMALL_CARDS.has(id) ? 'slot small-card' : 'slot'}>
+            <div key={id} data-card={id} className={half.has(id) ? 'slot small-card' : 'slot'}>
               {CARDS[id](p)}
             </div>
           ),

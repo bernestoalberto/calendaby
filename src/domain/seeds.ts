@@ -8,6 +8,8 @@ import { DEFAULT_MILESTONES } from '../knowledge/milestones'
 import { DEFAULT_RED_FLAGS } from '../knowledge/red-flags.seed'
 import { WHO_GROWTH_REFERENCE } from './growthReference'
 import { DEFAULT_LISTS, DEFAULT_SETTINGS, OPTION_LISTS } from './options'
+import type { TodayCardSeedRow } from './todayCards.model'
+import { DEFAULT_TODAY_CARDS } from './todayCards.seed'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings'
 
 /**
@@ -36,6 +38,10 @@ function featureRows(rows: typeof DEFAULT_FEATURES, firstSort: number): string[]
       `INSERT OR IGNORE INTO features (id, label, hint, grp, sort, enabled) VALUES (${[f.id, f.label, f.hint, f.group].map(sqlText).join(', ')}, ${firstSort + i}, ${f.off ? 0 : 1})`,
   )
 }
+
+// A new card row starts enabled; a parent's later choice is kept by INSERT OR IGNORE.
+const insertTodayCardSql = (c: TodayCardSeedRow) =>
+  `INSERT OR IGNORE INTO today_card (id, label, sort, size, features, enabled) VALUES (${[c.id, c.label].map(sqlText).join(', ')}, ${c.sort}, ${[c.size, c.features].map(sqlText).join(', ')}, 1)`
 
 export const SEEDS: Seed[] = [
   // Exception to "never edit a shipped seed": lastCards left DEFAULT_FEATURES (the Today cards are now the way to log, so they cannot be hidden); schema v16 deletes the stored row.
@@ -177,6 +183,11 @@ export const SEEDS: Seed[] = [
       (f) =>
         `INSERT OR IGNORE INTO red_flag (id, urgency, from_weeks, to_weeks, patterns, say, source, sort) VALUES (${sqlText(f.id)}, ${sqlText(f.urgency)}, ${f.from}, ${f.to}, ${sqlText(JSON.stringify(f.patterns))}, ${sqlText(f.say)}, ${sqlText(f.source)}, ${f.sort})`,
     ),
+  },
+  {
+    id: 'todayCards-v1',
+    since: Infinity,
+    statements: DEFAULT_TODAY_CARDS.map(insertTodayCardSql),
   },
   {
     id: 'timingDefaults-v1',

@@ -148,7 +148,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [vaccineTypes, setVaccineTypes] = useState<VaccineType[]>([])
   const [tummyGoal, setTummyGoal] = useState(() => numberSetting(store.setting('tummyGoal'), DEFAULT_SETTINGS.tummyGoal, 0))
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME)
-  const [todayOrder, setTodayOrder] = useState(() => parseCardOrder(undefined))
+  const [todayCards] = useState(() => store.todayCards())
+  const tableOrder = todayCards.map((c) => c.id)
+  const [todayOrder, setTodayOrder] = useState(() => parseCardOrder(store.setting('todayOrder'), tableOrder))
   const [joinCode, setJoinCode] = useState(peekPendingJoin)
   const [appState] = useState(() => createAppStateStore(joinCode ? 'profile' : 'today'))
   const tab = useAppSelector(appState, (s) => s.tab)
@@ -242,7 +244,6 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void loadShared()
     const featuresRead = store.listFeatures().then(setFeatureRows)
     void store.getSetting('theme').then((v) => setTheme(parseTheme(v)))
-    void store.getSetting('todayOrder').then((v) => setTodayOrder(parseCardOrder(v)))
     void store.listActivityTypes().then(setActivityTypes)
     void store.listVaccineTypes().then(setVaccineTypes)
     const remindersRead = store.getSetting('reminders').then((v) => setReminders(v === 'on'))
@@ -751,7 +752,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   }
 
   function resetTodayOrder() {
-    setTodayOrder(parseCardOrder(undefined))
+    setTodayOrder(parseCardOrder(undefined, tableOrder))
     // Nothing stored means the default, so a card added in a later version lands where it was meant to.
     void store.setSetting('todayOrder', '')
   }
@@ -968,6 +969,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onAssistantText={logForAssistant}
             speech={speech}
             onToggleSleep={toggleSleep}
+            cards={todayCards}
             order={todayOrder}
             onOrder={changeTodayOrder}
             onResetOrder={resetTodayOrder}

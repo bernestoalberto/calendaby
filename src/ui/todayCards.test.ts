@@ -2,7 +2,9 @@ import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { parseCardOrder } from '../domain/cardOrder'
+import { TABLE_CARD_ORDER, TABLE_CARDS, withCard } from '../domain/todayCards.test-util'
 import { DEFAULT_SCHEDULE } from '../domain/schedule'
+import { Rearrange } from './Rearrange'
 import { Today } from './Today'
 
 // Drawn on the server renderer, so the markup a screen reader relies on is checked without a browser.
@@ -28,7 +30,7 @@ const props: ComponentProps<typeof Today> = {
   onText: nothing,
   onSubmitText: nothing,
   onAssistantText: async () => '',
-  order: parseCardOrder(undefined),
+  order: parseCardOrder(undefined, TABLE_CARD_ORDER), cards: [...TABLE_CARDS],
   onOrder: nothing,
   onResetOrder: nothing,
   speech: { supported: true, listening: false, start: nothing, stop: nothing },
@@ -50,6 +52,26 @@ describe('Today markup', () => {
   it('draws the cards in the order given', () => {
     const drawn = [...html.matchAll(/data-card="(\w+)"/g)].map((m) => m[1])
     expect(drawn).toEqual(['sayIt', 'logGap', 'feed', 'diaper', 'sleep', 'med', 'nap', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff'])
+  })
+
+  it('takes the half or full width from the row', () => {
+    const half = (markup: string, id: string) => markup.includes(`data-card="${id}" class="slot small-card"`)
+    expect(['feed', 'diaper', 'sleep', 'med'].every((id) => half(html, id))).toBe(true)
+    expect(half(html, 'nap')).toBe(false)
+    const swapped = { ...props, cards: withCard('feed', { size: 'full' as const }).map((c) => (c.id === 'nap' ? { ...c, size: 'half' as const } : c)) }
+    const markup = renderToStaticMarkup(createElement(Today, swapped))
+    expect(half(markup, 'feed')).toBe(false)
+    expect(half(markup, 'nap')).toBe(true)
+  })
+
+  it('names the cards in Rearrange from the rows', () => {
+    const cards = withCard('feed', { label: 'Bottle time' })
+    const markup = renderToStaticMarkup(
+      createElement(Rearrange, { order: props.order, visible: new Set(props.order), cards, onChange: nothing, onReset: nothing, onDone: nothing }),
+    )
+    expect(markup).toContain('Bottle time')
+    expect(markup).toContain('aria-label="Move Bottle time up"')
+    expect(markup).toContain('Last diaper')
   })
 
   it('has no quick-button row', () => {
@@ -77,11 +99,11 @@ describe('Today markup', () => {
     })
   })
 
-  it('says Wake on the Sleep and Next Nap cards while the baby sleeps', () => {
+  it('says Wake on the Last Sleep card and leaves out the nap card while the baby sleeps', () => {
     const asleep = renderToStaticMarkup(createElement(Today, { ...props, asleep: true, current: { start: NOW - 60_000 } }))
-    expect([actions(card('sleep', asleep)), actions(card('nap', asleep))]).toEqual([['Wake'], ['Wake']])
+    expect(actions(card('sleep', asleep))).toEqual(['Wake'])
     expect(card('sleep', asleep)).toContain('aria-label="Wake, from last sleep"')
-    expect(card('nap', asleep)).toContain('aria-label="Wake, from next nap"')
+    expect(asleep).not.toContain('data-card="nap"')
   })
 
   it('leaves out the footer when a card has nothing to do', () => {

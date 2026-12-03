@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-/** The cards on Today, in the order a fresh install shows them. The parent's own order is stored on the phone. */
+/** Every Today card the app can render. Their starting order comes from the today_card table; the parent's own order is stored on the phone. */
 export const CARD_IDS = [
   'sayIt',
   'logGap',
@@ -21,9 +21,6 @@ export const CARD_IDS = [
 
 export type CardId = (typeof CARD_IDS)[number]
 
-/** Cards that take half the width, so two sit side by side. */
-export const SMALL_CARDS: ReadonlySet<CardId> = new Set<CardId>(['feed', 'diaper', 'sleep', 'med'])
-
 const Stored = z.array(z.unknown()).catch([])
 
 function isCardId(value: unknown): value is CardId {
@@ -39,12 +36,16 @@ function readJson(raw: string): unknown {
   }
 }
 
-/** Stored text to a full order: unknown ids are dropped, and a card added later appears after its usual neighbour. */
-export function parseCardOrder(raw: string | undefined): CardId[] {
-  const order = [...new Set(Stored.parse(raw ? readJson(raw) : []).filter(isCardId))]
-  CARD_IDS.forEach((id, i) => {
+/**
+ * Stored text to a full order over `defaults`, the card ids from the today_card table in its sort order.
+ * Ids the table does not have are dropped, and a row the saved order has never seen appears after its table neighbour.
+ */
+export function parseCardOrder(raw: string | undefined, defaults: readonly CardId[]): CardId[] {
+  const known = new Set(defaults)
+  const order = [...new Set(Stored.parse(raw ? readJson(raw) : []).filter(isCardId))].filter((id) => known.has(id))
+  defaults.forEach((id, i) => {
     if (order.includes(id)) return
-    const before = CARD_IDS.slice(0, i).findLast((other) => order.includes(other))
+    const before = defaults.slice(0, i).findLast((other) => order.includes(other))
     order.splice(before ? order.indexOf(before) + 1 : 0, 0, id)
   })
   return order

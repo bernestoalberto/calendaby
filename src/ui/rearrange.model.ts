@@ -1,4 +1,5 @@
 import type { CardId } from '../domain/cardOrder'
+import type { TodayCardRow } from '../domain/todayCards.model'
 
 export interface Drag {
   id: CardId
@@ -14,6 +15,8 @@ export interface Drag {
 export interface RearrangeProps {
   order: CardId[]
   visible: ReadonlySet<CardId>
+  /** The today_card rows the names come from. */
+  cards: readonly TodayCardRow[]
   onChange: (order: CardId[]) => void
   onReset: () => void
   onDone: () => void

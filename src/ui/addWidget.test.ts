@@ -1,7 +1,8 @@
 import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { parseCardOrder, SMALL_CARDS } from '../domain/cardOrder'
+import { parseCardOrder } from '../domain/cardOrder'
+import { TABLE_CARD_ORDER, TABLE_CARDS } from '../domain/todayCards.test-util'
 import { DEFAULT_SCHEDULE } from '../domain/schedule'
 import { AddWidget } from './AddWidget'
 import { Today } from './Today'
@@ -11,7 +12,7 @@ const props: ComponentProps<typeof Today> = {
   on: () => false, baby: 'Ada', now: 0, schedule: DEFAULT_SCHEDULE, unit: 'ml', sleepGoalHours: 14, sleepIssues: [], onReviewSleep: nothing, asleep: false,
   day: { feeds: 0, feedMl: 0, sleepMinutes: 0, daySleepMinutes: 0, nightSleepMinutes: 0, naps: 0, wet: 0, dirty: 0, changes: 0, tummyMinutes: 0, pumpMl: 0 },
   outlook: { items: [] }, brief: { headline: '', lines: [] }, text: '', onText: nothing, onSubmitText: nothing, onAssistantText: async () => '',
-  order: parseCardOrder(undefined), onOrder: nothing, onResetOrder: nothing, speech: { supported: false, listening: false, start: nothing, stop: nothing },
+  order: parseCardOrder(undefined, TABLE_CARD_ORDER), cards: [...TABLE_CARDS], onOrder: nothing, onResetOrder: nothing, speech: { supported: false, listening: false, start: nothing, stop: nothing },
   onToggleSleep: nothing, onQuick: nothing, onFullStats: nothing, onGrowth: nothing, onVaccines: nothing, growth: [], insights: [],
   onDismissInsight: nothing, onShareHandoff: nothing, onAsk: nothing,
 }
@@ -28,11 +29,11 @@ describe('Add widget card', () => {
   it('follows the log reminder when prompted, at full width', () => {
     const ids = drawn({ widgetPrompt: true, logGap: { kind: 'gap', since: 0, hours: 3, dueAt: 0 } })
     expect(ids.slice(0, 2)).toEqual(['logGap', 'addWidget'])
-    expect(SMALL_CARDS.has('addWidget')).toBe(false)
+    expect(TABLE_CARDS.find((c) => c.id === 'addWidget')?.size).toBe('full')
   })
 
   it('lands after logGap in a stored order that lacks it', () => {
-    expect(parseCardOrder('["feed","logGap","sleep"]').join()).toContain('logGap,addWidget')
+    expect(parseCardOrder('["feed","logGap","sleep"]', TABLE_CARD_ORDER).join()).toContain('logGap,addWidget')
   })
 
   it('offers to add or dismiss when the launcher can pin', () => {

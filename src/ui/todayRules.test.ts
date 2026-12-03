@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseCardOrder } from '../domain/cardOrder'
+import { TABLE_CARD_ORDER, TABLE_CARDS, withCard } from '../domain/todayCards.test-util'
 import type { BabyEvent } from '../domain/events'
 import { DEFAULT_SCHEDULE, type Schedule } from '../domain/schedule'
 import type { TodayProps } from './today.model'
@@ -70,11 +71,7 @@ describe('lastMedText', () => {
 })
 
 describe('napView', () => {
-  const at = (patch: Partial<Parameters<typeof napView>[0]>) => napView({ asleep: false, now: EVENING, ...patch })
-
-  it('shows the running sleep while the baby sleeps', () => {
-    expect(at({ asleep: true, current: { start: ago(30) } })).toEqual({ kind: 'sleeping', since: ago(30), wakeWindowMin: undefined })
-  })
+  const at = (patch: Partial<Parameters<typeof napView>[0]>) => napView({ now: EVENING, ...patch })
 
   it('is still learning without a full estimate', () => {
     expect(at({})).toEqual({ kind: 'learning' })
@@ -119,7 +116,7 @@ describe('tonightFor and visibleCards', () => {
       on: () => true,
       now: AFTERNOON,
       schedule: DEFAULT_SCHEDULE,
-      order: parseCardOrder(undefined),
+      order: parseCardOrder(undefined, TABLE_CARD_ORDER), cards: [...TABLE_CARDS],
       outlook: { items: [] },
       insights: [],
       sleepIssues: [],
@@ -142,8 +139,41 @@ describe('tonightFor and visibleCards', () => {
     expect([...visibleCards(props({}))]).toEqual(['sayIt', 'feed', 'diaper', 'sleep', 'med', 'nap', 'growth', 'vaccines', 'totals', 'handoff'])
   })
 
+  it('hides the nap card while the baby sleeps and keeps the order of the rest', () => {
+    const asleep = props({ asleep: true, current: { start: ago(30) } })
+    expect([...visibleCards(asleep)]).toEqual(['sayIt', 'feed', 'diaper', 'sleep', 'med', 'growth', 'vaccines', 'totals', 'handoff'])
+    expect(visibleCards(props({ asleep: false })).has('nap')).toBe(true)
+  })
+
   it('keeps the four cards that log even when every feature is off', () => {
     expect([...visibleCards(props({ on: () => false }))]).toEqual(['feed', 'diaper', 'sleep', 'med'])
+  })
+
+  it('shows the four Last cards with every feature off because their rows need no feature', () => {
+    const shown = visibleCards(props({ on: () => false }))
+    for (const id of ['feed', 'diaper', 'sleep', 'med'] as const) expect(shown.has(id)).toBe(true)
+  })
+
+  it('hides a disabled row but keeps it in the order', () => {
+    const p = props({ cards: withCard('feed', { enabled: false }) })
+    expect(visibleCards(p).has('feed')).toBe(false)
+    expect(p.order).toContain('feed')
+  })
+
+  it('shows a card when any one of its features is on, and hides it when none is', () => {
+    const only = (feature: string) => props({ on: (f) => f === feature })
+    expect(visibleCards(only('milestones')).has('growth')).toBe(true)
+    expect(visibleCards(only('growth')).has('growth')).toBe(true)
+    expect(visibleCards(only('vaccines')).has('growth')).toBe(false)
+  })
+
+  it('takes the feature gate from the row, not from code', () => {
+    expect(visibleCards(props({ on: () => false, cards: withCard('totals', { features: [] }) })).has('totals')).toBe(true)
+    expect(visibleCards(props({ on: (f) => f !== 'extra', cards: withCard('feed', { features: ['extra'] }) })).has('feed')).toBe(false)
+  })
+
+  it('hides a card whose row is missing', () => {
+    expect(visibleCards(props({ cards: TABLE_CARDS.filter((c) => c.id !== 'handoff') })).has('handoff')).toBe(false)
   })
 
   it('adds a card once it has something to say', () => {

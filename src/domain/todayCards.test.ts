@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import { NodeSqlDriver } from '../db/node-driver.test-util'
+import { CARD_IDS } from './cardOrder'
+import { SqliteEventStore } from './store'
+import { DEFAULT_TODAY_CARDS } from './todayCards.seed'
+import { parseTodayCardRow } from './todayCards.model'
+
+const LIST_PLANTED_CARD_IDS_SQL = 'SELECT id FROM today_card'
+
+const EXPECTED_ORDER = [
+  'sayIt', 'logGap', 'addWidget', 'feed', 'diaper', 'sleep', 'med', 'nap',
+  'insights', 'sleepIssues', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff',
+]
+
+describe('today cards table', () => {
+  it('gives a fresh phone the 15 cards in order', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const cards = store.todayCards()
+    expect(cards.map((c) => c.id)).toEqual(EXPECTED_ORDER)
+    expect(cards[0]).toEqual({ id: 'sayIt', label: 'Say-it box', sort: 10, size: 'full', features: ['freeText'], enabled: true })
+    expect(cards[3]).toMatchObject({ id: 'feed', size: 'half', features: [] })
+    expect(cards.find((c) => c.id === 'growth')?.features).toEqual(['growth', 'milestones'])
+  })
+
+  it('adds the cards to a phone on schema 17', async () => {
+    const driver = new NodeSqlDriver()
+    await SqliteEventStore.open(driver)
+    driver.db.exec("DROP TABLE today_card; DELETE FROM seed_applied WHERE id = 'todayCards-v1'; PRAGMA user_version = 17")
+    const store = await SqliteEventStore.open(driver)
+    expect(store.todayCards().map((c) => c.id)).toEqual(EXPECTED_ORDER)
+  })
+
+  it('keeps an edited or disabled row after reopening', async () => {
+    const driver = new NodeSqlDriver()
+    await SqliteEventStore.open(driver)
+    driver.db.exec("UPDATE today_card SET label = 'Bottle', sort = 999 WHERE id = 'feed'; UPDATE today_card SET enabled = 0 WHERE id = 'med'")
+    const store = await SqliteEventStore.open(driver)
+    const cards = store.todayCards()
+    expect(cards.at(-1)).toMatchObject({ id: 'feed', label: 'Bottle', sort: 999 })
+    expect(cards.find((c) => c.id === 'med')?.enabled).toBe(false)
+  })
+
+  it('drops rows with an unknown id or a bad size', async () => {
+    const driver = new NodeSqlDriver()
+    await SqliteEventStore.open(driver)
+    driver.db.exec(
+      "INSERT INTO today_card VALUES ('bogus', 'Bogus', 5, 'full', '', 1); UPDATE today_card SET size = 'huge' WHERE id = 'nap'",
+    )
+    const ids = (await SqliteEventStore.open(driver)).todayCards().map((c) => c.id)
+    expect(ids).not.toContain('bogus')
+    expect(ids).not.toContain('nap')
+    expect(ids).toHaveLength(14)
+  })
+
+  it('plants, across all seeds, exactly one row per card id and no others', async () => {
+    const driver = new NodeSqlDriver()
+    await SqliteEventStore.open(driver)
+    const seeded = (await driver.query<{ id: string }>(LIST_PLANTED_CARD_IDS_SQL)).map((r) => r.id)
+    expect(new Set(seeded).size).toBe(seeded.length)
+    expect([...seeded].sort()).toEqual([...CARD_IDS].sort())
+  })
+
+  it('plants every todayCards-v1 row as shipped', () => {
+    expect(DEFAULT_TODAY_CARDS).toHaveLength(15)
+  })
+
+  it('brings the rows back after a wipe and reopen', async () => {
+    const driver = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(driver)
+    await store.wipe()
+    expect(store.todayCards()).toEqual([])
+    const again = await SqliteEventStore.open(driver)
+    expect(again.todayCards()).toHaveLength(EXPECTED_ORDER.length)
+  })
+
+  it('splits features and drops empty parts', () => {
+    expect(parseTodayCardRow({ id: 'growth', label: 'Growth', sort: 1, size: 'full', features: 'growth, ,milestones', enabled: 1 })?.features).toEqual([
+      'growth',
+      'milestones',
+    ])
+    expect(parseTodayCardRow({ id: 'feed', label: 'Last feed', sort: 1, size: 'half', features: '', enabled: 1 })?.features).toEqual([])
+  })
+})
