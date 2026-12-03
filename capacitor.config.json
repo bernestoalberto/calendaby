@@ -1,5 +1,10 @@
 {
   "appId": "com.eabonet.calendaby",
   "appName": "Calendaby",
-  "webDir": "dist"
+  "webDir": "dist",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_calendaby"
+    }
+  }
 }

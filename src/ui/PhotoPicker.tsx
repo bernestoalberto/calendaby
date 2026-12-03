@@ -1,12 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { cropSquareJpeg } from './photoCrop'
-
-interface PhotoPickerProps {
-  label: string
-  value: string
-  fallbackText: string
-  onChange: (photo: string) => void
-}
+import type { PhotoPickerProps } from './photoPicker.model'
 
 /** Circular 256x256 JPEG picker with centre-crop, preview, and remove control. */
 export function PhotoPicker({ label, value, fallbackText, onChange }: Readonly<PhotoPickerProps>) {
