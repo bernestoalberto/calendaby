@@ -32,6 +32,14 @@ export interface Seed {
 
 const sqlText = (v: string) => `'${v.replaceAll("'", "''")}'`
 
+/** todayCards-v2: the sort Last medicine had, which Next Nap takes over. */
+const MED_CARD_SORT = 70
+const HIDE_MED_CARD_SQL = `UPDATE today_card SET enabled = 0 WHERE id = 'med'`
+const HALF_NAP_CARD_SQL = `UPDATE today_card SET size = 'half', sort = ${MED_CARD_SORT} WHERE id = 'nap'`
+/** A saved order is a JSON array written by JSON.stringify: drop "nap" and put it just before "med", nothing else moves. */
+const MOVE_NAP_IN_SAVED_ORDER_SQL = `UPDATE settings SET value = REPLACE(REPLACE(REPLACE(value, ',"nap"', ''), '"nap",', ''), '"med"', '"nap","med"')
+  WHERE key = 'todayOrder' AND value LIKE '%"med"%' AND value LIKE '%"nap"%'`
+
 function featureRows(rows: typeof DEFAULT_FEATURES, firstSort: number): string[] {
   return rows.map(
     (f, i) =>
@@ -188,6 +196,12 @@ export const SEEDS: Seed[] = [
     id: 'todayCards-v1',
     since: Infinity,
     statements: DEFAULT_TODAY_CARDS.map(insertTodayCardSql),
+  },
+  {
+    // Medicine leaves Today (it stays in Log, Timeline and the handoff); Next Nap goes half width beside Last sleep, once.
+    id: 'todayCards-v2',
+    since: Infinity,
+    statements: [HIDE_MED_CARD_SQL, HALF_NAP_CARD_SQL, MOVE_NAP_IN_SAVED_ORDER_SQL],
   },
   {
     id: 'timingDefaults-v1',

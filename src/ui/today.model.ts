@@ -149,12 +149,7 @@ export interface BadgeText {
 interface PredictedNapProps {
   /** Minutes to the predicted nap, negative once it has passed. */
   left: number
-  /** How far through the wake window the baby is, 0 to 1. */
-  progress: number
   nextNapAt: number
-  awakeSince: number
-  wakeWindowMin: number
-  basis?: 'set' | 'own'
   sleepKind?: 'nap' | 'bedtime'
 }
 

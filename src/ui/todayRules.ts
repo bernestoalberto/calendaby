@@ -59,8 +59,7 @@ export function napView(p: Pick<NapCardProps, 'forecast' | 'napDropped' | 'now'>
   const left = Math.round((nextNapAt - p.now) / 60_000)
   // Long past the estimate usually means a sleep was not logged, not a baby awake for hours.
   if (left < -60) return { kind: 'overdue', awakeSince, wakeWindowMin }
-  const progress = Math.min(1, Math.max(0, (p.now - awakeSince) / (wakeWindowMin * 60_000)))
-  return { kind: 'predicted', left, progress, nextNapAt, awakeSince, wakeWindowMin, basis: f.basis, sleepKind: f.kind }
+  return { kind: 'predicted', left, nextNapAt, sleepKind: f.kind }
 }
 
 export function napBadge(left: number): BadgeText {

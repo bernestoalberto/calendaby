@@ -614,13 +614,6 @@ main {
   box-shadow: var(--shadow-up);
 }
 
-.nap-body {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .nap-label {
   margin: 0;
   color: var(--text-2);
@@ -628,10 +621,10 @@ main {
 }
 
 .nap-time {
-  margin: 2px 0 8px;
-  font-size: 2.5rem;
+  margin: 2px 0 4px;
+  font-size: 1.75rem;
   font-weight: 700;
-  line-height: 48px;
+  line-height: 1.2;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
@@ -640,44 +633,6 @@ main {
   margin: 2px 0;
   color: var(--text-2);
   font-size: 0.8125rem;
-}
-
-.nap-ring {
-  flex: none;
-  width: 116px;
-  height: 116px;
-}
-
-.ring-track,
-.ring-fill {
-  fill: none;
-  stroke-width: 9;
-}
-
-.ring-track {
-  stroke: color-mix(in srgb, var(--primary-2) 14%, transparent);
-}
-
-.ring-fill {
-  stroke: var(--primary-2);
-  stroke-linecap: round;
-  transform: rotate(-90deg);
-  transform-origin: 54px 54px;
-}
-
-.ring-num {
-  fill: var(--text);
-  font-size: 1.625rem;
-  font-weight: 700;
-  text-anchor: middle;
-}
-
-.ring-label {
-  fill: var(--text-2);
-  font-size: 0.5rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-anchor: middle;
 }
 
 .nap-foot {

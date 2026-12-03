@@ -72,7 +72,10 @@ test('there is no quick row, and the cards log in its place', async ({ page }) =
   await expectLogger(page, 'Breast')
   await press(page, 'Last Diaper', 'Log diaper')
   await expectLogger(page, 'Diaper')
-  await press(page, 'Last Medicine', 'Log medicine')
+  // Last Medicine left Today (todayCards-v2); medicine is still logged from the Log screen.
+  await expect(page.getByRole('article', { name: 'Last Medicine' })).toHaveCount(0)
+  await page.getByRole('banner').getByRole('button', { name: 'Log', exact: true }).click()
+  await page.getByRole('tab', { name: 'Meds & Health', exact: true }).click()
   await expectLogger(page, 'Meds & Health')
 
   for (const card of ['Last Sleep', 'Next Nap']) {
@@ -105,6 +108,28 @@ test('the reminder card logs a feed, a diaper or a quiet note', async ({ page })
     await expectLogger(page, tab)
   }
 })
+
+/** Four naps yesterday give three wake windows, enough for the forecast to predict a time. */
+const LEARNED_SLEEPS = [7, 9, 11, 13].flatMap((hour, i) => [
+  { id: `ls${i}`, kind: 'sleep', phase: 'start', at: at(hour) - 86_400_000, loggedBy: 'Dad' },
+  { id: `le${i}`, kind: 'sleep', phase: 'end', at: at(hour, 40) - 86_400_000, loggedBy: 'Dad' },
+])
+
+for (const width of [360, 320]) {
+  test(`a predicted Next Nap sits half width beside Last Sleep on ${width} px`, async ({ page }) => {
+    await page.addInitScript((data) => localStorage.setItem('calendaby.events.v1', data), JSON.stringify([...LEARNED_SLEEPS, ...EVENTS]))
+    await page.setViewportSize({ width, height: 800 })
+    await openToday(page)
+    const nap = page.getByRole('article', { name: 'Next Nap' })
+    await expect(nap.getByText(/min (left|over)$/)).toBeVisible()
+    const [napBox, sleepBox] = await Promise.all([nap.boundingBox(), page.getByRole('article', { name: 'Last Sleep' }).boundingBox()])
+    expect(napBox?.y).toBe(sleepBox?.y)
+    expect(napBox && napBox.width < width / 2).toBe(true)
+    expect(await misfits(page)).toEqual([])
+    await nap.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `test-results/nap-half-${width}.png` })
+  })
+}
 
 for (const width of [400, 320]) {
   test(`every card fits a ${width} px screen`, async ({ page }) => {

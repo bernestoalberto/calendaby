@@ -89,14 +89,19 @@ describe('napView', () => {
     expect(at({ forecast: { wakeWindowMin: 60, awakeSince: ago(300), nextNapAt: ago(60) } }).kind).toBe('predicted')
   })
 
-  it('counts the minutes left and how far through the wake window the baby is', () => {
-    expect(at({ forecast: { wakeWindowMin: 120, awakeSince: ago(60), nextNapAt: ago(-60) } })).toMatchObject({ kind: 'predicted', left: 60, progress: 0.5 })
+  it('counts the minutes left to the predicted nap', () => {
+    expect(at({ forecast: { wakeWindowMin: 120, awakeSince: ago(60), nextNapAt: ago(-60) } })).toEqual({
+      kind: 'predicted',
+      left: 60,
+      nextNapAt: ago(-60),
+      sleepKind: undefined,
+    })
   })
 
-  it('forwards parent-set basis and bedtime kind from the forecast', () => {
+  it('forwards the bedtime kind from the forecast', () => {
     expect(
       at({ forecast: { wakeWindowMin: 180, awakeSince: ago(60), nextNapAt: ago(-120), basis: 'set', kind: 'bedtime' } }),
-    ).toMatchObject({ kind: 'predicted', basis: 'set', sleepKind: 'bedtime' })
+    ).toMatchObject({ kind: 'predicted', sleepKind: 'bedtime' })
   })
 })
 

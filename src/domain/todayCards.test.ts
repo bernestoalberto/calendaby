@@ -7,6 +7,10 @@ import { parseTodayCardRow } from './todayCards.model'
 
 const LIST_PLANTED_CARD_IDS_SQL = 'SELECT id FROM today_card'
 
+const MED_SORT = 70
+const SAVED_ORDER = ['handoff', 'sleep', 'med', 'feed', 'nap', 'diaper']
+const MOVED_ORDER = ['handoff', 'sleep', 'nap', 'med', 'feed', 'diaper']
+
 const EXPECTED_ORDER = [
   'sayIt', 'logGap', 'addWidget', 'feed', 'diaper', 'sleep', 'med', 'nap',
   'insights', 'sleepIssues', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff',
@@ -71,6 +75,24 @@ describe('today cards table', () => {
     expect(store.todayCards()).toEqual([])
     const again = await SqliteEventStore.open(driver)
     expect(again.todayCards()).toHaveLength(EXPECTED_ORDER.length)
+  })
+
+  it('todayCards-v2 hides medicine and puts a half-width nap in its place', async () => {
+    const cards = (await SqliteEventStore.open(new NodeSqlDriver())).todayCards()
+    expect(cards.find((c) => c.id === 'med')?.enabled).toBe(false)
+    expect(cards.find((c) => c.id === 'nap')).toMatchObject({ size: 'half', sort: MED_SORT, enabled: true })
+  })
+
+  it('todayCards-v2 moves nap once to where med was in a saved order on an existing phone', async () => {
+    const driver = new NodeSqlDriver()
+    await SqliteEventStore.open(driver)
+    driver.db.exec(`DELETE FROM seed_applied WHERE id = 'todayCards-v2'; UPDATE today_card SET enabled = 1, size = 'full', sort = 80 WHERE id = 'nap'`)
+    driver.db.exec(`INSERT OR REPLACE INTO settings (key, value) VALUES ('todayOrder', '${JSON.stringify(SAVED_ORDER)}')`)
+    const store = await SqliteEventStore.open(driver)
+    expect(JSON.parse(store.setting('todayOrder') ?? '[]')).toEqual(MOVED_ORDER)
+    await store.setSetting('todayOrder', JSON.stringify(SAVED_ORDER))
+    const again = await SqliteEventStore.open(driver)
+    expect(JSON.parse(again.setting('todayOrder') ?? '[]')).toEqual(SAVED_ORDER)
   })
 
   it('splits features and drops empty parts', () => {
