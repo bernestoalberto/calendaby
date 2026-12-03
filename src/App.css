@@ -29,11 +29,11 @@ main {
 .muted {
   color: var(--muted);
   margin: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .small {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .empty {
@@ -44,7 +44,7 @@ main {
 
 .warning {
   margin: 0 20px 8px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--danger);
 }
 
@@ -93,12 +93,12 @@ main {
 }
 
 .baby-switch b {
-  font-size: 12px;
+  font-size: 0.75rem;
   letter-spacing: 0.02em;
 }
 
 .baby-switch span {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-2);
 }
 
@@ -128,7 +128,7 @@ main {
   background: linear-gradient(135deg, light-dark(var(--primary), var(--primary-2)), light-dark(var(--primary-2), var(--sage-2)));
   color: #fff;
   font-weight: 700;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 /* Shared pieces */
@@ -154,7 +154,7 @@ main {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 600;
   line-height: 24px;
 }
@@ -168,7 +168,7 @@ main {
 
 .prep {
   margin-top: 6px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .prep summary {
@@ -189,7 +189,7 @@ main {
 }
 
 .section-head span {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-2);
 }
@@ -199,7 +199,7 @@ main {
   align-items: center;
   padding: 3px 10px;
   border-radius: var(--r-pill);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
   background: var(--oat);
@@ -284,7 +284,7 @@ main {
   background: none;
   color: var(--primary);
   font-weight: 600;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .link.muted {
@@ -299,7 +299,7 @@ main {
 
 .eyebrow {
   margin: 0;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -316,7 +316,7 @@ main {
   border: 0;
   border-radius: var(--r-pill);
   font-weight: 600;
-  font-size: 15px;
+  font-size: 0.9375rem;
   transition: transform 0.12s;
 }
 
@@ -351,7 +351,7 @@ main {
 
 .pill.tall {
   min-height: 56px;
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 
 .pill:disabled {
@@ -375,7 +375,7 @@ main {
   border-radius: var(--r-pill);
   background: var(--surface-low);
   color: var(--text);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 
@@ -395,7 +395,7 @@ main {
   background: var(--surface-low);
   color: var(--primary);
   font-weight: 600;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .field {
@@ -405,7 +405,7 @@ main {
 }
 
 .field-label {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -422,7 +422,7 @@ main {
   border: 1.5px solid transparent;
   border-radius: 16px;
   background: var(--oat);
-  font-size: 16px;
+  font-size: 1rem;
   resize: vertical;
 }
 
@@ -471,7 +471,7 @@ main {
 .field-error {
   margin: 4px 0 0;
   color: var(--danger);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* Segmented controls */
@@ -502,7 +502,7 @@ main {
   border-radius: var(--r-pill);
   background: none;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .segmented.track button[aria-selected='true'] {
@@ -521,7 +521,7 @@ main {
   border-radius: var(--r-pill);
   background: var(--surface-low);
   color: var(--text-2);
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .segmented.pills button[aria-selected='true'] {
@@ -542,7 +542,7 @@ main {
   border-radius: var(--r-pill);
   background: none;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .segmented.mini button[aria-selected='true'] {
@@ -577,12 +577,12 @@ main {
 .nap-label {
   margin: 0;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .nap-time {
   margin: 2px 0 8px;
-  font-size: 40px;
+  font-size: 2.5rem;
   font-weight: 700;
   line-height: 48px;
   letter-spacing: -0.02em;
@@ -592,7 +592,7 @@ main {
 .nap-meta {
   margin: 2px 0;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .nap-ring {
@@ -620,14 +620,14 @@ main {
 
 .ring-num {
   fill: var(--text);
-  font-size: 26px;
+  font-size: 1.625rem;
   font-weight: 700;
   text-anchor: middle;
 }
 
 .ring-label {
   fill: var(--text-2);
-  font-size: 8px;
+  font-size: 0.5rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-anchor: middle;
@@ -641,7 +641,7 @@ main {
   padding: 10px 14px;
   border-radius: 14px;
   background: color-mix(in srgb, var(--surface) 75%, transparent);
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
@@ -670,7 +670,7 @@ main {
   padding: 10px 4px;
   border: 0;
   background: transparent;
-  font-size: 16px;
+  font-size: 1rem;
   outline: none;
 }
 
@@ -807,7 +807,7 @@ main {
 
 .card-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 600;
   line-height: 22px;
 }
@@ -864,7 +864,7 @@ main {
   border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
   border-radius: var(--r-pill);
   background: var(--chip);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -887,7 +887,7 @@ main {
 }
 
 .card-lead {
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 600;
   line-height: 24px;
 }
@@ -899,7 +899,7 @@ main {
 }
 
 .last strong {
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 600;
   line-height: 30px;
   font-variant-numeric: tabular-nums;
@@ -907,7 +907,7 @@ main {
 }
 
 .last-detail {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -953,7 +953,7 @@ main {
 .goal-row {
   display: flex;
   justify-content: space-between;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--text-2);
 }
 
@@ -1033,12 +1033,12 @@ ul.mini-tiles {
 }
 
 .mini-tiles small {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
 .mini-tiles b {
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 600;
 }
 
@@ -1063,7 +1063,7 @@ ul.mini-tiles {
 }
 
 .link.strong {
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 /* Logger */
@@ -1079,13 +1079,13 @@ ul.mini-tiles {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 700;
 }
 
 .logger-head p {
   margin: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
@@ -1112,19 +1112,19 @@ ul.mini-tiles {
 
 .side-label {
   margin: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--text-2);
 }
 
 .side-note {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-2);
 }
 
 .timer-num {
-  font-size: 44px;
+  font-size: 2.75rem;
   font-weight: 700;
   line-height: 52px;
   letter-spacing: -0.03em;
@@ -1136,7 +1136,7 @@ ul.mini-tiles {
 }
 
 .timer-num.big {
-  font-size: 56px;
+  font-size: 3.5rem;
   line-height: 64px;
 }
 
@@ -1166,7 +1166,7 @@ ul.mini-tiles {
 }
 
 .stepper-num {
-  font-size: 44px;
+  font-size: 2.75rem;
   font-weight: 700;
   line-height: 50px;
   letter-spacing: -0.03em;
@@ -1175,7 +1175,7 @@ ul.mini-tiles {
 
 .stepper-num small {
   margin-left: 4px;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 600;
   color: var(--text-2);
   letter-spacing: 0;
@@ -1185,7 +1185,7 @@ ul.mini-tiles {
   padding: 0;
   border: 0;
   background: none;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-2);
 }
 
@@ -1202,7 +1202,7 @@ ul.mini-tiles {
   border-radius: var(--r-pill);
   background: var(--surface-low);
   font-weight: 600;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .presets button[aria-pressed='true'] {
@@ -1325,7 +1325,7 @@ fieldset.presets {
   padding: 8px 20px;
   border-radius: var(--r-pill);
   background: var(--surface-mid);
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 600;
 }
 
@@ -1354,18 +1354,18 @@ fieldset.presets {
 }
 
 .stat-row small {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-2);
 }
 
 .stat-row b {
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .map-scale {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--text-2);
   margin-bottom: 4px;
 }
@@ -1416,7 +1416,7 @@ fieldset.presets {
   flex-wrap: wrap;
   gap: 14px;
   margin-top: 10px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-2);
 }
 
@@ -1519,7 +1519,7 @@ fieldset.presets {
   border-radius: var(--r-pill);
   background: var(--sage-soft);
   color: var(--sage-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -1543,19 +1543,19 @@ fieldset.presets {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 600;
 }
 
 .event time {
   flex: none;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
 .event p {
   margin: 4px 0 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
@@ -1569,7 +1569,7 @@ fieldset.presets {
 }
 
 .event .by {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 
@@ -1587,7 +1587,7 @@ fieldset.presets {
   padding: 10px;
   border-radius: 14px;
   background: var(--surface-low);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .split b {
@@ -1597,7 +1597,7 @@ fieldset.presets {
   height: 24px;
   border-radius: var(--r-round);
   background: var(--surface);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .event .delete,
@@ -1648,7 +1648,7 @@ fieldset.presets {
 
 .page-title {
   margin: 0;
-  font-size: 28px;
+  font-size: 1.75rem;
   font-weight: 700;
   line-height: 36px;
   letter-spacing: -0.01em;
@@ -1662,7 +1662,7 @@ fieldset.presets {
 
 .insight p {
   margin: 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .insight b {
@@ -1679,7 +1679,7 @@ fieldset.presets {
 }
 
 .insight-row p {
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 button.insight-row {
@@ -1705,7 +1705,7 @@ button.insight-row {
 
 .insight .fine {
   margin-top: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-2);
 }
 
@@ -1723,12 +1723,12 @@ button.insight-row {
 }
 
 .kpis small {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-2);
 }
 
 .kpis b {
-  font-size: 20px;
+  font-size: 1.25rem;
   color: var(--primary);
 }
 
@@ -1768,7 +1768,7 @@ button.insight-row {
 
 .bar-label {
   margin-top: 6px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--text-2);
 }
 
@@ -1783,7 +1783,7 @@ button.insight-row {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
@@ -1835,7 +1835,7 @@ button.insight-row {
   display: flex;
   justify-content: space-between;
   padding: 4px 6px 0;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--text-2);
 }
 
@@ -1848,7 +1848,7 @@ button.insight-row {
 
 .share h3 {
   margin: 4px 0 0;
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 600;
 }
 
@@ -1858,7 +1858,7 @@ button.insight-row {
   border-radius: var(--r-pill);
   background: var(--surface-low);
   text-align: center;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
@@ -1889,7 +1889,7 @@ button.insight-row {
   border: 0;
   background: none;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -1907,7 +1907,7 @@ button.insight-row {
   background: var(--primary-2);
   color: #fff;
   box-shadow: var(--shadow-up);
-  font-size: 11px;
+  font-size: 0.6875rem;
   align-content: center;
 }
 
@@ -1932,7 +1932,7 @@ button.insight-row {
   background: #342f30;
   color: #f8efef;
   box-shadow: var(--shadow-up);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .toast span {
@@ -1947,14 +1947,32 @@ button.insight-row {
 }
 
 /* Full-screen sheets */
-.sheet {
+dialog.sheet {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
   z-index: 40;
+  background: var(--bg);
+}
+dialog.sheet[open] {
   display: flex;
   flex-direction: column;
-  background: var(--bg);
   animation: rise 0.18s ease-out;
+}
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(0 0 0 / 0.35);
 }
 
 @keyframes rise {
@@ -1971,9 +1989,10 @@ button.insight-row {
   padding: calc(8px + env(safe-area-inset-top)) 8px 8px;
 }
 
+.sheet-header h1,
 .sheet-header h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 600;
 }
 
@@ -1993,7 +2012,7 @@ button.insight-row {
 
 .handoff h2 {
   margin: 4px 0 12px;
-  font-size: 24px;
+  font-size: 1.5rem;
   line-height: 30px;
 }
 
@@ -2089,7 +2108,7 @@ button.insight-row {
   background: var(--surface-mid);
   color: var(--text);
   font-weight: 600;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .listen[aria-pressed='true'] {
@@ -2139,7 +2158,7 @@ main:focus {
 
 .agent-intro p {
   margin: 0 0 12px;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--text-2);
 }
 
@@ -2153,7 +2172,7 @@ main:focus {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--sage-text);
 }

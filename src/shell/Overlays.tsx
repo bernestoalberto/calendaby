@@ -30,7 +30,7 @@ export function Overlays({
   caregiver,
   brief,
   onShareHandoff,
-}: OverlaysProps) {
+}: Readonly<OverlaysProps>) {
   return (
     <>
       {toast && (

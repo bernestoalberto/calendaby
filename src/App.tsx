@@ -17,7 +17,6 @@ import { DEFAULT_SETTINGS, type ListId } from './domain/options'
 import { featureFlags, type FeatureRow } from './domain/features'
 import { DraftEventSchema, type BabyEvent, type DraftEvent } from './domain/events'
 import { isOverdue, logGap, parseLogGap, type LogGapSetting } from './domain/logReminder'
-import { newProposals, proposalAlert } from './domain/newProposals'
 import { visitPrep, type VisitPrep } from './domain/visitPrep'
 import { outlook } from './domain/outlook'
 import { normFor, type AgeNorm } from './domain/ageNorms'
@@ -50,7 +49,7 @@ import { vaccineReport, vaccineWithoutDetails, withoutVaccineDetails } from './d
 import { Growth } from './ui/Growth'
 import { Vaccines } from './ui/Vaccines'
 import { InsightCards } from './ui/InsightCards'
-import { insightAlert, insightSignature, insightsDue } from './domain/insights'
+import { insightSignature } from './domain/insights'
 import type { StoredInsight } from './domain/store'
 import { Milestones } from './ui/Milestones'
 import { milestoneReport, wholeMonths, type MilestoneState } from './domain/milestones'
@@ -66,6 +65,7 @@ import { Overlays } from './shell/Overlays'
 import { TopBar } from './shell/TopBar'
 import { buildScheduledAlerts } from './state/alerts'
 import { canSync, createAppStateStore } from './state/appStateStore'
+import { evaluateAppointmentAnnounce, evaluateInsightsAnnounce, shouldFetchInsights } from './state/backgroundGates'
 import { useAppSelector } from './state/useAppState'
 import { Today } from './ui/Today'
 import { forgetPendingJoin, peekPendingJoin } from './pendingJoin'
@@ -256,7 +256,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.listMilestones().then(setMilestones)
     void store.listRedFlags().then(setRedFlags)
     void store.listInsights().then(setInsights)
-    void store.getSetting('appointments').then((v) => {
+    const appointmentsRead = store.getSetting('appointments').then((v) => {
       const parsed = AppointmentSchema.array().safeParse(v ? JSON.parse(v) : [])
       if (!parsed.success) return
       setAppointments(parsed.data)
@@ -265,7 +265,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     })
     void store.getSetting('nursing').then((v) => v && setTimer(JSON.parse(v) as NursingTimer))
     const accessRead = notificationAccess().then(setNotifAccess)
-    void Promise.all([featuresRead, remindersRead, accessRead]).then(() => appState.markAlertSettingsLoaded())
+    void Promise.all([featuresRead, remindersRead, accessRead, appointmentsRead]).then(() => appState.markAlertSettingsLoaded())
   }, [store, account.name, loadShared, appState, setReminders, setNotifAccess])
 
   useEffect(() => applyTheme(document.documentElement, theme), [theme])
@@ -362,15 +362,21 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   /** Stores a fresh appointment list; when the email check found new ones and nobody is looking at the list, says so. */
   function receiveAppointments(list: Appointment[], announce: boolean) {
-    const found = newProposals(seenAppointments.current, list)
-    seenAppointments.current = new Set(list.map((a) => a.id))
+    const { reminders: remind, notifAccess: access, baby: name } = latest.current
+    const decision = evaluateAppointmentAnnounce({
+      loaded: alertSettingsLoaded,
+      seen: seenAppointments.current,
+      list,
+      announce,
+      reminders: remind,
+      access,
+      baby: name,
+    })
     setAppointments(list)
     void store.setSetting('appointments', JSON.stringify(list))
-    const { reminders: on, notifAccess: access, baby: name } = latest.current
-    if (announce && found.length > 0 && on && access === 'granted') {
-      const message = proposalAlert(name, found)
-      void notifyNow(message.title, message.body)
-    }
+    if (!decision) return
+    seenAppointments.current = decision.nextSeen
+    if (decision.notification) void notifyNow(decision.notification.title, decision.notification.body)
   }
 
   async function loadCalendar() {
@@ -402,13 +408,14 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   }
 
   useEffect(() => {
+    if (!alertSettingsLoaded) return
     if (account.signedIn && tab === 'calendar') void loadCalendar()
     else if (account.signedIn) void callBackend<Appointment[]>('listAppointments', {}).then(
       (list) => receiveAppointments(list, true),
       () => undefined,
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account.signedIn, tab])
+  }, [account.signedIn, tab, alertSettingsLoaded])
 
   /** Reads Gmail without a tap: when the app opens or returns to the front, at most every 30 minutes. */
   async function checkGmailQuietly() {
@@ -426,13 +433,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   quietCheck.current = checkGmailQuietly
 
   useEffect(() => {
-    if (!account.signedIn || !on('calendar')) return
+    if (!alertSettingsLoaded || !account.signedIn || !on('calendar')) return
     const go = () => void quietCheck.current()
     go()
     const onVisible = () => document.visibilityState === 'visible' && go()
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [account.signedIn, on])
+  }, [alertSettingsLoaded, account.signedIn, on])
 
   /**
    * Asks the assistant for new insight cards when something about the baby changed (a measurement, a milestone answer, a
@@ -440,11 +447,12 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
    * waits for it. The try is recorded even when it fails, so a server that is down is asked once per minimum gap.
    */
   async function maybeAskInsights() {
-    if (insightsBusy.current) return
     const months = wholeMonths(birth || undefined, nowMs())
     const signature = insightSignature(events, months)
     const lastRun = Number(store.setting('insightsLastRun')) || undefined
-    const due = insightsDue({
+    const due = shouldFetchInsights({
+      loaded: alertSettingsLoaded,
+      busy: insightsBusy.current,
       enabled: on('aiInsights'),
       online: online !== false && navigator.onLine,
       hasBirth: birth !== '',
@@ -473,10 +481,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         await store.addInsights(cards, at)
         setInsights(await store.listInsights())
         const { reminders: remind, notifAccess: access, baby: name } = latest.current
-        if (remind && access === 'granted' && on('alertInsights')) {
-          const message = insightAlert(name, cards)
-          void notifyNow(message.title, message.body)
-        }
+        const message = evaluateInsightsAnnounce({ cards, reminders: remind, access, featureOn: on('alertInsights'), baby: name })
+        if (message) void notifyNow(message.title, message.body)
       }
     } catch (err) {
       console.warn('Could not get new insights', err)
@@ -492,11 +498,12 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const insightSig = insightSignature(events, wholeMonths(birth || undefined, now))
 
   useEffect(() => {
+    if (!alertSettingsLoaded) return
     void askInsights.current()
     const onVisible = () => document.visibilityState === 'visible' && void askInsights.current()
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [insightSig, birth, online, on])
+  }, [alertSettingsLoaded, insightSig, birth, online, on])
 
   async function dismissInsight(id: string) {
     await store.dismissInsight(id)

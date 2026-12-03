@@ -188,4 +188,15 @@ export const SEEDS: Seed[] = [
       `INSERT OR IGNORE INTO settings (key, value) VALUES ('caregiverFallback', 'Parent')`,
     ],
   },
+  {
+    id: 'analyticsDefaults-v1',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('calendarMarginMin', '30')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('predictionLookbackDays', '7')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('predictionMinSamples', '3')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('insightsMinGapHours', '6')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('insightsDailyHours', '24')`,
+    ],
+  },
 ]

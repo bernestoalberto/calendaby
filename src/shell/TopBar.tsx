@@ -16,7 +16,7 @@ const PAGE_NAMES: Record<Tab, string> = {
   profile: 'Profile',
 }
 
-export function TopBar({ theme, baby, age, caregiver, tab, onOpenProfile }: TopBarProps) {
+export function TopBar({ theme, baby, age, caregiver, tab, onOpenProfile }: Readonly<TopBarProps>) {
   return (
     <header className="topbar" {...sectionProps(theme, 'topbar')}>
       <div className="topbar-left">

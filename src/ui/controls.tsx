@@ -1,29 +1,49 @@
-import type { ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { CloseIcon } from './icons'
 
-export function Sheet(props: { title: string; onClose: () => void; footer?: ReactNode; children: ReactNode }) {
+export function Sheet(props: Readonly<{ title: string; onClose: () => void; footer?: ReactNode; children: ReactNode }>) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog) return
+    if (!dialog.open && typeof dialog.showModal === 'function') dialog.showModal()
+    return () => {
+      if (dialog.open && typeof dialog.close === 'function') dialog.close()
+    }
+  }, [])
+
   return (
-    <div className="sheet" role="dialog" aria-label={props.title}>
+    <dialog
+      ref={ref}
+      className="sheet"
+      aria-labelledby={titleId}
+      onClose={() => {
+        if (ref.current) ref.current.returnValue = ''
+        props.onClose()
+      }}
+    >
       <header className="sheet-header">
         <button type="button" className="icon-button" aria-label="Close" onClick={props.onClose}>
           <CloseIcon />
         </button>
-        <h2>{props.title}</h2>
+        <h1 id={titleId}>{props.title}</h1>
         <span className="icon-button" />
       </header>
       <div className="sheet-body">{props.children}</div>
       {props.footer && <footer className="sheet-footer">{props.footer}</footer>}
-    </div>
+    </dialog>
   )
 }
 
-export function Segmented<T extends string>(props: {
+export function Segmented<T extends string>(props: Readonly<{
   options: { label: ReactNode; value: T }[]
   value: T
   onChange: (v: T) => void
   variant?: 'pills' | 'track' | 'mini'
   label?: string
-}) {
+}>) {
   return (
     <div className={`segmented ${props.variant ?? 'track'}`} role="tablist" aria-label={props.label}>
       {props.options.map((o) => (
@@ -41,7 +61,7 @@ export function Segmented<T extends string>(props: {
   )
 }
 
-export function TagChips(props: { options: string[]; value: string[]; onChange: (v: string[]) => void }) {
+export function TagChips(props: Readonly<{ options: string[]; value: string[]; onChange: (v: string[]) => void }>) {
   return (
     <div className="chips">
       {props.options.map((o) => {
@@ -62,7 +82,7 @@ export function TagChips(props: { options: string[]; value: string[]; onChange: 
   )
 }
 
-export function Badge(props: { tone?: 'lilac' | 'sage' | 'oat'; children: ReactNode }) {
+export function Badge(props: Readonly<{ tone?: 'lilac' | 'sage' | 'oat'; children: ReactNode }>) {
   return <span className={`badge ${props.tone ?? 'oat'}`}>{props.children}</span>
 }
 

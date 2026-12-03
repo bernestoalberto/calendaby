@@ -28,4 +28,4 @@ There is no Android SDK or phone here. Skip the post-commit APK hook with `SKIP_
 
 ## Shared agent memory
 
-Development agents can share specs, plans, decisions, findings and handoffs through `tools/agent-memory/` (owner setup and limits in its `README.md`). It has not had a live `health` run, so expect `MEMORY UNAVAILABLE`; carry on and say so. Never store family data or secrets in it. It is not part of the app, and app code must not import it.
+Development agents share specs, plans, decisions, cross-goal lessons, findings and handoffs through `tools/orchestration/` (`node tools/orchestration/cli.ts memory ...`, backed by Postgres with pgvector and Ollama in `tools/orchestration/compose.yaml`). Never store family data or secrets in it. It is not part of the app, and app code must not import it.

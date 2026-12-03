@@ -20,5 +20,6 @@
   "Sync-during-delete guard & selector stability: Set deleting=true synchronously before async deleteMyData so sync never starts mid-wipe; useSyncExternalStore selectors must return stored references directly, never new objects.",
   "Notification scheduling hygiene: Keep fixed IDs 101-108, hash appointment IDs into a non-colliding range (200000+), enforce per-kind quiet hours, drop past times, diff schedules before rescheduling, and clear delivered notifications on delete-all.",
   "Seed isolation (*.seed.ts): Keep seed arrays in *.seed.ts imported only by migrations/seeds/tests; runtime logic must take DB-loaded rows with no hardcoded seed array fallback.",
-  "Never silence batch/CLI errors: In batch writes or seeders, collect failures, surface the reason, and return a non-zero exit code instead of silently reporting 0/N with exit 0."
+  "Never silence batch/CLI errors: In batch writes or seeders, collect failures, surface the reason, and return a non-zero exit code instead of silently reporting 0/N with exit 0.",
+  "SonarQube S6759: Always mark React component props as read-only by wrapping the props type in Readonly<...>."
 ]

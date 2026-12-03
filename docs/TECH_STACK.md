@@ -12,6 +12,6 @@
 | Hosting | Vercel: static app plus `api/` functions |
 | Tests | Vitest, Playwright; Husky runs `npm run check` before commits |
 
-Development only, not part of the app: `tools/agent-memory/` (Node 22.18+, `pg`, Zod, Postgres with pgvector and Ollama in Docker) and `tools/orchestration/` (standalone harness- and domain-agnostic orchestration framework: Node 22.18+, Zod, compilers for Claude Code / Antigravity / generic Markdown, programmatic runtime engine, and Postgres RLS SQL generator), each with its own `package.json`.
+Development only, not part of the app: `tools/orchestration/` (standalone harness- and domain-agnostic orchestration framework: Node 22.18+, Zod, `pg`, Postgres with pgvector and Ollama in Docker, compilers for Claude Code / Antigravity / generic Markdown, programmatic runtime engine, and Postgres RLS SQL generator), with its own `package.json`.
 
 How the pieces fit is in [ARCHITECTURE.md](ARCHITECTURE.md).

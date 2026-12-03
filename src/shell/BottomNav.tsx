@@ -2,7 +2,7 @@ import { ClockIcon, FaceIcon, ListIcon, PlusIcon, SparkIcon, TodayIcon } from '.
 import { sectionProps } from '../ui/themeContext'
 import type { BottomNavProps } from './shell.model'
 
-export function BottomNav({ theme, tab, on, onSelect }: BottomNavProps) {
+export function BottomNav({ theme, tab, on, onSelect }: Readonly<BottomNavProps>) {
   return (
     <nav className="nav" aria-label="Main" {...sectionProps(theme, 'nav')}>
       <button type="button" aria-current={tab === 'today'} onClick={() => onSelect('today')}>
