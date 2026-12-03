@@ -1,0 +1,39 @@
+# Both volumes are external: Compose never creates or removes them, even on `down -v`.
+name: calendaby-memory
+
+services:
+  db:
+    container_name: calendaby-memory-db
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    environment:
+      # Only needed once, to initialise an empty volume; pass it from your shell.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    ports:
+      - '127.0.0.1:5439:5432'
+    volumes:
+      - db:/var/lib/postgresql
+
+  ollama:
+    container_name: calendaby-ollama
+    image: ollama/ollama@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:11434:11434'
+    volumes:
+      - ollama:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  db:
+    name: calendaby-memory-db
+    external: true
+  ollama:
+    name: calendaby-ollama
+    external: true

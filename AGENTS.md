@@ -25,3 +25,7 @@ Logging and `npm run check` need no secrets. Without `OPEN_ROUTER_API`, `/api/ag
 `npm run check` is lint, the production build, and Vitest, including a smoke test that boots Vite and calls `listAppointments` signed out. Node prints an experimental warning for `node:sqlite`; the suite still passes. Playwright uses the installed Chrome (`npx playwright test`). The case "agent answers a baby question" calls the live model and needs `OPEN_ROUTER_API`. The case "Analytics opens" looks for a nav button the default tab bar does not have (the bar is Today, Timeline, Activity, Log, Calendar, Agent).
 
 There is no Android SDK or phone here. Skip the post-commit APK hook with `SKIP_ANDROID_INSTALL=1`. The old Python agent under `agent/*.py` is unused.
+
+## Shared agent memory
+
+Development agents can share specs, plans, decisions, findings and handoffs through `tools/agent-memory/` (owner setup and limits in its `README.md`). It has not had a live `health` run, so expect `MEMORY UNAVAILABLE`; carry on and say so. Never store family data or secrets in it. It is not part of the app, and app code must not import it.

@@ -12,4 +12,6 @@
 | Hosting | Vercel: static app plus `api/` functions |
 | Tests | Vitest, Playwright; Husky runs `npm run check` before commits |
 
+Development only, not part of the app: `tools/agent-memory/` (Node 22.18+, `pg`, Zod, Postgres with pgvector and Ollama in Docker), with its own `package.json`. Not yet run against the live database.
+
 How the pieces fit is in [ARCHITECTURE.md](ARCHITECTURE.md).

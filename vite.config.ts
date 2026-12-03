@@ -101,7 +101,7 @@ export default defineConfig({
   },
   server: {
     watch: {
-      ignored: ['**/android/**', '**/ios/**', '**/_*/**'],
+      ignored: ['**/android/**', '**/ios/**', '**/_*/**', '**/tools/**'],
     },
   },
   worker: {
@@ -113,6 +113,6 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: ['backend/test-setup.ts'],
-    exclude: ['node_modules', 'dist', 'e2e', '_*'],
+    exclude: ['node_modules', 'dist', 'e2e', '_*', 'tools/**'],
   },
 })

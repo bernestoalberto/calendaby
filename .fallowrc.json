@@ -4,6 +4,8 @@
   // - @capacitor/android and @capacitor/ios are read by the native projects (cap sync, Gradle, Xcode), not by source.
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
   "entry": ["scripts/*.mjs"],
+  // tools/ holds development-only programs with their own package.json and checks (docs/PLAN_AGENT_MEMORY.md).
+  "ignorePatterns": ["tools/**"],
   // The dark palette appears twice in src/index.css on purpose: once for the OS setting, once for the manual Mode switch.
   // CSS cannot join a media query and an attribute selector in one rule, so the two blocks cannot share declarations.
   "duplicates": { "ignore": ["src/index.css"] },
