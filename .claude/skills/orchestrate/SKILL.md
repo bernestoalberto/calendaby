@@ -28,7 +28,9 @@ Each worker has a counterpart that evaluates its work:
 | Worker | Counterpart |
 |---|---|
 | `planner` | `plan-reviewer` |
-| `implementer` | `code-reviewer` |
+| `implementer` | `code-reviewer`, `standards-reviewer` (one per point) |
+| `simplifier` | `code-reviewer` (compares behaviour) |
+| `dead-code-remover` | `code-reviewer` (checks each removal) |
 | `lint-checker`, `type-checker`, `fallow-checker`, `unit-tester` | `check-auditor` |
 | `e2e-tester`, `regression-tester`, `browser-tester` | `test-auditor` |
 
@@ -53,11 +55,18 @@ Never delete the owner's files, uncommitted work or anything you did not see the
 | 1 | `planner` | alone |
 | 2 | `plan-reviewer` | after 1; send changes back until approved |
 | 3 | `implementer` | one slice at a time |
-| 4 | `lint-checker`, `type-checker`, `fallow-checker`, `unit-tester`, then `check-auditor` | checkers together |
-| 5 | `code-reviewer` | with step 4 |
-| 6 | `e2e-tester`, then `browser-tester` | after the code settles |
-| 7 | `regression-tester`, then `test-auditor` on steps 6 and 7 | after 6 |
-| 8 | `implementer` fixes findings | then repeat the steps that failed |
+| 4 | `simplifier` | alone, after 3; only what the slice touched |
+| 5 | `dead-code-remover` | alone, after 4 |
+| 6 | `lint-checker`, `type-checker`, `fallow-checker`, `unit-tester`, then `check-auditor` | checkers together |
+| 7 | `code-reviewer` | with step 6 |
+| 8 | `standards-reviewer`, one per point, eight in all | after 7; all eight together (read-only) |
+| 9 | `e2e-tester`, then `browser-tester` | after the code settles |
+| 10 | `regression-tester`, then `test-auditor` on steps 9 and 10 | after 9 |
+| 11 | `implementer` fixes findings | then repeat the steps that failed |
+
+Step 7 also compares behaviour before and after steps 4 and 5; findings on those go back to the `simplifier` or the `dead-code-remover`.
+
+Step 8: each brief names exactly one of the eight points in `.claude/agents/standards-reviewer.md`. Findings go back to the `implementer`, under the same two-round rule and 5-minute limit as above.
 
 A failed check or a blocking finding goes back to the `implementer`. Never mark a stage passed that did not run.
 

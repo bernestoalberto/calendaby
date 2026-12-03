@@ -4,14 +4,14 @@ import { canRead, canWrite, readableKinds, roleOf } from './access.ts'
 import { AgentName, type AccessExpectation, type Kind } from './memory.model.ts'
 
 const shared: Kind[] = ['spec', 'plan', 'decision', 'finding']
-const reviewers: AgentName[] = ['plan-reviewer', 'code-reviewer', 'check-auditor', 'test-auditor']
+const reviewers: AgentName[] = ['plan-reviewer', 'code-reviewer', 'check-auditor', 'test-auditor', 'standards-reviewer']
 const testers: AgentName[] = ['lint-checker', 'type-checker', 'fallow-checker', 'unit-tester', 'e2e-tester', 'regression-tester', 'browser-tester']
 
 // One row per line of the plan's Access table.
 const matrix: AccessExpectation[] = [
   { agents: ['master'], reads: [...shared, 'handoff'], writes: ['spec', 'decision'] },
   { agents: ['planner'], reads: [...shared, 'handoff', 'note'], writes: ['plan', 'handoff', 'note'] },
-  { agents: ['implementer'], reads: [...shared, 'handoff', 'note'], writes: ['handoff', 'note'] },
+  { agents: ['implementer', 'simplifier', 'dead-code-remover'], reads: [...shared, 'handoff', 'note'], writes: ['handoff', 'note'] },
   { agents: reviewers, reads: [...shared, 'handoff', 'note'], writes: ['finding', 'handoff', 'note'] },
   { agents: testers, reads: ['spec', 'plan', 'finding', 'handoff', 'note'], writes: ['finding', 'handoff', 'note'] },
 ]

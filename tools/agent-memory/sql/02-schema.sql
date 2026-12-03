@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS memory_entries (
   CHECK ((kind = 'handoff') = (to_agent IS NOT NULL))
 );
 ALTER TABLE memory_entries DROP CONSTRAINT IF EXISTS memory_entries_to_agent_known;
-ALTER TABLE memory_entries ADD CONSTRAINT memory_entries_to_agent_known CHECK (to_agent IN ('master', 'planner', 'implementer', 'plan-reviewer', 'code-reviewer', 'check-auditor', 'test-auditor', 'lint-checker', 'type-checker', 'fallow-checker', 'unit-tester', 'e2e-tester', 'regression-tester', 'browser-tester'));
+ALTER TABLE memory_entries ADD CONSTRAINT memory_entries_to_agent_known CHECK (to_agent IN ('master', 'planner', 'implementer', 'simplifier', 'dead-code-remover', 'plan-reviewer', 'code-reviewer', 'standards-reviewer', 'check-auditor', 'test-auditor', 'lint-checker', 'type-checker', 'fallow-checker', 'unit-tester', 'e2e-tester', 'regression-tester', 'browser-tester'));
 ALTER TABLE memory_entries DROP CONSTRAINT IF EXISTS memory_entries_handoff_length;
 ALTER TABLE memory_entries ADD CONSTRAINT memory_entries_handoff_length CHECK (kind <> 'handoff' OR length(body) <= 2000);
 ALTER TABLE memory_entries ENABLE ROW LEVEL SECURITY;
@@ -36,8 +36,8 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
   FROM (SELECT current_setting('calendaby.agent', true) AS name) AS setting
   WHERE CASE current_user
     WHEN 'calendaby_master' THEN name IN ('master')
-    WHEN 'calendaby_author' THEN name IN ('planner', 'implementer')
-    WHEN 'calendaby_reviewer' THEN name IN ('plan-reviewer', 'code-reviewer', 'check-auditor', 'test-auditor')
+    WHEN 'calendaby_author' THEN name IN ('planner', 'implementer', 'simplifier', 'dead-code-remover')
+    WHEN 'calendaby_reviewer' THEN name IN ('plan-reviewer', 'code-reviewer', 'standards-reviewer', 'check-auditor', 'test-auditor')
     WHEN 'calendaby_tester' THEN name IN ('lint-checker', 'type-checker', 'fallow-checker', 'unit-tester', 'e2e-tester', 'regression-tester', 'browser-tester')
   END
 $$;

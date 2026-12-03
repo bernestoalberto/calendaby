@@ -35,6 +35,16 @@ describe('agent definitions', () => {
     })
   }
 
+  it('keeps standards-reviewer read-only', () => {
+    assert.deepEqual(toolsOf('standards-reviewer'), ['Read', 'Grep', 'Glob', 'PowerShell', 'Skill', 'ToolSearch', 'mcp__claude-vscode__getDiagnostics'])
+  })
+
+  it('gives simplifier and dead-code-remover editing tools and diagnostics', () => {
+    const editing = ['Read', 'Edit', 'Write', 'Grep', 'Glob', 'PowerShell', 'Skill', 'ToolSearch', 'mcp__claude-vscode__getDiagnostics']
+    assert.deepEqual(toolsOf('simplifier'), editing)
+    assert.deepEqual(toolsOf('dead-code-remover'), editing)
+  })
+
   it('gives implementer, lint-checker and browser-tester the planned lists', () => {
     assert.deepEqual(toolsOf('implementer'), ['Read', 'Edit', 'Write', 'Grep', 'Glob', 'PowerShell', 'Skill'])
     assert.deepEqual(toolsOf('lint-checker'), ['PowerShell', 'Read', 'ToolSearch', 'mcp__claude-vscode__getDiagnostics'])

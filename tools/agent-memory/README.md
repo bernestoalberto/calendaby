@@ -39,8 +39,8 @@ These are for the owner, not for agents. Run them from the repository root in Po
    | Variable | Login | Agent names |
    | --- | --- | --- |
    | `CALENDABY_MEMORY_DB_URL_MASTER` | `calendaby_master` | `master` |
-   | `CALENDABY_MEMORY_DB_URL_AUTHOR` | `calendaby_author` | `planner`, `implementer` |
-   | `CALENDABY_MEMORY_DB_URL_REVIEWER` | `calendaby_reviewer` | `plan-reviewer`, `code-reviewer`, `check-auditor`, `test-auditor` |
+   | `CALENDABY_MEMORY_DB_URL_AUTHOR` | `calendaby_author` | `planner`, `implementer`, `simplifier`, `dead-code-remover` |
+   | `CALENDABY_MEMORY_DB_URL_REVIEWER` | `calendaby_reviewer` | `plan-reviewer`, `code-reviewer`, `standards-reviewer`, `check-auditor`, `test-auditor` |
    | `CALENDABY_MEMORY_DB_URL_TESTER` | `calendaby_tester` | the testers and checkers |
 
    Do not put them in any `.env` file; the tool never reads one.
