@@ -53,7 +53,7 @@ export interface LogCardProps {
   }
 }
 
-function CardTitle({ tone, icon, children }: Readonly<{ tone: 'lilac' | 'sage'; icon: ReactNode; children: ReactNode }>) {
+function CardTitle({ tone, icon, children }: Readonly<{ tone: 'lilac' | 'sage' | 'feed' | 'diaper' | 'sleep'; icon: ReactNode; children: ReactNode }>) {
   return (
     <h3>
       <span className={`round-icon ${tone} small`}>{icon}</span>
@@ -153,7 +153,7 @@ function NursingCard({ baby, now, lists, form, set, timer, onTimer }: Readonly<L
     <>
       <section className="card">
         <div className="card-head">
-          <CardTitle tone="lilac" icon={<BreastIcon />}>
+          <CardTitle tone="feed" icon={<BreastIcon />}>
             Nursing Stopwatch
           </CardTitle>
           <Badge tone="lilac">Total: {stopwatch(elapsed(timer, 'left', now) + elapsed(timer, 'right', now))}</Badge>
@@ -230,7 +230,7 @@ function BottleCard({ baby, unit, lists, form, set, onUnit }: Readonly<LogCardPr
     <>
       <section className="card">
         <div className="card-head">
-          <CardTitle tone="sage" icon={<BottleIcon />}>
+          <CardTitle tone="feed" icon={<BottleIcon />}>
             Bottle Feed
           </CardTitle>
           <Segmented
@@ -302,7 +302,7 @@ function SleepCards(p: Readonly<LogCardProps>) {
       <SleepNow {...p} />
       <section className="card">
         <div className="card-head">
-          <CardTitle tone="lilac" icon={<ClockIcon />}>
+          <CardTitle tone="sleep" icon={<ClockIcon />}>
             Add a past sleep
           </CardTitle>
         </div>
@@ -325,7 +325,7 @@ function DiaperCard({ lists, form, set }: Readonly<LogCardProps>) {
     <>
       <section className="card">
         <div className="card-head">
-          <CardTitle tone="sage" icon={<DiaperIcon />}>
+          <CardTitle tone="diaper" icon={<DiaperIcon />}>
             Diaper Change
           </CardTitle>
         </div>
@@ -457,7 +457,7 @@ function NoteCard({ form, set }: Readonly<LogCardProps>) {
     <section className="card">
       <label className="field">
         <span className="field-label">Note</span>
-        <textarea rows={4} value={form.note} onChange={(e) => set({ note: e.target.value })} placeholder="Rash on left cheek, extra fussy after lunch…" autoFocus />
+        <textarea rows={4} value={form.note} onChange={(e) => set({ note: e.target.value })} placeholder="Rash on left cheek, extra fussy after lunch…" />
       </label>
     </section>
   )

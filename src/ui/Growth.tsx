@@ -24,7 +24,7 @@ const day = (ms: number) => new Date(ms).toLocaleDateString([], { month: 'short'
 /** A line through every reading, scaled to its own range; two points are the least that make a line. */
 function Line({ points, label }: Readonly<{ points: MeasurePoint[]; label: string }>) {
   if (points.length < 2) return null
-  const [t0, t1] = [points[0].at, points[points.length - 1].at]
+  const [t0, t1] = [points[0].at, (points.at(-1) as MeasurePoint).at]
   const values = points.map((p) => p.value)
   const [lo, hi] = [Math.min(...values), Math.max(...values)]
   const x = (at: number) => 10 + ((at - t0) / (t1 - t0 || 1)) * 280
@@ -55,7 +55,7 @@ export function Growth({ baby, events, unit, now, birth, sex, reference, onAdd, 
           <span className="round-icon sage small">
             <RulerIcon />
           </span>
-          Growth
+          {'Growth'}
         </h3>
         <button type="button" className="chip-button" onClick={onAdd}>
           Add measurement
@@ -114,11 +114,7 @@ function PercentileNote({ baby, birth, sex, now }: Readonly<{ baby: string; birt
   if (months !== undefined && months > MAX_REFERENCE_MONTHS) return <p className="muted small">WHO percentiles here stop at 24 months.</p>
   return (
     <p className="muted small">
-      Percentiles use the WHO growth standards (
-      <a href="https://www.cdc.gov/growthcharts/who-data-files.htm" target="_blank" rel="noreferrer">
-        data
-      </a>
-      ) for the age on the day. They are not a diagnosis.
+      Percentiles use the WHO growth standards (<a href="https://www.cdc.gov/growthcharts/who-data-files.htm" target="_blank" rel="noreferrer">data</a>) for the age on the day. They are not a diagnosis.
     </p>
   )
 }

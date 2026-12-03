@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+/** Sections whose fill already means something (feed, diaper, sleep), so only their corners can change. */
+export const CORNERS_ONLY: ReadonlySet<string> = new Set(['last'])
+
 /** Where a parent can restyle the app. The ids match the `data-sec` hooks in the UI. */
 export const SECTIONS = [
   { id: 'topbar', label: 'Top bar', hint: 'Baby name and avatar' },
@@ -33,6 +36,7 @@ export const Theme = z.object({
   size: z.enum(['small', 'medium', 'large']).catch('medium'),
   font: z.enum(['default', 'system', 'serif']).catch('default'),
   depth: z.enum(['flat', 'soft', 'lifted']).catch('soft'),
+  background: z.enum(['gingham', 'plain']).catch('gingham'),
   // Keys are read loosely, then filtered, so one stale id (a removed section) cannot discard the rest.
   sections: z
     .record(z.string(), SectionStyle.catch({}))
@@ -111,6 +115,7 @@ export function themeVars(theme: Theme): ThemeCss {
   const attrs: Record<string, string> = {}
   const style: Record<string, string> = {}
   if (theme.mode !== 'auto') attrs['data-theme'] = theme.mode
+  if (theme.background === 'plain') attrs['data-bg'] = 'plain'
   if (theme.accent) {
     attrs['data-accent'] = ''
     style['--accent'] = readableAccent(theme.accent)
@@ -136,11 +141,12 @@ export function sectionVars(theme: Theme, id: SectionId): ThemeCss {
   const own = theme.sections[id] ?? {}
   const attrs: Record<string, string> = { 'data-sec': id }
   const style: Record<string, string> = {}
-  if (own.color) {
+  const fill: SectionStyle = CORNERS_ONLY.has(id) ? {} : own
+  if (fill.color) {
     attrs['data-accent'] = ''
-    style['--accent'] = readableAccent(own.color)
+    style['--accent'] = readableAccent(fill.color)
   }
-  if (own.look && own.look !== 'default') attrs['data-look'] = own.look
+  if (fill.look && fill.look !== 'default') attrs['data-look'] = fill.look
   if (own.shape) Object.assign(style, SHAPES[own.shape])
   return { attrs, style }
 }

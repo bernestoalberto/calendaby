@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSpeech } from '../useSpeech'
 import { Badge } from './controls'
-import { CheckIcon, MicIcon, SendIcon, SparkIcon } from './icons'
+import { CheckIcon, SendIcon, SparkIcon } from './icons'
 import { speakable } from '../domain/replyBlocks'
 import { scrollBehavior } from '../motion'
 import { Listen } from './Listen'
+import { MicButton } from './MicButton'
 import { Reply } from './Reply'
 
 export type Chat = { role: 'you' | 'agent'; text: string; logged?: string[] }
@@ -93,8 +94,8 @@ export function Agent({ baby, chat, busy, online, onSend }: Readonly<Props>) {
           </li>
         ))}
         {busy && (
-          <li className="bubble agent typing" role="status">
-            Thinking…
+          <li className="bubble agent typing">
+            <output>Thinking…</output>
           </li>
         )}
       </ol>
@@ -108,16 +109,7 @@ export function Agent({ baby, chat, busy, online, onSend }: Readonly<Props>) {
         }}
       >
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask a baby question" aria-label="Message" />
-        {speech.supported && (
-          <button
-            type="button"
-            className={speech.listening ? 'icon-button listening' : 'icon-button'}
-            aria-label={speech.listening ? 'Stop listening' : 'Speak'}
-            onClick={speech.listening ? speech.stop : speech.start}
-          >
-            <MicIcon />
-          </button>
-        )}
+        <MicButton speech={speech} />
         <button type="submit" className="icon-button send" aria-label="Send" disabled={busy || !text.trim()}>
           <SendIcon width={20} height={20} />
         </button>

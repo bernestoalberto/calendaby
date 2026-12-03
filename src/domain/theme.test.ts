@@ -64,6 +64,24 @@ describe('sectionVars', () => {
   })
 })
 
+describe('the page background', () => {
+  it('is gingham unless the parent asks for a plain page', () => {
+    expect(DEFAULT_THEME.background).toBe('gingham')
+    expect(parseTheme(JSON.stringify({ background: 'stripes' })).background).toBe('gingham')
+    expect(themeVars(Theme.parse({ background: 'plain' })).attrs).toEqual({ 'data-bg': 'plain' })
+  })
+})
+
+describe('the Last cards', () => {
+  it('take only corners from their section style, since their fill says what they are', () => {
+    const t = Theme.parse({ sections: { last: { color: '#e5533d', look: 'solid', shape: 'sharp' } } })
+    const { attrs, style } = sectionVars(t, 'last')
+    expect(attrs).toEqual({ 'data-sec': 'last' })
+    expect(style['--r-card']).toBe('8px')
+    expect(style['--accent']).toBeUndefined()
+  })
+})
+
 describe('readableAccent', () => {
   const lightness = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)

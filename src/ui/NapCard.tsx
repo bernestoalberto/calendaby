@@ -1,0 +1,88 @@
+import { formatMinutes } from '../domain/summary'
+import { Badge } from './controls'
+import { MoonIcon, SparkIcon } from './icons'
+import { clock } from './kinds'
+import { useSection } from './themeContext'
+import { duration } from './time'
+import type { NapCardProps, NapShellProps, PredictedNapProps } from './today.model'
+import { napBadge, napView } from './todayRules'
+
+const RING_RADIUS = 44
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS
+
+export function NapCard({ asleep, baby, current, forecast, now }: Readonly<NapCardProps>) {
+  const view = napView({ asleep, current, forecast, now })
+  if (view.kind === 'sleeping') {
+    return (
+      <NapShell icon={<MoonIcon width={20} height={20} />} title="Sleeping" badge={<Badge tone="sage">Resting</Badge>}>
+        <p className="nap-label">Asleep since {clock(view.since)}</p>
+        <p className="nap-time">{duration(now - view.since)}</p>
+        {view.wakeWindowMin !== undefined && <p className="nap-meta">Usual wake window: {formatMinutes(view.wakeWindowMin)}</p>}
+      </NapShell>
+    )
+  }
+  if (view.kind === 'learning') {
+    return (
+      <NapShell icon={<SparkIcon width={20} height={20} />} title="Next Nap" badge={<Badge tone="lilac">Learning</Badge>}>
+        <p className="nap-meta">
+          Log a few naps and Calendaby will learn {baby}'s wake window and predict the next one. It uses only your own logs.
+        </p>
+      </NapShell>
+    )
+  }
+  if (view.kind === 'overdue') {
+    return (
+      <NapShell icon={<SparkIcon width={20} height={20} />} title="Next Nap" badge={<Badge>Check logs</Badge>}>
+        <p className="nap-label">Last sleep ended</p>
+        <p className="nap-time">{clock(view.awakeSince)}</p>
+        <p className="nap-meta">
+          That's {duration(now - view.awakeSince)} ago, well past {baby}'s usual {formatMinutes(view.wakeWindowMin)} wake window. Log any sleep since
+          then and the estimate will update.
+        </p>
+      </NapShell>
+    )
+  }
+  return <PredictedNap {...view} />
+}
+
+function PredictedNap({ left, progress, nextNapAt, awakeSince, wakeWindowMin }: Readonly<PredictedNapProps>) {
+  const badge = napBadge(left)
+  const late = left < 0
+  return (
+    <NapShell icon={<SparkIcon width={20} height={20} />} title="Next Nap" badge={<Badge tone={badge.tone}>{badge.text}</Badge>}>
+      <div className="nap-body">
+        <div>
+          <p className="nap-label">Predicted nap</p>
+          <p className="nap-time">{clock(nextNapAt)}</p>
+          <p className="nap-meta">Wake window: {formatMinutes(wakeWindowMin)}</p>
+          <p className="nap-meta">Awake since: {clock(awakeSince)}</p>
+        </div>
+        <svg className="nap-ring" viewBox="0 0 108 108" role="img" aria-label={`${Math.abs(left)} minutes ${late ? 'over' : 'left'}`}>
+          <circle cx="54" cy="54" r={RING_RADIUS} className="ring-track" />
+          <circle cx="54" cy="54" r={RING_RADIUS} className="ring-fill" strokeDasharray={RING_LENGTH} strokeDashoffset={RING_LENGTH * (1 - progress)} />
+          <text x="54" y="54" className="ring-num">
+            {Math.abs(left)}
+          </text>
+          <text x="54" y="72" className="ring-label">
+            {late ? 'MINS OVER' : 'MINS LEFT'}
+          </text>
+        </svg>
+      </div>
+    </NapShell>
+  )
+}
+
+function NapShell({ icon, title, badge, children }: Readonly<NapShellProps>) {
+  const sec = useSection('nap')
+  return (
+    <section className="card nap" {...sec}>
+      <div className="nap-head">
+        <h3>
+          {icon} {title}
+        </h3>
+        {badge}
+      </div>
+      {children}
+    </section>
+  )
+}

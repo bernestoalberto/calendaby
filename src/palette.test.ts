@@ -1,0 +1,64 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+// The dark palette is written twice (OS setting and Mode switch), so each block is read and checked on its own.
+const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8')
+
+function block(selector: string): Map<string, string> {
+  const from = css.indexOf(selector)
+  expect(from, selector).toBeGreaterThanOrEqual(0)
+  const body = css.slice(css.indexOf('{', from) + 1, css.indexOf('}', from))
+  return new Map([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+}
+
+const light = block(':root {')
+const palettes = {
+  light,
+  'OS night': block(":root:not([data-theme='light']) {"),
+  'Mode night': block(":root[data-theme='dark'] {"),
+}
+
+type Rgb = number[]
+const rgb = (hex: string): Rgb => {
+  expect(hex).toMatch(/^#[0-9a-f]{6}$/i)
+  return [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+}
+const luminance = (c: Rgb) => {
+  const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a: Rgb, b: Rgb) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+const KINDS = ['feed', 'diaper', 'sleep']
+
+describe.each(Object.entries(palettes))('%s palette', (_, tokens) => {
+  const value = (name: string) => rgb(tokens.get(name) ?? '')
+
+  it.each(KINDS)('reads text on the %s colour', (kind) => {
+    expect(contrast(value(`--on-${kind}`), value(`--${kind}`))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(KINDS)('shows the %s mark on the day map', (kind) => {
+    expect(contrast(value(`--${kind}-mark`), value('--surface-high'))).toBeGreaterThanOrEqual(3)
+  })
+})
+
+it('keeps both night blocks the same', () => {
+  expect([...palettes['OS night']]).toEqual([...palettes['Mode night']])
+})
+
+it('keeps page text readable on the darkest gingham square, where two stripes cross', () => {
+  const stripe = /rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)/.exec(light.get('--gingham') ?? '')
+  expect(stripe).not.toBeNull()
+  const [r, g, b, alpha] = (stripe ?? []).slice(1).map(Number)
+  const over = (under: Rgb) => under.map((v, i) => v * (1 - alpha) + [r, g, b][i] * alpha)
+  const darkest = over(over(rgb(light.get('--gingham-base') ?? '')))
+  for (const name of ['--text', '--text-2', '--muted']) expect(contrast(rgb(light.get(name) ?? ''), darkest), name).toBeGreaterThanOrEqual(4.5)
+})
+
+it('never lets a picked colour repaint feed, diaper or sleep', () => {
+  expect([...block(':is(:root, [data-sec])[data-accent] {').keys()].filter((name) => KINDS.some((k) => name.includes(k)))).toEqual([])
+})

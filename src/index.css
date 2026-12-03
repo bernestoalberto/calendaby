@@ -8,8 +8,22 @@
   --oat: #f7f2ec;
   --text: #1e1b1c;
   --text-2: #4a4453;
-  --muted: #7b7484;
+  --muted: #6b6474;
   --line: rgb(35 31 32 / 0.06);
+  --card-line: rgb(35 31 32 / 0.12);
+  --gingham-base: #ffffff;
+  --gingham: rgb(112 112 124 / 0.07);
+  /* One colour each for feed, diaper and sleep, everywhere. A picked accent never repaints them; the marks are the
+     stronger shade for small shapes on a track. */
+  --feed: #c9efc4;
+  --on-feed: #0f3a14;
+  --feed-mark: #2e7d32;
+  --diaper: #e4e4e8;
+  --on-diaper: #222228;
+  --diaper-mark: #66666f;
+  --sleep: #cfe4fb;
+  --on-sleep: #0b2d52;
+  --sleep-mark: #2563a8;
   --primary: #4f1c9e;
   --primary-2: #673ab7;
   --on-primary: #ffffff;
@@ -60,6 +74,16 @@
     --text-2: #cbc0d6;
     --muted: #9a90a6;
     --line: rgb(255 255 255 / 0.07);
+    --card-line: rgb(255 255 255 / 0.1);
+    --feed: #23422a;
+    --on-feed: #d3f4cf;
+    --feed-mark: #86dd8a;
+    --diaper: #3b3b42;
+    --on-diaper: #eeeef2;
+    --diaper-mark: #bcbcc6;
+    --sleep: #1f3a58;
+    --on-sleep: #d8eafd;
+    --sleep-mark: #8fc2f7;
     --primary: #d3bbff;
     --primary-2: #b997ff;
     --on-primary: #250059;
@@ -97,6 +121,16 @@
   --text-2: #cbc0d6;
   --muted: #9a90a6;
   --line: rgb(255 255 255 / 0.07);
+  --card-line: rgb(255 255 255 / 0.1);
+  --feed: #23422a;
+  --on-feed: #d3f4cf;
+  --feed-mark: #86dd8a;
+  --diaper: #3b3b42;
+  --on-diaper: #eeeef2;
+  --diaper-mark: #bcbcc6;
+  --sleep: #1f3a58;
+  --on-sleep: #d8eafd;
+  --sleep-mark: #8fc2f7;
   --primary: #d3bbff;
   --primary-2: #b997ff;
   --on-primary: #250059;
@@ -142,8 +176,24 @@
 body {
   margin: 0;
   overflow-x: clip;
-  background: var(--bg);
   overscroll-behavior: none;
+  min-height: 100vh;
+  /* Gingham: a stripe each way over white, so the squares where they cross come out a shade darker. */
+  background-color: var(--gingham-base);
+  background-image: linear-gradient(90deg, var(--gingham) 50%, transparent 50%), linear-gradient(var(--gingham) 50%, transparent 50%);
+  background-size: 24px 24px;
+}
+
+/* A plain page when the parent asks for one, and always at night. */
+:root[data-bg='plain'] body,
+:root[data-theme='dark'] body {
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) body {
+    background: var(--bg);
+  }
 }
 
 button,

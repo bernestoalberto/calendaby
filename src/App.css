@@ -135,6 +135,7 @@ main {
 .card {
   background: var(--surface);
   border-radius: var(--r-card);
+  border: 1px solid var(--card-line);
   box-shadow: var(--shadow);
   padding: var(--pad, 16px);
 }
@@ -257,6 +258,21 @@ main {
 .round-icon.oat {
   background: var(--oat);
   color: var(--text-2);
+}
+
+.round-icon.feed {
+  background: var(--feed);
+  color: var(--on-feed);
+}
+
+.round-icon.diaper {
+  background: var(--diaper);
+  color: var(--on-diaper);
+}
+
+.round-icon.sleep {
+  background: var(--sleep);
+  color: var(--on-sleep);
 }
 
 .link {
@@ -703,22 +719,25 @@ main {
 }
 
 .quick.sleep > span {
-  background: var(--lilac);
-  color: var(--primary);
+  background: var(--sleep);
+  color: var(--on-sleep);
 }
 
 .quick.sleep.on > span {
-  background: var(--sage);
-  color: var(--on-sage);
+  box-shadow: inset 0 0 0 2px var(--sleep-mark);
 }
 
 .quick.diaper > span {
-  background: var(--sage);
-  color: var(--on-sage);
+  background: var(--diaper);
+  color: var(--on-diaper);
 }
 
 .quick.feed > span,
-.quick.breast > span,
+.quick.breast > span {
+  background: var(--feed);
+  color: var(--on-feed);
+}
+
 .quick.note > span {
   background: var(--surface-high);
   color: var(--primary);
@@ -930,6 +949,31 @@ main {
   white-space: nowrap;
 }
 
+/* The Last cards are filled with their kind's colour; what sits on them goes neutral so it still reads. */
+.card.last.feed {
+  background: var(--feed);
+  color: var(--on-feed);
+}
+
+.card.last.diaper {
+  background: var(--diaper);
+  color: var(--on-diaper);
+}
+
+.card.last.sleep {
+  background: var(--sleep);
+  color: var(--on-sleep);
+}
+
+.card.last:not(.med) :is(.last-label, .last-detail) {
+  color: inherit;
+}
+
+.card.last:not(.med) :is(.round-icon, .badge) {
+  background: var(--surface);
+  color: var(--text);
+}
+
 .totals h3 {
   font-size: 22px;
 }
@@ -974,13 +1018,42 @@ main {
   background: var(--primary-2);
 }
 
+/* A native <progress> drawn like the bar above. The two engines need separate rules: grouped, both are dropped. */
+progress.progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  border: 0;
+}
+
+progress.progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.progress::-webkit-progress-value {
+  border-radius: var(--r-pill);
+  background: var(--primary-2);
+}
+
+progress.progress::-moz-progress-bar {
+  border-radius: var(--r-pill);
+  background: var(--primary-2);
+}
+
 .mini-tiles {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
 
-.mini-tiles > div {
+/* The empty marker draws nothing and, unlike `none`, leaves Safari treating it as a list. */
+ul.mini-tiles {
+  margin: 0;
+  padding: 0;
+  list-style-type: '';
+}
+
+.mini-tiles > :is(div, li) {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -989,7 +1062,7 @@ main {
   background: var(--surface-low);
 }
 
-.mini-tiles > div > span:last-child {
+.mini-tiles > :is(div, li) > span:last-child {
   display: grid;
   line-height: 1.25;
 }
@@ -1266,7 +1339,12 @@ fieldset.presets {
   gap: 8px;
   padding: 24px;
   text-align: center;
-  background: var(--nap-gradient);
+  background: var(--sleep);
+  color: var(--on-sleep);
+}
+
+.sleep-card .muted {
+  color: inherit;
 }
 
 .choice-grid {
@@ -1283,9 +1361,11 @@ fieldset.presets {
   font-weight: 600;
 }
 
+/* The ring marks the choice, since the diaper grey alone looks much like an unpressed button. */
 .choice-grid button[aria-pressed='true'] {
-  background: var(--sage);
-  color: var(--on-sage);
+  background: var(--diaper);
+  color: var(--on-diaper);
+  box-shadow: inset 0 0 0 2px var(--diaper-mark);
 }
 
 .save-bar {
@@ -1369,7 +1449,7 @@ fieldset.presets {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: var(--primary-2);
+  background: var(--sleep-mark);
 }
 
 .day-map .tick {
@@ -1382,11 +1462,11 @@ fieldset.presets {
 }
 
 .day-map .tick.feed {
-  background: var(--lilac-2);
+  background: var(--feed-mark);
 }
 
 .day-map .tick.diaper {
-  background: var(--sage-2);
+  background: var(--diaper-mark);
 }
 
 .day-map .now {
@@ -1417,14 +1497,16 @@ fieldset.presets {
 }
 
 .key.sleep::before {
-  background: var(--primary-2);
+  background: var(--sleep-mark);
 }
-.key.feed::before,
+.key.feed::before {
+  background: var(--feed-mark);
+}
 .key.day::before {
   background: var(--lilac-2);
 }
 .key.diaper::before {
-  background: var(--sage-2);
+  background: var(--diaper-mark);
 }
 .key.awake::before {
   background: var(--surface-high);
@@ -1481,14 +1563,19 @@ fieldset.presets {
   background: var(--primary-2);
 }
 
+.thread-dot.feed {
+  background: var(--feed);
+  color: var(--on-feed);
+}
+
 .thread-dot.sleep {
-  background: var(--primary-2);
-  color: #fff;
+  background: var(--sleep);
+  color: var(--on-sleep);
 }
 
 .thread-dot.diaper {
-  background: var(--sage);
-  color: var(--on-sage);
+  background: var(--diaper);
+  color: var(--on-diaper);
 }
 
 .wake-chip {

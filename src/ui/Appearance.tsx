@@ -1,5 +1,5 @@
 import { parseSwatch } from '../domain/options'
-import { DEFAULT_THEME, SECTIONS, type Look, type SectionId, type SectionStyle, type Shape, type Theme } from '../domain/theme'
+import { CORNERS_ONLY, DEFAULT_THEME, SECTIONS, type Look, type SectionId, type SectionStyle, type Shape, type Theme } from '../domain/theme'
 import { Segmented } from './controls'
 
 const SHAPE_OPTIONS = [
@@ -22,12 +22,40 @@ interface Props {
   onTheme: (t: Theme) => void
 }
 
-function Row(props: { label: string; children: React.ReactNode }) {
+function Row(props: Readonly<{ label: string; children: React.ReactNode }>) {
   return (
     <div className="appearance-row">
       <span className="field-label">{props.label}</span>
       {props.children}
     </div>
+  )
+}
+
+/** A section's own colour, with a way back to the main one. */
+function SectionColour({ label, color, pickerStart, onChange }: Readonly<{ label: string; color: string | undefined; pickerStart: string; onChange: (color: string | undefined) => void }>) {
+  return (
+    <Row label="Colour">
+      <div className="swatches">
+        <input type="color" className="swatch picker" aria-label={`${label} colour`} value={color ?? pickerStart} onChange={(e) => onChange(e.target.value)} />
+        {color && (
+          <button type="button" className="link" onClick={() => onChange(undefined)}>
+            Use main colour
+          </button>
+        )}
+      </div>
+    </Row>
+  )
+}
+
+/** A section's own colour and fill. */
+function SectionFill({ label, own = {}, pickerStart, onChange }: Readonly<{ label: string; own?: SectionStyle; pickerStart: string; onChange: (patch: Partial<SectionStyle>) => void }>) {
+  return (
+    <>
+      <SectionColour label={label} color={own.color} pickerStart={pickerStart} onChange={(color) => onChange({ color })} />
+      <Row label="Fill">
+        <Segmented value={own.look ?? 'default'} onChange={(v: Look) => onChange({ look: v === 'default' ? undefined : v })} options={[...LOOK_OPTIONS]} />
+      </Row>
+    </>
   )
 }
 
@@ -98,6 +126,17 @@ export function Appearance({ theme, swatches, onTheme }: Readonly<Props>) {
           </div>
         </Row>
 
+        <Row label="Background">
+          <Segmented
+            value={theme.background}
+            onChange={(v) => set('background', v)}
+            options={[
+              { value: 'gingham', label: 'Gingham' },
+              { value: 'plain', label: 'Plain' },
+            ]}
+          />
+        </Row>
+
         <Row label="Corners">
           <Segmented value={theme.shape} onChange={(v) => set('shape', v)} options={[...SHAPE_OPTIONS]} />
         </Row>
@@ -163,29 +202,7 @@ export function Appearance({ theme, swatches, onTheme }: Readonly<Props>) {
                 </span>
                 <span className="swatch dot" style={{ background: own?.color ?? 'transparent' }} aria-hidden="true" />
               </summary>
-              <Row label="Colour">
-                <div className="swatches">
-                  <input
-                    type="color"
-                    className="swatch picker"
-                    aria-label={`${s.label} colour`}
-                    value={own?.color ?? pickerStart}
-                    onChange={(e) => setSection(s.id, { color: e.target.value })}
-                  />
-                  {own?.color && (
-                    <button type="button" className="link" onClick={() => setSection(s.id, { color: undefined })}>
-                      Use main colour
-                    </button>
-                  )}
-                </div>
-              </Row>
-              <Row label="Fill">
-                <Segmented
-                  value={own?.look ?? 'default'}
-                  onChange={(v: Look) => setSection(s.id, { look: v === 'default' ? undefined : v })}
-                  options={[...LOOK_OPTIONS]}
-                />
-              </Row>
+              {!CORNERS_ONLY.has(s.id) && <SectionFill label={s.label} own={own} pickerStart={pickerStart} onChange={(patch) => setSection(s.id, patch)} />}
               <Row label="Corners">
                 <Segmented
                   value={own?.shape ?? 'page'}

@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
 import { addDays, startOfDay } from '../domain/analytics'
 import type { BabyEvent } from '../domain/events'
-import { sleepSessions, summarizeDay } from '../domain/summary'
-import { formatMinutes } from '../domain/summary'
+import { formatMinutes, sleepSessions, summarizeDay } from '../domain/summary'
 import type { SleepIssue } from '../domain/sleepIssues'
 import { Badge, Segmented } from './controls'
 import { BottleIcon, BreastIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, DiaperIcon, FaceIcon, MoonIcon, NoteIcon, PencilIcon, PillIcon, PumpIcon, RulerIcon, SunIcon, TrashIcon } from './icons'
@@ -30,7 +29,7 @@ interface Props {
   onEdit: (events: BabyEvent[]) => void
 }
 
-export function Timeline({ events, now, unit, baby, activityTypes, on, issues, onDelete, onEdit }: Props) {
+export function Timeline({ events, now, unit, baby, activityTypes, on, issues, onDelete, onEdit }: Readonly<Props>) {
   const problemFor = (ids: string[]) => issues.find((i) => i.eventIds.some((id) => ids.includes(id)))
   const today = startOfDay(now)
   const [day, setDay] = useState(today)
@@ -282,7 +281,7 @@ function kindIcon(e: BabyEvent) {
   }
 }
 
-function EditButton({ label, onClick }: { label: string; onClick: () => void }) {
+function EditButton({ label, onClick }: Readonly<{ label: string; onClick: () => void }>) {
   return (
     <button type="button" className="icon-button edit" aria-label={label} onClick={onClick}>
       <PencilIcon width={16} height={16} />
@@ -290,7 +289,7 @@ function EditButton({ label, onClick }: { label: string; onClick: () => void }) 
   )
 }
 
-function DeleteButton({ label, onClick }: { label: string; onClick: () => void }) {
+function DeleteButton({ label, onClick }: Readonly<{ label: string; onClick: () => void }>) {
   return (
     <button type="button" className="icon-button delete" aria-label={label} onClick={onClick}>
       <TrashIcon width={16} height={16} />
