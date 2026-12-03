@@ -39,7 +39,7 @@ const withContext = (modelContext: unknown) => vi.stubGlobal('document', { model
 afterEach(() => vi.unstubAllGlobals())
 
 describe('describeDay', () => {
-  const day = { feeds: 3, feedMl: 360, sleepMinutes: 95, naps: 1, wet: 2, dirty: 1, changes: 3, tummyMinutes: 0, pumpMl: 0 }
+  const day = { feeds: 3, feedMl: 360, sleepMinutes: 95, daySleepMinutes: 95, nightSleepMinutes: 0, naps: 1, wet: 2, dirty: 1, changes: 3, tummyMinutes: 0, pumpMl: 0 }
 
   it('says the totals in plain words and leaves out what has no data', () => {
     expect(describeDay(day, 'EJ')).toBe(['EJ today:', '- Feeds: 3 (360 ml)', '- Sleep: 95 minutes in 1 nap', '- Diapers: 3 (2 wet, 1 dirty)'].join('\n'))

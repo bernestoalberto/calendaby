@@ -1,7 +1,7 @@
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { BabyEvent } from '../src/domain/events.js'
-import { SettingChange } from '../src/domain/sharedSettings.js'
+import { LEGACY_SHARED_KEYS, SettingChange } from '../src/domain/sharedSettings.js'
 import { HouseholdError, type SharedStore } from './household.js'
 
 export type Env = { Variables: { userId: string | null } }
@@ -116,8 +116,7 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
     z.strictObject({ events: z.array(BabyEvent).max(MAX_BATCH), deleted: z.array(z.string().min(1)).max(MAX_BATCH) }),
     async ({ store, householdId }, { events, deleted }) => {
       const stored = await store.putEvents(householdId, events)
-      let removed = 0
-      for (const id of deleted) removed += Number(await store.deleteEvent(householdId, id))
+      const removed = await store.deleteEvents(householdId, deleted)
       return { household: householdId, stored, removed }
     },
   )
@@ -130,7 +129,14 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
 
   route(
     'syncSettings',
-    z.strictObject({ changes: z.array(SettingChange).max(10) }),
-    async ({ store, householdId }, { changes }) => ({ household: householdId, settings: await store.syncSettings(householdId, changes) }),
+    z.strictObject({
+      changes: z.array(SettingChange).max(10),
+      keys: z.array(z.string().min(1).max(40)).max(50).optional(),
+    }),
+    async ({ store, householdId }, { changes, keys }) => {
+      const allowed = new Set<string>(keys ?? LEGACY_SHARED_KEYS)
+      const settings = await store.syncSettings(householdId, changes)
+      return { household: householdId, settings: settings.filter((s) => allowed.has(s.key)) }
+    },
   )
 }

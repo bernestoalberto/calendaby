@@ -1,5 +1,6 @@
 import { dailyStats } from './analytics.js'
 import type { BabyEvent } from './events.js'
+import type { Schedule } from './schedule.js'
 import { sleepLengthWarning } from './sleepWhen.js'
 import { formatMinutes } from './summary.js'
 
@@ -25,7 +26,7 @@ const dayName = (ms: number) => new Date(ms).toLocaleDateString([], { weekday: '
  * Entries in the sleep log that cannot all be true, so the parent can fix them. Nothing is changed or guessed: a problem is
  * pointed at, and the totals that depend on it are the parent's to correct.
  */
-export function sleepIssues(events: BabyEvent[], now: number, limitH: number): SleepIssue[] {
+export function sleepIssues(events: BabyEvent[], now: number, limitH: number, schedule: Schedule): SleepIssue[] {
   const sleeps = events.filter((e): e is Extract<BabyEvent, { kind: 'sleep' }> => e.kind === 'sleep' && e.at <= now).sort((a, b) => a.at - b.at)
   const issues: SleepIssue[] = []
   const add = (kind: SleepIssueKind, eventIds: string[], at: number, message: string) => issues.push({ key: `${kind}:${eventIds.join(',') || at}`, kind, eventIds, at, message })
@@ -49,7 +50,7 @@ export function sleepIssues(events: BabyEvent[], now: number, limitH: number): S
   // A missing wake-up inflates the totals after it, so the root cause is shown first and the totals only when it is clean.
   // Days before today only: today is still being logged.
   if (issues.length > 0) return issues.sort((a, b) => b.at - a.at)
-  for (const d of dailyStats(events, 14, now).slice(0, -1)) {
+  for (const d of dailyStats(events, 14, now, schedule).slice(0, -1)) {
     const hours = (d.nightMin + d.dayMin) / 60
     if (hours > DAY_TOTAL_H) add('day_total', [], d.day, `${dayName(d.day)} shows ${formatMinutes(Math.round(hours * 60))} of sleep. A sleep entry may be doubled or a wake-up missing.`)
   }

@@ -47,16 +47,17 @@ export function NapCard({ asleep, baby, current, forecast, now, onToggleSleep }:
   return <PredictedNap {...view} actions={actions} />
 }
 
-function PredictedNap({ left, progress, nextNapAt, awakeSince, wakeWindowMin, actions }: Readonly<PredictedNapCardProps>) {
+function PredictedNap({ left, progress, nextNapAt, awakeSince, wakeWindowMin, basis, sleepKind, actions }: Readonly<PredictedNapCardProps>) {
   const badge = napBadge(left)
   const late = left < 0
+  const bedtime = sleepKind === 'bedtime'
   return (
-    <NapShell tone="lilac" icon={<SparkIcon />} title="Next Nap" badge={<Badge tone={badge.tone}>{badge.text}</Badge>} actions={actions}>
+    <NapShell tone="lilac" icon={<SparkIcon />} title={bedtime ? 'Bedtime' : 'Next Nap'} badge={<Badge tone={badge.tone}>{badge.text}</Badge>} actions={actions}>
       <div className="nap-body">
         <div>
-          <p className="nap-label">Predicted nap</p>
+          <p className="nap-label">{bedtime ? 'Predicted bedtime' : 'Predicted nap'}</p>
           <p className="nap-time">{clock(nextNapAt)}</p>
-          <p className="nap-meta">Wake window: {formatMinutes(wakeWindowMin)}</p>
+          <p className="nap-meta">{basis === 'set' ? 'Your window' : 'Wake window'}: {formatMinutes(wakeWindowMin)}</p>
           <p className="nap-meta">Awake since: {clock(awakeSince)}</p>
         </div>
         <svg className="nap-ring" viewBox="0 0 108 108" role="img" aria-label={`${Math.abs(left)} minutes ${late ? 'over' : 'left'}`}>

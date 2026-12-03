@@ -43,6 +43,9 @@ export function TotalsCard({ on, day, unit, sleepGoalHours, sleepGoalNote, onFul
           <b>{formatMinutes(day.sleepMinutes)}</b> / {sleepGoalHours}h goal
         </span>
       </div>
+      <p className="muted small">
+        Day {formatMinutes(day.daySleepMinutes)} · Night {formatMinutes(day.nightSleepMinutes)}
+      </p>
       {sleepGoalNote && <p className="muted small">{sleepGoalNote}</p>}
       <progress className="progress" aria-label="Sleep toward the daily goal" max={sleepGoalHours * 60} value={day.sleepMinutes} />
     </TodayCard>

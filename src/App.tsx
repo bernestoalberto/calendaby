@@ -24,6 +24,8 @@ import { normFor, type AgeNorm } from './domain/ageNorms'
 import { nextCheckups, weeksOld } from './knowledge/index'
 import { EMPTY_TIMER, type NursingTimer } from './domain/nursing'
 import { diaperForecast, feedForecast, sleepForecast } from './domain/predictions'
+import { parseSchedule } from './domain/schedule'
+import { DEFAULT_DAY_START, DEFAULT_NIGHT_START, isSharedKey } from './domain/sharedSettings'
 import { DuplicateEventError, SqliteEventStore } from './domain/store'
 import { sleepSessions, summarizeDay } from './domain/summary'
 import { sleepContext } from './ui/editDrafts'
@@ -67,7 +69,9 @@ import { Today } from './ui/Today'
 import { forgetPendingJoin, peekPendingJoin } from './pendingJoin'
 import { shareText } from './share'
 import { describeDay, describeGrowth, describeInsights, describeMilestones, describeUpcoming, describeVaccines, registerWebMcpTools, type MeasurementInput, type WebMcpHandlers } from './webmcp'
+import { buildWidgetSnapshot, type WidgetAction } from './domain/widgetSnapshot'
 import { useSpeech } from './useSpeech'
+import { consumeWidgetAction, onWidgetAction, updateWidget } from './widget'
 import './App.css'
 
 // Today loads with the app; the other screens load the first time they are opened, so the first paint stays small.
@@ -127,6 +131,10 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [baby, setBaby] = useState(() => store.setting('baby') ?? '')
   const [birth, setBirth] = useState(() => store.setting('birth') ?? '')
   const [babySex, setBabySex] = useState<Sex | undefined>(() => toSex(store.setting('babySex')))
+  const [dayStart, setDayStart] = useState(() => store.setting('dayStart') ?? DEFAULT_DAY_START)
+  const [nightStart, setNightStart] = useState(() => store.setting('nightStart') ?? DEFAULT_NIGHT_START)
+  const [wakeWindows, setWakeWindows] = useState(() => store.setting('wakeWindows') ?? '')
+  const [napLength, setNapLength] = useState(() => store.setting('napLength') ?? '')
   const [growthRef, setGrowthRef] = useState<GrowthRef[]>([])
   const [milestones, setMilestones] = useState<Milestone[]>([])
   const [insights, setInsights] = useState<StoredInsight[]>([])
@@ -179,12 +187,25 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const lastGmailCheck = useRef(0)
   /** The settings the whole family shares; another caregiver may have changed them. */
   const loadShared = useCallback(async () => {
-    const [name, born, goal, sex] = await Promise.all([store.getSetting('baby'), store.getSetting('birth'), store.getSetting('tummyGoal'), store.getSetting('babySex')])
+    const [name, born, goal, sex, day, night, windows, nap] = await Promise.all([
+      store.getSetting('baby'),
+      store.getSetting('birth'),
+      store.getSetting('tummyGoal'),
+      store.getSetting('babySex'),
+      store.getSetting('dayStart'),
+      store.getSetting('nightStart'),
+      store.getSetting('wakeWindows'),
+      store.getSetting('napLength'),
+    ])
     if (name) setBaby(name)
     setBirth(born ?? '')
     setBabySex(toSex(sex))
     const minutes = Number(goal)
     if (goal && Number.isFinite(minutes) && minutes >= 0) setTummyGoal(minutes)
+    setDayStart(day ?? DEFAULT_DAY_START)
+    setNightStart(night ?? DEFAULT_NIGHT_START)
+    setWakeWindows(windows ?? '')
+    setNapLength(nap ?? '')
   }, [store])
 
   // Set while erasing, so no sync puts a log back on the server between the server wipe and the phone's.
@@ -244,18 +265,22 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     return () => clearTimeout(id)
   }, [toast])
 
+  const schedule = useMemo(
+    () => parseSchedule({ dayStart, nightStart, wakeWindows, napLength }),
+    [dayStart, nightStart, wakeWindows, napLength],
+  )
   const on = useMemo(() => featureFlags(featureRows), [featureRows])
   const brief = useMemo(() => buildHandoff(events, new Date(now)), [events, now])
-  const day = useMemo(() => summarizeDay(events, new Date(now)), [events, now])
+  const day = useMemo(() => summarizeDay(events, new Date(now), schedule), [events, now, schedule])
   const sessions = useMemo(() => sleepSessions(events), [events])
-  const forecast = useMemo(() => napForecast(events, now), [events, now])
+  const forecast = useMemo(() => napForecast(events, now, schedule), [events, now, schedule])
   const weeks = weeksOld(birth, now)
   const lastVaccine = useMemo(() => events.findLast((e): e is Extract<BabyEvent, { kind: 'vaccine' }> => e.kind === 'vaccine'), [events])
   const checkup = weeks === undefined ? undefined : nextCheckups(weeks, 'us', 1)[0]
-  const view = useMemo(() => outlook(events, normFor(ageNorms, weeks), weeks, now), [events, ageNorms, weeks, now])
+  const view = useMemo(() => outlook(events, normFor(ageNorms, weeks), weeks, now, schedule), [events, ageNorms, weeks, now, schedule])
   const agenda = useMemo(
-    () => buildAgenda(appointments, calEvents, sleepForecast(events, now), feedForecast(events, now), now),
-    [appointments, calEvents, events, now],
+    () => buildAgenda(appointments, calEvents, sleepForecast(events, now, schedule), feedForecast(events, now), now),
+    [appointments, calEvents, events, now, schedule],
   )
   const pending = useMemo(() => appointments.filter((a) => a.status === 'proposed' || a.status === 'review'), [appointments])
   const current = sessions.at(-1)
@@ -271,28 +296,28 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         auto: sleepAuto,
         setHours: sleepGoalHours,
         need: needFor(sleepNeeds, weeks),
-        days: dailyStats(events, 8, now).slice(0, -1),
+        days: dailyStats(events, 8, now, schedule).slice(0, -1),
       }),
-    [sleepAuto, sleepGoalHours, sleepNeeds, weeks, events, now],
+    [sleepAuto, sleepGoalHours, sleepNeeds, weeks, events, now, schedule],
   )
-  const sleepProblems = useMemo(() => sleepIssues(events, now, sleepLimitH), [events, now, sleepLimitH])
+  const sleepProblems = useMemo(() => sleepIssues(events, now, sleepLimitH, schedule), [events, now, sleepLimitH, schedule])
   /** Problems already announced, so a notification is sent once per problem and not every time the app opens. */
   const announcedSleep = useRef<Set<string>>(new Set(JSON.parse(store.setting('sleepIssuesNotified') ?? '[]') as string[]))
-  const quiet = useMemo(() => logGap(events, logGapSetting, now), [events, logGapSetting, now])
+  const quiet = useMemo(() => logGap(events, logGapSetting, now, schedule), [events, logGapSetting, now, schedule])
 
   useEffect(() => {
     const active = reminders && notifAccess === 'granted'
     const at = nowMs()
     const alerts = active
       ? [
-          ...smartAlerts(baby, events, at, on),
+          ...smartAlerts(baby, events, at, schedule, on),
           ...(on('alertBriefing') ? [briefingAlert(baby, briefingTime, view.tonight, at)] : []),
-          ...(on('alertNoLogs') ? logGapAlert(baby, logGap(events, logGapSetting, at), at) : []),
-          ...appointmentAlerts(baby, appointments, events, at),
+          ...(on('alertNoLogs') ? logGapAlert(baby, logGap(events, logGapSetting, at, schedule), at) : []),
+          ...appointmentAlerts(baby, appointments, events, at, schedule),
         ]
       : []
     void syncNapNotifications(active, alerts)
-  }, [reminders, notifAccess, baby, events, appointments, on, briefingTime, view.tonight, logGapSetting])
+  }, [reminders, notifAccess, baby, events, appointments, on, briefingTime, view.tonight, logGapSetting, schedule])
 
   useEffect(() => {
     const fresh = sleepProblems.filter((p) => !announcedSleep.current.has(p.key))
@@ -415,6 +440,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         now: isoWithOffset(new Date(at)),
         birth: birth || undefined,
         sex: babySex,
+        schedule: { dayStart: dayStart || undefined, nightStart: nightStart || undefined, wakeWindows, napLength },
         events: events.map(withoutVaccineDetails).slice(-500),
         measures: events.filter((e) => e.kind === 'measure').slice(-200),
         marks: events.filter((e) => e.kind === 'milestone').slice(-400),
@@ -564,7 +590,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     handoff: () => handoffText(brief),
     today: () => describeDay(day, baby),
     upcoming: () =>
-      describeUpcoming(feedForecast(events, nowMs()), sleepForecast(events, nowMs()), diaperForecast(events, nowMs()), baby),
+      describeUpcoming(feedForecast(events, nowMs()), sleepForecast(events, nowMs(), schedule), diaperForecast(events, nowMs()), baby),
     logMeasurement: logMeasurementForAssistant,
     growth: () => describeGrowth(growthTiles(events, bodyUnits('ml'), babySex, birth || undefined, growthRef), baby),
     milestones: () => describeMilestones(milestoneReport(milestones, events, wholeMonths(birth || undefined, nowMs())), baby),
@@ -634,6 +660,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         now: isoWithOffset(new Date(nowMs())),
         birth: birth || undefined,
         sex: babySex,
+        schedule: { dayStart: dayStart || undefined, nightStart: nightStart || undefined, wakeWindows, napLength },
         measures: events.filter((e) => e.kind === 'measure').slice(-200),
         // Only the vaccine, dose and date leave the phone: where it was given, the lot number and notes stay on it.
         vaccines: events.filter((e) => e.kind === 'vaccine').map(vaccineWithoutDetails).slice(-200),
@@ -667,13 +694,20 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     if ((await shareText(title, body)) === 'copied') setToast({ text: 'Copied to clipboard' })
   }
 
-  function setSetting(key: 'baby' | 'birth' | 'babySex' | 'caregiver' | 'briefingTime', value: string) {
+  function setSetting(
+    key: 'baby' | 'birth' | 'babySex' | 'dayStart' | 'nightStart' | 'wakeWindows' | 'napLength' | 'caregiver' | 'briefingTime',
+    value: string,
+  ) {
     if (key === 'baby') setBaby(value)
     if (key === 'babySex') setBabySex(toSex(value))
     if (key === 'birth') setBirth(value)
+    if (key === 'dayStart') setDayStart(value)
+    if (key === 'nightStart') setNightStart(value)
+    if (key === 'wakeWindows') setWakeWindows(value)
+    if (key === 'napLength') setNapLength(value)
     if (key === 'caregiver') setCaregiver(value)
     if (key === 'briefingTime') setBriefingTime(value)
-    void store.setSetting(key, value).then(() => (key === 'baby' || key === 'birth' || key === 'babySex') && sync.soon())
+    void store.setSetting(key, value).then(() => isSharedKey(key) && sync.soon())
   }
 
   function changeTheme(next: Theme) {
@@ -825,6 +859,42 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setTab('log')
   }
 
+  const lastFeedMethod = events.findLast((e): e is Extract<BabyEvent, { kind: 'feed' }> => e.kind === 'feed')?.method
+
+  function handleWidgetAction(action: WidgetAction) {
+    setEditing(null)
+    setSheet(null)
+    if (action === 'sleep') {
+      setTab('today')
+      setSleepPrompt(asleep ? 'end' : 'start')
+      return
+    }
+    setSleepPrompt(null)
+    openLog(action === 'feed' ? (lastFeedMethod === 'breast' ? 'breast' : 'feed') : 'diaper')
+  }
+  const onWidget = useRef(handleWidgetAction)
+  onWidget.current = handleWidgetAction
+
+  useEffect(() => {
+    void updateWidget(buildWidgetSnapshot(events, nowMs()))
+  }, [events])
+
+  useEffect(() => {
+    const check = () => {
+      void consumeWidgetAction().then((action) => {
+        if (action) onWidget.current(action)
+      })
+    }
+    check()
+    const onVisible = () => document.visibilityState === 'visible' && check()
+    document.addEventListener('visibilitychange', onVisible)
+    const off = onWidgetAction((action) => onWidget.current(action))
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      off()
+    }
+  }, [])
+
   const pageName = {
     today: 'Today',
     timeline: 'Timeline',
@@ -872,6 +942,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             on={on}
             baby={baby}
             now={now}
+            schedule={schedule}
             unit={unit}
             sleepGoalHours={sleepGoal.hours}
             sleepGoalNote={goalNote(sleepGoal)}
@@ -883,7 +954,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             day={day}
             forecast={forecast}
             outlook={view}
-            logGap={on('logNudge') && isOverdue(quiet, now) ? quiet : undefined}
+            logGap={on('logNudge') && isOverdue(quiet, now, schedule) ? quiet : undefined}
             checkup={checkup && { ...checkup, around: new Date(`${birth}T00:00`).getTime() + checkup.at * 7 * 86_400_000 }}
             lastFeed={lastOf('feed')}
             lastDiaper={lastOf('diaper')}
@@ -938,7 +1009,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
           />
         )}
         {tab === 'timeline' && on('timeline') && (
-          <Timeline events={events} now={now} unit={unit} baby={baby} activityTypes={activityTypes} on={on} issues={sleepProblems} onDelete={(list) => void remove(list)} onEdit={setEditing} />
+          <Timeline events={events} now={now} schedule={schedule} unit={unit} baby={baby} activityTypes={activityTypes} on={on} issues={sleepProblems} onDelete={(list) => void remove(list)} onEdit={setEditing} />
         )}
         {tab === 'activity' && on('activities') && (
           <Activity
@@ -954,7 +1025,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
           />
         )}
         {tab === 'analytics' && on('analytics') && (
-          <Analytics events={events} now={now} unit={unit} baby={baby} onShare={(body) => void share(`${baby} summary`, body)} />
+          <Analytics events={events} now={now} schedule={schedule} unit={unit} baby={baby} onShare={(body) => void share(`${baby} summary`, body)} />
         )}
         {tab === 'growth' && (
           <div className="stack">
@@ -1015,6 +1086,10 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             baby={baby}
             birth={birth}
             sex={babySex ?? ''}
+            dayStart={dayStart}
+            nightStart={nightStart}
+            wakeWindows={wakeWindows}
+            napLength={napLength}
             caregiver={caregiver}
             unit={unit}
             theme={theme}

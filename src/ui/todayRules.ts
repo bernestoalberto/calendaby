@@ -1,5 +1,6 @@
 import type { CardId } from '../domain/cardOrder'
 import type { BabyEvent } from '../domain/events'
+import { minuteOfDay } from '../domain/schedule'
 import { clock, eventDetail } from './kinds'
 import { duration, formatAmount, type Unit } from './time'
 import type { BadgeText, CardAction, LastText, NapCardProps, NapView, SleepSource, TodayProps } from './today.model'
@@ -57,7 +58,7 @@ export function napView(p: Pick<NapCardProps, 'asleep' | 'current' | 'forecast' 
   // Long past the estimate usually means a sleep was not logged, not a baby awake for hours.
   if (left < -60) return { kind: 'overdue', awakeSince, wakeWindowMin }
   const progress = Math.min(1, Math.max(0, (p.now - awakeSince) / (wakeWindowMin * 60_000)))
-  return { kind: 'predicted', left, progress, nextNapAt, awakeSince, wakeWindowMin }
+  return { kind: 'predicted', left, progress, nextNapAt, awakeSince, wakeWindowMin, basis: f.basis, sleepKind: f.kind }
 }
 
 export function napBadge(left: number): BadgeText {
@@ -65,12 +66,12 @@ export function napBadge(left: number): BadgeText {
   return { tone: 'lilac', text: left <= 15 ? 'Soon' : 'On track' }
 }
 
-/** The evening line is shown from 4 pm. */
-export function tonightFor(p: Pick<TodayProps, 'now' | 'outlook'>) {
-  return new Date(p.now).getHours() >= 16 ? p.outlook.tonight : undefined
+/** The evening line is shown from 3 hours before night start. */
+export function tonightFor(p: Pick<TodayProps, 'now' | 'outlook' | 'schedule'>) {
+  return minuteOfDay(p.now) >= Math.max(0, p.schedule.nightStartMin - 180) ? p.outlook.tonight : undefined
 }
 
-function hasComingUp(p: Pick<TodayProps, 'now' | 'outlook' | 'checkup'>) {
+function hasComingUp(p: Pick<TodayProps, 'now' | 'outlook' | 'checkup' | 'schedule'>) {
   return p.outlook.items.length > 0 || Boolean(tonightFor(p)) || Boolean(p.checkup)
 }
 

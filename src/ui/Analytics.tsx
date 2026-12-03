@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { dailyStats, napForecast } from '../domain/analytics'
 import type { BabyEvent } from '../domain/events'
 import { deduceInsights, feedForecast, sleepForecast } from '../domain/predictions'
+import type { Schedule } from '../domain/schedule'
 import { formatMinutes } from '../domain/summary'
 import { Badge, Segmented } from './controls'
 import { BottleIcon, CheckIcon, MoonIcon, ShareIcon, SparkIcon } from './icons'
@@ -10,6 +11,7 @@ import { formatAmount, type Unit } from './time'
 interface Props {
   events: BabyEvent[]
   now: number
+  schedule: Schedule
   unit: Unit
   baby: string
   onShare: (text: string) => void
@@ -17,13 +19,13 @@ interface Props {
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
 
-export function Analytics({ events, now, unit, baby, onShare }: Props) {
+export function Analytics({ events, now, schedule, unit, baby, onShare }: Props) {
   const [range, setRange] = useState<'7' | '30'>('7')
-  const days = useMemo(() => dailyStats(events, Number(range), now), [events, range, now])
-  const forecast = useMemo(() => napForecast(events, now), [events, now])
-  const sleep = useMemo(() => sleepForecast(events, now), [events, now])
+  const days = useMemo(() => dailyStats(events, Number(range), now, schedule), [events, range, now, schedule])
+  const forecast = useMemo(() => napForecast(events, now, schedule), [events, now, schedule])
+  const sleep = useMemo(() => sleepForecast(events, now, schedule), [events, now, schedule])
   const feed = useMemo(() => feedForecast(events, now), [events, now])
-  const insights = useMemo(() => deduceInsights(events, baby, now), [events, baby, now])
+  const insights = useMemo(() => deduceInsights(events, baby, now, schedule), [events, baby, now, schedule])
   const logged = days.filter((d) => d.nightMin + d.dayMin + d.feeds + d.wet + d.dirty > 0)
   const nightAvg = avg(logged.map((d) => d.nightMin))
   const dayAvg = avg(logged.map((d) => d.dayMin))

@@ -1,5 +1,6 @@
-import { dailyStats, napForecast, NIGHT_END_HOUR, NIGHT_START_HOUR, type NapForecast } from './analytics.js'
+import { dailyStats, napForecast, startOfDay, type NapForecast } from './analytics.js'
 import type { BabyEvent } from './events.js'
+import { atMinute, isDaytime, minuteOfDay, type Schedule } from './schedule.js'
 import { formatMinutes, sleepSessions, type SleepSession } from './summary.js'
 
 export interface FeedForecast {
@@ -49,11 +50,6 @@ function usualIntervalMin(times: number[], maxHours: number): number | undefined
   return Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length / 60_000)
 }
 
-function isDaytime(ms: number): boolean {
-  const h = new Date(ms).getHours()
-  return h >= NIGHT_END_HOUR && h < NIGHT_START_HOUR
-}
-
 function inferNextBreastSide(feeds: FeedItem[]): 'left' | 'right' | undefined {
   const lastBreast = [...feeds].reverse().find((f) => f.method === 'breast')
   if (!lastBreast) return undefined
@@ -90,17 +86,16 @@ export function feedForecast(events: BabyEvent[], now: number): FeedForecast | u
   }
 }
 
-function completedDayNapMinutes(s: SleepSession): number | undefined {
-  if (s.end === undefined || !isDaytime(s.start)) return undefined
+function completedDayNapMinutes(s: SleepSession, schedule: Schedule): number | undefined {
+  if (s.end === undefined || !isDaytime(s.start, schedule)) return undefined
   const durMin = (s.end - s.start) / 60_000
   return durMin >= 15 && durMin <= 240 ? durMin : undefined
 }
 
-function eveningBedtimeOffsetMin(startMs: number): number | undefined {
-  const d = new Date(startMs)
-  const h = d.getHours()
-  if (h < 18 || h > 22) return undefined
-  return (h - 18) * 60 + d.getMinutes()
+function eveningBedtimeOffsetMin(startMs: number, schedule: Schedule): number | undefined {
+  const anchorMin = ((schedule.nightStartMin - 60) % 1440 + 1440) % 1440
+  const offset = (minuteOfDay(startMs) - anchorMin + 1440) % 1440
+  return offset < 300 ? offset : undefined
 }
 
 function averageRounded(values: number[], minCount: number): number | undefined {
@@ -109,27 +104,25 @@ function averageRounded(values: number[], minCount: number): number | undefined 
 }
 
 /** Deduces usual nap length, expected wake time when asleep, and typical evening bedtime over the last 7 days. */
-export function sleepForecast(events: BabyEvent[], now: number): SleepForecast {
-  const nap = napForecast(events, now)
+export function sleepForecast(events: BabyEvent[], now: number, schedule: Schedule): SleepForecast {
+  const nap = napForecast(events, now, schedule)
   const since = now - 7 * 24 * 3_600_000
   const sessions = sleepSessions(events).filter((s) => s.start >= since && s.start <= now)
 
-  const napLengths = sessions.map(completedDayNapMinutes).filter((v): v is number => v !== undefined)
-  const bedtimeOffsets = sessions.map((s) => eveningBedtimeOffsetMin(s.start)).filter((v): v is number => v !== undefined)
+  const napLengths = sessions.map((s) => completedDayNapMinutes(s, schedule)).filter((v): v is number => v !== undefined)
+  const bedtimeOffsets = sessions.map((s) => eveningBedtimeOffsetMin(s.start, schedule)).filter((v): v is number => v !== undefined)
 
-  const usualNapMin = averageRounded(napLengths, 2)
+  const usualNapMin = schedule.napLength ?? averageRounded(napLengths, 2)
   const open = sessions.at(-1)
-  const isDayNapOpen = open?.end === undefined && open !== undefined && isDaytime(open.start)
+  const isDayNapOpen = open?.end === undefined && open !== undefined && isDaytime(open.start, schedule)
   const expectedWakeAt =
     isDayNapOpen && usualNapMin !== undefined ? open.start + usualNapMin * 60_000 : undefined
 
   const avgBedtimeOffset = averageRounded(bedtimeOffsets, 2)
-  let usualBedtimeAt: number | undefined
-  if (avgBedtimeOffset !== undefined) {
-    const sixPm = new Date(now)
-    sixPm.setHours(18, 0, 0, 0)
-    usualBedtimeAt = sixPm.getTime() + avgBedtimeOffset * 60_000
-  }
+  const usualBedtimeAt =
+    avgBedtimeOffset !== undefined
+      ? atMinute(startOfDay(now), schedule.nightStartMin - 60) + avgBedtimeOffset * 60_000
+      : undefined
 
   return { nap, usualNapMin, expectedWakeAt, usualBedtimeAt }
 }
@@ -170,9 +163,9 @@ function buildWakeInsight(baby: string, sleep: SleepForecast, currentSleep: Slee
   }
 }
 
-function buildNapAdvice(nextNapAt: number, leftMin: number, collidesWithFeed: boolean): string {
+function buildNapAdvice(nextNapAt: number, leftMin: number, collidesWithFeed: boolean, isBedtime: boolean): string {
   if (collidesWithFeed) {
-    return `Next feed and nap overlap around ${clockText(nextNapAt)} — offer a feed 20m early so hunger doesn't cut the nap short.`
+    return `Next feed and ${isBedtime ? 'bedtime' : 'nap'} overlap around ${clockText(nextNapAt)} — offer a feed 20m early so hunger doesn't cut ${isBedtime ? 'bedtime' : 'the nap'} short.`
   }
   if (leftMin <= 15) {
     return 'Start winding down now (dim lights, fresh diaper) before overtiredness kicks in.'
@@ -186,15 +179,23 @@ function buildNapInsight(baby: string, sleep: SleepForecast, feed: FeedForecast 
   const leftMin = Math.round((nextNapAt - now) / 60_000)
   if (leftMin < -60) return undefined
 
+  const isBedtime = sleep.nap.kind === 'bedtime'
   const collidesWithFeed = feed !== undefined && Math.abs(feed.nextFeedAt - nextNapAt) <= 25 * 60_000
-  const napSuffix = sleep.usualNapMin ? ` (naps usually last ~${formatMinutes(sleep.usualNapMin)})` : ''
+  const napSuffix = !isBedtime && sleep.usualNapMin ? ` (naps usually last ~${formatMinutes(sleep.usualNapMin)})` : ''
+  const title = isBedtime
+    ? leftMin <= 0
+      ? 'Bedtime sweet-spot is open now'
+      : `Bedtime around ${clockText(nextNapAt)}`
+    : leftMin <= 0
+      ? 'Nap sweet-spot is open now'
+      : `Next nap around ${clockText(nextNapAt)}`
   return {
     id: 'nap-prediction',
     kind: 'sleep',
     tone: leftMin <= 15 ? 'oat' : 'lilac',
-    title: leftMin <= 0 ? 'Nap sweet-spot is open now' : `Next nap around ${clockText(nextNapAt)}`,
+    title,
     prediction: `Based on ${baby}'s ${formatMinutes(sleep.nap.wakeWindowMin)} wake window${napSuffix}.`,
-    advice: buildNapAdvice(nextNapAt, leftMin, collidesWithFeed),
+    advice: buildNapAdvice(nextNapAt, leftMin, collidesWithFeed, isBedtime),
   }
 }
 
@@ -229,8 +230,14 @@ function buildFeedInsight(baby: string, feed: FeedForecast | undefined, now: num
   }
 }
 
-function buildRhythmInsight(events: BabyEvent[], baby: string, sleep: SleepForecast, now: number): SmartInsight | undefined {
-  const stats = dailyStats(events, 7, now)
+function buildRhythmInsight(
+  events: BabyEvent[],
+  baby: string,
+  sleep: SleepForecast,
+  now: number,
+  schedule: Schedule,
+): SmartInsight | undefined {
+  const stats = dailyStats(events, 7, now, schedule)
   const todayStats = stats.at(-1)
   if (todayStats && sleep.usualNapMin && todayStats.naps >= 2) {
     const todayAvgNap = Math.round(todayStats.dayMin / todayStats.naps)
@@ -259,9 +266,9 @@ function buildRhythmInsight(events: BabyEvent[], baby: string, sleep: SleepForec
 }
 
 /** Synthesizes data-backed predictions, deductions, and actionable advice from the baby's past logs. */
-export function deduceInsights(events: BabyEvent[], baby: string, now: number): SmartInsight[] {
+export function deduceInsights(events: BabyEvent[], baby: string, now: number, schedule: Schedule): SmartInsight[] {
   const insights: SmartInsight[] = []
-  const sleep = sleepForecast(events, now)
+  const sleep = sleepForecast(events, now, schedule)
   const feed = feedForecast(events, now)
   const diaper = diaperForecast(events, now)
   const currentSleep = sleepSessions(events).at(-1)
@@ -275,7 +282,7 @@ export function deduceInsights(events: BabyEvent[], baby: string, now: number): 
   const feedCard = buildFeedInsight(baby, feed, now)
   if (feedCard) insights.push(feedCard)
 
-  const rhythmCard = buildRhythmInsight(events, baby, sleep, now)
+  const rhythmCard = buildRhythmInsight(events, baby, sleep, now, schedule)
   if (rhythmCard) insights.push(rhythmCard)
 
   if (diaper && !asleep && now - diaper.lastDiaperAt >= diaper.intervalMin * 60_000) {

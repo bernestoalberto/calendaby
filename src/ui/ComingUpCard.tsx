@@ -8,11 +8,11 @@ import { checkupNote, shortDate, tonightFor } from './todayRules'
 import { TodayCard } from './TodayCard'
 
 // Three items at most and advice behind a tap, so the screen stays calm.
-export function ComingUpCard({ on, baby, now, outlook, checkup, onAsk }: Readonly<ComingUpProps>) {
+export function ComingUpCard({ on, baby, now, schedule, outlook, checkup, onAsk }: Readonly<ComingUpProps>) {
   const [open, setOpen] = useState<string>()
   const sec = useSection('advice')
   const items = outlook.items.slice(0, 3)
-  const tonight = tonightFor({ now, outlook })
+  const tonight = tonightFor({ now, outlook, schedule })
   const toggle = (id: string) => setOpen(open === id ? undefined : id)
   return (
     <TodayCard
@@ -56,7 +56,9 @@ export function ComingUpCard({ on, baby, now, outlook, checkup, onAsk }: Readonl
           </p>
         )}
       </div>
-      {items.some((i) => i.basis !== 'own') && <p className="fine">Typical ranges for age, not medical advice. Confirm with your pediatrician.</p>}
+      {items.some((i) => i.basis === 'age' || i.basis === 'blend') && (
+        <p className="fine">Typical ranges for age, not medical advice. Confirm with your pediatrician.</p>
+      )}
     </TodayCard>
   )
 }

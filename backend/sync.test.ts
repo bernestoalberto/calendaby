@@ -295,5 +295,58 @@ describe('two phones, two accounts, one household', () => {
     expect(await dad.getSetting('baby')).toBe('Max')
     expect(await mom.getSetting('baby')).toBe('Lily')
   })
+
+  it('syncs the schedule settings between phones, keeps household values when a fresh phone joins, and syncs clearing back to automatic', async () => {
+    const mom = await phone()
+    const dad = await phone()
+    await mom.setSetting('dayStart', '06:30')
+    await mom.setSetting('nightStart', '20:00')
+    await mom.setSetting('wakeWindows', '60,90,120,150')
+    await mom.setSetting('napLength', '45')
+    await syncOnce(mom, callAs('tok_mom'))
+
+    await join(callAs('tok_mom'), callAs('tok_dad'), 'Dad')
+    const first = await syncOnce(dad, callAs('tok_dad'))
+    expect(first.settingsChanged).toBe(true)
+    expect(dad.setting('dayStart')).toBe('06:30')
+    expect(dad.setting('nightStart')).toBe('20:00')
+    expect(dad.setting('wakeWindows')).toBe('60,90,120,150')
+    expect(dad.setting('napLength')).toBe('45')
+
+    // Clearing wakeWindows and napLength back to '' syncs to the other phone.
+    await dad.setSetting('wakeWindows', '')
+    await dad.setSetting('napLength', '')
+    await syncOnce(dad, callAs('tok_dad'))
+    const second = await syncOnce(mom, callAs('tok_mom'))
+    expect(second.settingsChanged).toBe(true)
+    expect(mom.setting('wakeWindows')).toBe('')
+    expect(mom.setting('napLength')).toBe('')
+  })
+
+  it('returns only the legacy keys to an older app that omits keys, and allows future keys', async () => {
+    const mom = await phone()
+    await mom.setSetting('baby', 'Lily')
+    await mom.setSetting('dayStart', '06:30')
+    await mom.setSetting('nightStart', '20:00')
+    await syncOnce(mom, callAs('tok_mom'))
+
+    const oldClient = (await callAs('tok_mom')('syncSettings', { changes: [] })) as { settings: { key: string; value: string }[] }
+    expect(oldClient.settings).toEqual([{ key: 'baby', value: 'Lily' }])
+
+    const futureClient = (await callAs('tok_mom')('syncSettings', {
+      changes: [],
+      keys: ['baby', 'dayStart', 'futureKey'],
+    })) as { settings: { key: string; value: string }[] }
+    expect(futureClient.settings).toEqual([
+      { key: 'baby', value: 'Lily' },
+      { key: 'dayStart', value: '06:30' },
+    ])
+  })
+
+  it('rejects an invalid schedule setting value', async () => {
+    const mom = await phone()
+    await mom.setSetting('dayStart', '25:00')
+    await expect(syncOnce(mom, callAs('tok_mom'))).rejects.toThrow()
+  })
 })
 

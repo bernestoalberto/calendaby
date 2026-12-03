@@ -56,6 +56,10 @@ describe('household routes', () => {
     expect((await call('tok_mom', 'pushChanges', { events: [], deleted: [], householdId: 'other' })).status).toBe(400)
     expect((await call('tok_mom', 'pullChanges', { since: -1 })).status).toBe(400)
     expect((await call('tok_mom', 'pushChanges', { events: [{ id: 'x' }], deleted: [] })).status).toBe(400)
+    expect((await call('tok_mom', 'syncSettings', { changes: [], keys: [''] })).status).toBe(400)
+    expect((await call('tok_mom', 'syncSettings', { changes: [], keys: ['a'.repeat(41)] })).status).toBe(400)
+    expect((await call('tok_mom', 'syncSettings', { changes: [], keys: Array.from({ length: 51 }, (_, i) => `k${i}`) })).status).toBe(400)
+    expect((await call('tok_mom', 'syncSettings', { changes: [], keys: ['baby'], extra: 1 })).status).toBe(400)
   })
 
   it('shows a new user a household of one', async () => {

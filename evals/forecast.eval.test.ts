@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { DEFAULT_AGE_NORMS, normFor } from '../src/domain/ageNorms'
 import type { BabyEvent, DraftEvent } from '../src/domain/events'
 import { outlook, quantile } from '../src/domain/outlook'
+import { DEFAULT_SCHEDULE } from '../src/domain/schedule'
 
 // Raise the bar when forecasts improve; never loosen it to get a green run.
 const MAX_MEDIAN_MISS_MIN = { nap: 8, feed: 10 }
@@ -68,6 +69,7 @@ it('outlook ranges stay close to what happened', () => {
       norm,
       WEEKS,
       asked,
+      DEFAULT_SCHEDULE,
     )
     const id = e.kind === 'feed' ? 'feed' : e.kind === 'sleep' && e.phase === 'start' ? 'nap' : undefined
     const item = view.items.find((i) => i.id === id)

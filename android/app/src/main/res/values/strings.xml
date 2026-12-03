@@ -4,4 +4,11 @@
     <string name="title_activity_main">Calendaby</string>
     <string name="package_name">com.calendaby.app</string>
     <string name="custom_url_scheme">com.calendaby.app</string>
+    <string name="widget_label">Calendaby</string>
+    <string name="widget_description">Last feed, diaper, and sleep times with one-tap logging</string>
+    <string name="widget_feed">Feed</string>
+    <string name="widget_diaper">Diaper</string>
+    <string name="widget_sleep">Sleep</string>
+    <string name="widget_sleeping">Sleeping</string>
+    <string name="widget_none">—</string>
 </resources>

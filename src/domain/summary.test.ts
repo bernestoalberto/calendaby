@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BabyEvent, DraftEvent } from './events'
+import { DEFAULT_SCHEDULE, type Schedule } from './schedule'
 import { formatMinutes, sleepSessions, summarizeDay } from './summary'
 
 const at = (h: number, m = 0, day = 22) => new Date(2026, 9, day, h, m).getTime()
@@ -7,7 +8,7 @@ let n = 0
 const ev = (e: DraftEvent): BabyEvent => ({ ...e, id: `e${n++}`, loggedBy: 'dad' })
 
 describe('summarizeDay', () => {
-  it('totals feeds, diapers and sleep since midnight', () => {
+  it('totals feeds, diapers and splits day/night sleep since midnight', () => {
     const events = [
       ev({ kind: 'sleep', at: at(20, 0, 21), phase: 'start' }),
       ev({ kind: 'sleep', at: at(2), phase: 'end' }),
@@ -17,16 +18,40 @@ describe('summarizeDay', () => {
       ev({ kind: 'diaper', at: at(9), contents: 'wet' }),
       ev({ kind: 'sleep', at: at(9, 30), phase: 'start' }),
     ]
-    expect(summarizeDay(events, new Date(at(10)))).toEqual({
+    expect(summarizeDay(events, new Date(at(10)), DEFAULT_SCHEDULE)).toEqual({
       feeds: 2,
       feedMl: 120,
       sleepMinutes: 150,
+      daySleepMinutes: 30,
+      nightSleepMinutes: 120,
       naps: 1,
       wet: 2,
       dirty: 1,
       changes: 2,
       tummyMinutes: 0,
       pumpMl: 0,
+    })
+  })
+
+  it('counts only daytime sleeps as naps and follows custom day/night schedule', () => {
+    const events = [
+      ev({ kind: 'sleep', at: at(18, 0), phase: 'start' }),
+      ev({ kind: 'sleep', at: at(19, 30), phase: 'end' }),
+    ]
+    // Default (night at 19:00): 60m day, 30m night, 1 nap (started at 18:00)
+    expect(summarizeDay(events, new Date(at(20)), DEFAULT_SCHEDULE)).toMatchObject({
+      daySleepMinutes: 60,
+      nightSleepMinutes: 30,
+      sleepMinutes: 90,
+      naps: 1,
+    })
+    // Night at 18:00: 0m day, 90m night, 0 naps
+    const earlyNight: Schedule = { ...DEFAULT_SCHEDULE, nightStartMin: 18 * 60 }
+    expect(summarizeDay(events, new Date(at(20)), earlyNight)).toMatchObject({
+      daySleepMinutes: 0,
+      nightSleepMinutes: 90,
+      sleepMinutes: 90,
+      naps: 0,
     })
   })
 
@@ -39,7 +64,7 @@ describe('summarizeDay', () => {
       ev({ kind: 'pump', at: at(7), amountMl: 90 }),
       ev({ kind: 'pump', at: at(9), amountMl: 60, side: 'both' }),
     ]
-    expect(summarizeDay(events, new Date(at(10)))).toMatchObject({ tummyMinutes: 9, pumpMl: 150, feeds: 0 })
+    expect(summarizeDay(events, new Date(at(10)), DEFAULT_SCHEDULE)).toMatchObject({ tummyMinutes: 9, pumpMl: 150, feeds: 0 })
   })
 
   it('formats minutes', () => {

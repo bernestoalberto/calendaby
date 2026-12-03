@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_surface">#211D26</color>
+    <color name="widget_border">#1AFFFFFF</color>
+    <color name="widget_feed_bg">#23422A</color>
+    <color name="widget_feed_fg">#D3F4CF</color>
+    <color name="widget_diaper_bg">#3B3B42</color>
+    <color name="widget_diaper_fg">#EEEEF2</color>
+    <color name="widget_sleep_bg">#1F3A58</color>
+    <color name="widget_sleep_fg">#D8EAFD</color>
+</resources>

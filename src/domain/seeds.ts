@@ -7,6 +7,7 @@ import { DEFAULT_VACCINE_TYPES } from './vaccines'
 import { DEFAULT_MILESTONES } from '../knowledge/milestones'
 import { WHO_GROWTH_REFERENCE } from './growthReference'
 import { DEFAULT_LISTS, DEFAULT_SETTINGS, OPTION_LISTS } from './options'
+import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings'
 
 /**
  * The starting data of a fresh database, as a list of seeds. A seed is planted once per phone and recorded in
@@ -132,6 +133,15 @@ export const SEEDS: Seed[] = [
     id: 'sleepLimit-v1',
     since: Infinity,
     statements: [`INSERT OR IGNORE INTO settings (key, value) VALUES ('longestSleepHours', ${sqlText(DEFAULT_SLEEP_LIMIT_HOURS)})`],
+  },
+  // Seeds settings only (never shared_setting) so a fresh phone's defaults cannot overwrite the household's schedule.
+  {
+    id: 'schedule-v1',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('dayStart', ${sqlText(DEFAULT_DAY_START)})`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('nightStart', ${sqlText(DEFAULT_NIGHT_START)})`,
+    ],
   },
   {
     id: 'activityTypes-v1',

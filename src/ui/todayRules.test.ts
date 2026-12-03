@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseCardOrder } from '../domain/cardOrder'
 import type { BabyEvent } from '../domain/events'
+import { DEFAULT_SCHEDULE, type Schedule } from '../domain/schedule'
 import type { TodayProps } from './today.model'
 import { checkupNote, lastDiaperText, lastFeedText, lastMedText, lastSleepText, napBadge, napView, sleepBadge, tonightFor, visibleCards } from './todayRules'
 
@@ -89,6 +90,12 @@ describe('napView', () => {
   it('counts the minutes left and how far through the wake window the baby is', () => {
     expect(at({ forecast: { wakeWindowMin: 120, awakeSince: ago(60), nextNapAt: ago(-60) } })).toMatchObject({ kind: 'predicted', left: 60, progress: 0.5 })
   })
+
+  it('forwards parent-set basis and bedtime kind from the forecast', () => {
+    expect(
+      at({ forecast: { wakeWindowMin: 180, awakeSince: ago(60), nextNapAt: ago(-120), basis: 'set', kind: 'bedtime' } }),
+    ).toMatchObject({ kind: 'predicted', basis: 'set', sleepKind: 'bedtime' })
+  })
 })
 
 describe('napBadge', () => {
@@ -103,11 +110,27 @@ describe('napBadge', () => {
 describe('tonightFor and visibleCards', () => {
   const tonight = { nights: 3, nightFeeds: 1, longestStretchMin: 240 }
   const props = (patch: Partial<TodayProps>) =>
-    ({ on: () => true, now: AFTERNOON, order: parseCardOrder(undefined), outlook: { items: [] }, insights: [], sleepIssues: [], ...patch }) as TodayProps
+    ({
+      on: () => true,
+      now: AFTERNOON,
+      schedule: DEFAULT_SCHEDULE,
+      order: parseCardOrder(undefined),
+      outlook: { items: [] },
+      insights: [],
+      sleepIssues: [],
+      ...patch,
+    }) as TodayProps
 
-  it('shows the evening line from 4 pm', () => {
-    expect(tonightFor({ now: AFTERNOON, outlook: { items: [], tonight } })).toBeUndefined()
-    expect(tonightFor({ now: EVENING, outlook: { items: [], tonight } })).toBe(tonight)
+  it('shows the evening line from 3 hours before night start', () => {
+    expect(tonightFor({ now: AFTERNOON, outlook: { items: [], tonight }, schedule: DEFAULT_SCHEDULE })).toBeUndefined()
+    expect(tonightFor({ now: EVENING, outlook: { items: [], tonight }, schedule: DEFAULT_SCHEDULE })).toBe(tonight)
+    const lateNight: Schedule = { ...DEFAULT_SCHEDULE, nightStartMin: 21 * 60 }
+    expect(tonightFor({ now: new Date(2026, 10, 20, 17, 59).getTime(), outlook: { items: [], tonight }, schedule: lateNight })).toBeUndefined()
+    expect(tonightFor({ now: new Date(2026, 10, 20, 18, 0).getTime(), outlook: { items: [], tonight }, schedule: lateNight })).toBe(tonight)
+    const earlyNight: Schedule = { ...DEFAULT_SCHEDULE, nightStartMin: 17 * 60 }
+    expect(tonightFor({ now: AFTERNOON, outlook: { items: [], tonight }, schedule: earlyNight })).toBe(tonight)
+    const clamped: Schedule = { ...DEFAULT_SCHEDULE, dayStartMin: 60, nightStartMin: 120 }
+    expect(tonightFor({ now: new Date(2026, 10, 20, 0, 0).getTime(), outlook: { items: [], tonight }, schedule: clamped })).toBe(tonight)
   })
 
   it('leaves out cards with nothing to show', () => {

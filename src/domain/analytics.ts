@@ -1,9 +1,6 @@
 import type { BabyEvent } from './events.js'
-import { sleepSessions } from './summary.js'
-
-/** Sleep between 7 pm and 7 am counts as night sleep. */
-export const NIGHT_START_HOUR = 19
-export const NIGHT_END_HOUR = 7
+import { activeWindow, atMinute, isDaytime, type Schedule } from './schedule.js'
+import { overlap, sleepSessions, type SleepSession } from './summary.js'
 
 export interface DayStats {
   day: number // local midnight, epoch ms
@@ -18,12 +15,6 @@ export interface DayStats {
   dirty: number
 }
 
-function at(day: number, hour: number): number {
-  const d = new Date(day)
-  d.setHours(hour, 0, 0, 0)
-  return d.getTime()
-}
-
 export function startOfDay(ms: number): number {
   const d = new Date(ms)
   d.setHours(0, 0, 0, 0)
@@ -34,10 +25,6 @@ export function addDays(day: number, n: number): number {
   const d = new Date(day)
   d.setDate(d.getDate() + n)
   return startOfDay(d.getTime())
-}
-
-function overlap(a: number, b: number, from: number, to: number): number {
-  return Math.max(0, Math.min(b, to) - Math.max(a, from))
 }
 
 function addEventToDayStats(s: DayStats, e: BabyEvent): void {
@@ -63,11 +50,11 @@ export function eachDay<T>(days: number, now: number, build: (day: number, next:
   })
 }
 
-export function dailyStats(events: BabyEvent[], days: number, now: number): DayStats[] {
+export function dailyStats(events: BabyEvent[], days: number, now: number, schedule: Schedule): DayStats[] {
   const sessions = sleepSessions(events).map((s) => ({ start: s.start, end: s.end ?? now }))
   return eachDay(days, now, (day, next) => {
-    const morning = at(day, NIGHT_END_HOUR)
-    const evening = at(day, NIGHT_START_HOUR)
+    const morning = atMinute(day, schedule.dayStartMin)
+    const evening = atMinute(day, schedule.nightStartMin)
     const s: DayStats = { day, nightMin: 0, dayMin: 0, naps: 0, feeds: 0, nursing: 0, bottles: 0, bottleMl: 0, wet: 0, dirty: 0 }
     for (const { start, end } of sessions) {
       const night = overlap(start, end, day, morning) + overlap(start, end, evening, next)
@@ -89,12 +76,30 @@ export interface NapForecast {
   wakeWindowMin: number
   awakeSince?: number
   nextNapAt?: number
+  basis?: 'set' | 'own'
+  kind?: 'nap' | 'bedtime'
 }
 
 const MIN_WINDOWS = 3
 
-/** Next nap from this baby's own recent wake windows; undefined until there are enough to average. */
-export function napForecast(events: BabyEvent[], now: number): NapForecast | undefined {
+/** Completed daytime nap lengths in minutes over the last 7 days, within 15–240m. */
+export function recentNapLengths(sessions: SleepSession[], now: number, schedule: Schedule): number[] {
+  const since = now - 7 * 24 * 3_600_000
+  return sessions
+    .filter((s) => s.end !== undefined && s.start >= since && isDaytime(s.start, schedule))
+    .map((s) => ((s.end ?? 0) - s.start) / 60_000)
+    .filter((m) => m >= 15 && m <= 240)
+}
+
+/** Average recent daytime nap length in minutes (requires at least 2 naps in the last 7 days). */
+export function usualNapLength(sessions: SleepSession[], now: number, schedule: Schedule): number | undefined {
+  const lengths = recentNapLengths(sessions, now, schedule)
+  if (lengths.length < 2) return undefined
+  return Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length)
+}
+
+/** Next nap or bedtime from the parent's set window or this baby's own recent wake windows. */
+export function napForecast(events: BabyEvent[], now: number, schedule: Schedule): NapForecast | undefined {
   const sessions = sleepSessions(events)
   const since = now - 3 * 24 * 3_600_000
   const gaps: number[] = []
@@ -106,9 +111,33 @@ export function napForecast(events: BabyEvent[], now: number): NapForecast | und
     // Ignore missed logs (very long gaps) and brief stirrings.
     if (gap >= 15 * 60_000 && gap <= 6 * 3_600_000) gaps.push(gap)
   }
-  if (gaps.length < MIN_WINDOWS) return undefined
-  const wakeWindowMin = Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length / 60_000)
+  const autoWakeMin =
+    gaps.length >= MIN_WINDOWS
+      ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length / 60_000)
+      : undefined
   const last = sessions.at(-1)
-  if (last?.end === undefined) return { wakeWindowMin }
-  return { wakeWindowMin, awakeSince: last.end, nextNapAt: last.end + wakeWindowMin * 60_000 }
+  if (last?.end === undefined) {
+    return autoWakeMin !== undefined ? { wakeWindowMin: autoWakeMin, basis: 'own' } : undefined
+  }
+  const day = startOfDay(last.end)
+  const dayNaps = sessions.filter((s) => s.start >= day && s.start <= last.end! && isDaytime(s.start, schedule)).length
+  const usualNapMin = usualNapLength(sessions, now, schedule)
+  const active = activeWindow({ awakeSince: last.end, dayNaps, schedule, autoWakeMin, usualNapMin })
+  if (active.minutes !== null) {
+    return {
+      wakeWindowMin: active.minutes,
+      awakeSince: last.end,
+      nextNapAt: last.end + active.minutes * 60_000,
+      basis: 'set',
+      kind: active.kind,
+    }
+  }
+  if (autoWakeMin === undefined) return undefined
+  return {
+    wakeWindowMin: autoWakeMin,
+    awakeSince: last.end,
+    nextNapAt: last.end + autoWakeMin * 60_000,
+    basis: 'own',
+    kind: active.kind,
+  }
 }

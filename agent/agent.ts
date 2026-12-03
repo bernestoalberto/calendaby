@@ -14,8 +14,9 @@ import { milestoneReport, wholeMonths } from '../src/domain/milestones.js'
 import { DEFAULT_MILESTONES } from '../src/knowledge/milestones.js'
 import { WHO_GROWTH_REFERENCE } from '../src/domain/growthReference.js'
 import { outlook } from '../src/domain/outlook.js'
-import { DraftEventSchema, type DraftEvent } from '../src/domain/events.js'
+import { DraftEventSchema, type BabyEvent, type DraftEvent } from '../src/domain/events.js'
 import { deduceInsights, diaperForecast, feedForecast, sleepForecast } from '../src/domain/predictions.js'
+import { parseSchedule } from '../src/domain/schedule.js'
 import { GUIDE_RULES, guide, screen, TOPIC_NAMES, weeksOld } from '../src/knowledge/index.js'
 
 export function apiKey(): string | undefined {
@@ -87,12 +88,31 @@ ${google ? GOOGLE_HINT : ''}${GUIDE_RULES}${SAFETY}`
 // The model writes `at` as ISO 8601; the app stores epoch ms.
 const ModelEvents = z.array(z.looseObject({ at: z.string() }))
 
+/** UTC offset in minutes from an ISO 8601 timestamp (e.g. "-08:00" -> -480, "Z" -> 0). */
+function parseOffsetMin(iso: string): number {
+  const m = /([+-])(\d{2}):(\d{2})$/.exec(iso)
+  if (!m) return 0
+  return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]))
+}
+
 // Models misread epoch ms, so events go back to them in the parent's local time.
 function localTime(ms: number, now: string): string {
-  const offset = now.slice(-6)
-  const [h, m] = offset.slice(1).split(':').map(Number)
-  const shift = (offset.startsWith('-') ? -1 : 1) * (h * 60 + m) * 60_000
-  return new Date(ms + shift).toISOString().slice(0, 19) + offset
+  const match = /([+-]\d{2}:\d{2}|Z)$/i.exec(now)
+  const suffix = match ? (match[1].toUpperCase() === 'Z' ? 'Z' : match[1]) : 'Z'
+  const shift = parseOffsetMin(now) * 60_000
+  return new Date(ms + shift).toISOString().slice(0, 19) + suffix
+}
+
+/** Calendar date (YYYY-MM-DD) for a server-local midnight already shifted into the parent's wall clock. */
+function shiftedDayDate(ms: number): string {
+  const d = new Date(ms)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+/** Shifts event timestamps so server-local wall clock matches the parent's wall clock (Decision 1). */
+function shiftEvents(events: BabyEvent[], shiftMs: number): BabyEvent[] {
+  return shiftMs === 0 ? events : events.map((e) => ({ ...e, at: e.at + shiftMs }))
 }
 
 export class Session {
@@ -142,6 +162,10 @@ export async function runAgent(
   google?: Google,
 ): Promise<AgentResponse> {
   const session = new Session(new Date(req.now))
+  const schedule = parseSchedule(req.schedule ?? {})
+  const nowMs = session.now.getTime()
+  const serverOffsetMin = -new Date(nowMs).getTimezoneOffset()
+  const shiftMs = (parseOffsetMin(req.now) - serverOffsetMin) * 60_000
   // A warm server serves many families from one `db`, so each request's events get a log that is gone when it ends.
   const log = openDb(':memory:')
   operations.recordEvents.run(log, { events: req.events ?? [] })
@@ -174,19 +198,22 @@ export async function runAgent(
       "Compute deduced rhythm predictions (next nap, usual nap length, expected wake time, next feed, usual bottle ml, next breast side, diaper cadence, bedtime sweet-spot), 7-day daily stats, and smart advice from the baby's past logs.",
     inputSchema: z.object({ babyName: z.string().optional() }),
     execute: ({ babyName }) => {
-      const all = operations.listEvents.run(log, { since: Math.floor(session.now.getTime() - 7 * 24 * 3_600_000) })
-      const nowMs = session.now.getTime()
-      const sleep = sleepForecast(all, nowMs)
+      const all = operations.listEvents.run(log, { since: Math.floor(nowMs - 7 * 24 * 3_600_000) })
+      const shiftedAll = shiftEvents(all, shiftMs)
+      const shiftedNow = nowMs + shiftMs
+      const sleep = sleepForecast(shiftedAll, shiftedNow, schedule)
       const feed = feedForecast(all, nowMs)
       const diaper = diaperForecast(all, nowMs)
       return {
         sleep: {
           wakeWindowMin: sleep.nap?.wakeWindowMin,
-          awakeSince: sleep.nap?.awakeSince ? localTime(sleep.nap.awakeSince, req.now) : undefined,
-          nextNapAt: sleep.nap?.nextNapAt ? localTime(sleep.nap.nextNapAt, req.now) : undefined,
+          awakeSince: sleep.nap?.awakeSince !== undefined ? localTime(sleep.nap.awakeSince - shiftMs, req.now) : undefined,
+          nextNapAt: sleep.nap?.nextNapAt !== undefined ? localTime(sleep.nap.nextNapAt - shiftMs, req.now) : undefined,
+          kind: sleep.nap?.kind,
+          basis: sleep.nap?.basis,
           usualNapMin: sleep.usualNapMin,
-          expectedWakeAt: sleep.expectedWakeAt ? localTime(sleep.expectedWakeAt, req.now) : undefined,
-          usualBedtimeAt: sleep.usualBedtimeAt ? localTime(sleep.usualBedtimeAt, req.now) : undefined,
+          expectedWakeAt: sleep.expectedWakeAt !== undefined ? localTime(sleep.expectedWakeAt - shiftMs, req.now) : undefined,
+          usualBedtimeAt: sleep.usualBedtimeAt !== undefined ? localTime(sleep.usualBedtimeAt - shiftMs, req.now) : undefined,
         },
         feed: feed
           ? {
@@ -204,27 +231,32 @@ export async function runAgent(
               nextCheckAt: localTime(diaper.nextCheckAt, req.now),
             }
           : undefined,
-        insights: deduceInsights(all, babyName || 'Baby', nowMs),
-        sevenDayStats: dailyStats(all, 7, nowMs),
+        insights: deduceInsights(shiftedAll, babyName || 'Baby', shiftedNow, schedule),
+        sevenDayStats: dailyStats(shiftedAll, 7, shiftedNow, schedule).map((s) => ({ ...s, day: shiftedDayDate(s.day) })),
       }
     },
   })
 
   const getOutlook = tool({
     description:
-      "The baby's expected next nap, wake, feed and bedtime as time ranges, plus tonight's pattern. Each range says whether it comes from the baby's own logs, age norms or both. Use it for 'when will', 'when is the next' and bedtime questions.",
+      "The baby's expected next nap, wake, feed and bedtime as time ranges, plus tonight's pattern. Each range says whether it comes from the parent's set wake windows, the baby's own logs, age norms or both. Use it for 'when will', 'when is the next' and bedtime questions.",
     inputSchema: z.object({}),
     execute: () => {
-      const nowMs = session.now.getTime()
       const all = operations.listEvents.run(log, { since: nowMs - 14 * 24 * 3_600_000 })
+      const shiftedAll = shiftEvents(all, shiftMs)
+      const shiftedNow = nowMs + shiftMs
       const weeks = weeksOld(req.birth, nowMs)
-      const { items, tonight } = outlook(all, normFor(DEFAULT_AGE_NORMS, weeks), weeks, nowMs)
+      const { items, tonight } = outlook(shiftedAll, normFor(DEFAULT_AGE_NORMS, weeks), weeks, shiftedNow, schedule)
       return {
-        items: items.map((i) => ({ ...i, from: localTime(i.from, req.now), to: localTime(i.to, req.now) })),
+        items: items.map((i) => ({
+          ...i,
+          from: localTime(i.from - shiftMs, req.now),
+          to: localTime(i.to - shiftMs, req.now),
+        })),
         tonight: tonight && {
           ...tonight,
-          bedtimeFrom: tonight.bedtimeFrom && localTime(tonight.bedtimeFrom, req.now),
-          bedtimeTo: tonight.bedtimeTo && localTime(tonight.bedtimeTo, req.now),
+          bedtimeFrom: tonight.bedtimeFrom !== undefined ? localTime(tonight.bedtimeFrom - shiftMs, req.now) : undefined,
+          bedtimeTo: tonight.bedtimeTo !== undefined ? localTime(tonight.bedtimeTo - shiftMs, req.now) : undefined,
         },
       }
     },

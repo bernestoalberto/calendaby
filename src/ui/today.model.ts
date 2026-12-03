@@ -6,6 +6,7 @@ import type { BabyEvent } from '../domain/events'
 import type { GrowthTile } from '../domain/growth'
 import type { LogGap } from '../domain/logReminder'
 import type { Outlook } from '../domain/outlook'
+import type { Schedule } from '../domain/schedule'
 import type { SleepIssue } from '../domain/sleepIssues'
 import type { StoredInsight } from '../domain/store'
 import type { DaySummary, SleepSession } from '../domain/summary'
@@ -19,6 +20,7 @@ export interface TodayProps {
   on: (feature: string) => boolean
   baby: string
   now: number
+  schedule: Schedule
   unit: Unit
   /** The daily sleep goal in hours; the parent sets it. */
   sleepGoalHours: number
@@ -77,7 +79,7 @@ export type SleepIssuesProps = Pick<TodayProps, 'sleepIssues' | 'onReviewSleep'>
 export type GrowthCardProps = Pick<TodayProps, 'growth' | 'onGrowth'>
 export type VaccineCardProps = Pick<TodayProps, 'lastVaccine' | 'onVaccines'>
 export type TotalsCardProps = Pick<TodayProps, 'on' | 'day' | 'unit' | 'sleepGoalHours' | 'sleepGoalNote' | 'onFullStats'>
-export type ComingUpProps = Pick<TodayProps, 'on' | 'baby' | 'now' | 'outlook' | 'checkup' | 'onAsk'>
+export type ComingUpProps = Pick<TodayProps, 'on' | 'baby' | 'now' | 'schedule' | 'outlook' | 'checkup' | 'onAsk'>
 export type HandoffCardProps = Pick<TodayProps, 'on' | 'brief' | 'onShareHandoff' | 'onAsk'>
 
 /** The colour of a card's logo; each is a `.round-icon` class. */
@@ -143,6 +145,8 @@ interface PredictedNapProps {
   nextNapAt: number
   awakeSince: number
   wakeWindowMin: number
+  basis?: 'set' | 'own'
+  sleepKind?: 'nap' | 'bedtime'
 }
 
 /** The predicted nap card: the prediction and the buttons at its foot. */

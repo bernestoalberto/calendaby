@@ -1,0 +1,131 @@
+export type WakeWindows = [number | null, number | null, number | null, number | null]
+
+export interface Schedule {
+  dayStartMin: number
+  nightStartMin: number
+  wakeWindows: WakeWindows
+  napLength: number | null
+}
+
+export const DEFAULT_NAP_LENGTH_MIN = 60
+
+export const DEFAULT_SCHEDULE: Schedule = {
+  dayStartMin: 7 * 60,
+  nightStartMin: 19 * 60,
+  wakeWindows: [null, null, null, null],
+  napLength: null,
+}
+
+interface ActiveWindow {
+  kind: 'nap' | 'bedtime'
+  minutes: number | null
+  napIndex: number
+}
+
+const CLOCK_RE = /^([01]\d|2[0-3]):([0-5]\d)$/
+const INT_RE = /^[1-9]\d{1,2}$/
+const EMPTY_WINDOWS: WakeWindows = [null, null, null, null]
+
+export function parseClockMin(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined
+  const m = CLOCK_RE.exec(raw)
+  if (!m) return undefined
+  return Number(m[1]) * 60 + Number(m[2])
+}
+
+function parseIntInRange(raw: string, min: number, max: number): number | undefined {
+  if (!INT_RE.test(raw)) return undefined
+  const n = Number(raw)
+  return n >= min && n <= max ? n : undefined
+}
+
+function parseWakeWindows(raw: string | undefined): WakeWindows {
+  if (!raw) return [...EMPTY_WINDOWS]
+  const parts = raw.split(',')
+  if (parts.length !== 4) return [...EMPTY_WINDOWS]
+  const out: (number | null)[] = []
+  for (const part of parts) {
+    if (part === '') {
+      out.push(null)
+    } else {
+      const n = parseIntInRange(part, 15, 720)
+      if (n === undefined) return [...EMPTY_WINDOWS]
+      out.push(n)
+    }
+  }
+  return [out[0], out[1], out[2], out[3]]
+}
+
+export function parseSchedule(settings: {
+  dayStart?: string
+  nightStart?: string
+  wakeWindows?: string
+  napLength?: string
+}): Schedule {
+  let dayStartMin = parseClockMin(settings.dayStart) ?? DEFAULT_SCHEDULE.dayStartMin
+  let nightStartMin = parseClockMin(settings.nightStart) ?? DEFAULT_SCHEDULE.nightStartMin
+  if (dayStartMin >= nightStartMin) {
+    dayStartMin = DEFAULT_SCHEDULE.dayStartMin
+    nightStartMin = DEFAULT_SCHEDULE.nightStartMin
+  }
+  const napLength = settings.napLength ? (parseIntInRange(settings.napLength, 10, 240) ?? null) : null
+  return {
+    dayStartMin,
+    nightStartMin,
+    wakeWindows: parseWakeWindows(settings.wakeWindows),
+    napLength,
+  }
+}
+
+export function formatWakeWindows(w: WakeWindows): string {
+  if (w.every((n) => n === null)) return ''
+  return w.map((n) => (n === null ? '' : String(n))).join(',')
+}
+
+export function minuteOfDay(ms: number): number {
+  const d = new Date(ms)
+  return d.getHours() * 60 + d.getMinutes()
+}
+
+/** Local epoch ms at `min` minutes from `dayMidnight`; handles negative minutes without an extra hour shift. */
+export function atMinute(dayMidnight: number, min: number): number {
+  const d = new Date(dayMidnight)
+  d.setHours(0, min, 0, 0)
+  return d.getTime()
+}
+
+export function isDaytime(ms: number, schedule: Schedule): boolean {
+  const m = minuteOfDay(ms)
+  return m >= schedule.dayStartMin && m < schedule.nightStartMin
+}
+
+function dayMidnightOf(ms: number): number {
+  const d = new Date(ms)
+  d.setHours(0, 0, 0, 0)
+  return d.getTime()
+}
+
+/**
+ * Picks whether the next sleep is a nap (and which parent-set slot applies) or bedtime.
+ * Bedtime applies once the next sleep would fall at or after night start minus one nap length.
+ */
+export function activeWindow(input: {
+  awakeSince: number
+  dayNaps: number
+  schedule: Schedule
+  autoWakeMin?: number
+  usualNapMin?: number
+}): ActiveWindow {
+  const { awakeSince, dayNaps, schedule, autoWakeMin, usualNapMin } = input
+  const napLen = schedule.napLength ?? usualNapMin ?? DEFAULT_NAP_LENGTH_MIN
+  const cutoff = atMinute(dayMidnightOf(awakeSince), schedule.nightStartMin - napLen)
+  const napSlotMin = dayNaps < 3 ? schedule.wakeWindows[dayNaps] : null
+  const candidate = napSlotMin ?? autoWakeMin
+  const isBedtime =
+    awakeSince >= cutoff ||
+    (candidate !== undefined && awakeSince + candidate * 60_000 >= cutoff) ||
+    (candidate === undefined && schedule.wakeWindows[3] !== null && awakeSince + schedule.wakeWindows[3] * 60_000 >= cutoff)
+
+  if (isBedtime) return { kind: 'bedtime', minutes: schedule.wakeWindows[3], napIndex: dayNaps }
+  return { kind: 'nap', minutes: napSlotMin, napIndex: dayNaps }
+}

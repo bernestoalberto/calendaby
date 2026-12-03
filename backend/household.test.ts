@@ -34,7 +34,7 @@ describe('shared events', () => {
   it('does not let one household overwrite or delete an id that another household uses', async () => {
     await store.putEvents(A, [feed('same', 10, { amountMl: 100 })])
     await store.putEvents(B, [feed('same', 10, { amountMl: 300 })])
-    await store.deleteEvent(B, 'same')
+    await store.deleteEvents(B, ['same'])
     const [mine] = (await store.changesSince(A, 0)).changes
     expect(mine.deleted).toBe(false)
     expect(mine.event).toMatchObject({ amountMl: 100 })
@@ -78,15 +78,15 @@ describe('shared events', () => {
   it('keeps a deleted event as a tombstone so the other phone learns about it', async () => {
     await store.putEvents(A, [feed('e1', 10)])
     const { seq } = await store.changesSince(A, 0)
-    expect(await store.deleteEvent(A, 'e1')).toBe(true)
+    expect(await store.deleteEvents(A, ['e1'])).toBe(1)
     const next = await store.changesSince(A, seq)
     expect(next.changes.map((c) => [c.event.id, c.deleted])).toEqual([['e1', true]])
-    expect(await store.deleteEvent(A, 'missing')).toBe(false)
+    expect(await store.deleteEvents(A, ['missing'])).toBe(0)
   })
 
   it('does not bring a deleted event back when the other phone uploads it late', async () => {
     await store.putEvents(A, [feed('e1', 10)])
-    await store.deleteEvent(A, 'e1')
+    await store.deleteEvents(A, ['e1'])
     await store.putEvents(A, [feed('e1', 10, { amountMl: 200 })])
     const [only] = (await store.changesSince(A, 0)).changes
     expect(only.deleted).toBe(true)

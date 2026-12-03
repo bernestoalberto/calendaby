@@ -173,3 +173,203 @@ describe('insights mode', () => {
     expect((await runAgent({ ...req, mode: 'chat', prompt: 'hi' }, openDb(':memory:'), chat)).insights).toBeUndefined()
   })
 })
+
+describe('schedule and timezone shift in getPredictions and getOutlook', () => {
+  const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 1, text: 1, reasoning: undefined } }
+  const stop = { content: [{ type: 'text' as const, text: 'ok' }], finishReason: { unified: 'stop' as const, raw: 'stop' }, usage, warnings: [] }
+  const calling = (toolName: string, input: unknown = {}) => ({
+    content: [{ type: 'tool-call' as const, toolCallId: `t-${toolName}`, toolName, input: JSON.stringify(input) }],
+    finishReason: { unified: 'tool-calls' as const, raw: 'tool-calls' },
+    usage,
+    warnings: [],
+  })
+
+  function toolOutput(model: MockLanguageModelV4): unknown {
+    const msg = model.doGenerateCalls[1].prompt.find((m) => m.role === 'tool')
+    if (!msg || !Array.isArray(msg.content)) throw new Error('Expected tool message')
+    const part = msg.content[0] as { output?: { type?: string; value?: unknown } }
+    return part.output?.value
+  }
+
+  const sleep = (id: string, iso: string, phase: 'start' | 'end') => ({
+    id,
+    kind: 'sleep' as const,
+    at: Date.parse(iso),
+    loggedBy: 'dad',
+    phase,
+  })
+  const feed = (id: string, iso: string) => ({
+    id,
+    kind: 'feed' as const,
+    at: Date.parse(iso),
+    loggedBy: 'dad',
+    method: 'bottle' as const,
+    amountMl: 120,
+  })
+  const diaper = (id: string, iso: string) => ({
+    id,
+    kind: 'diaper' as const,
+    at: Date.parse(iso),
+    loggedBy: 'dad',
+    contents: 'wet' as const,
+  })
+
+  it('classifies a -08:00 daytime nap crossing UTC midnight under the parent calendar day', async () => {
+    const model = new MockLanguageModelV4({ doGenerate: [calling('getPredictions'), stop] })
+    const req: AgentRequest = {
+      mode: 'chat',
+      prompt: 'How did naps go today?',
+      now: '2026-10-22T18:00:00-08:00',
+      events: [
+        sleep('s1', '2026-10-22T16:00:00-08:00', 'start'),
+        sleep('s2', '2026-10-22T17:00:00-08:00', 'end'),
+      ],
+    }
+    await runAgent(req, openDb(':memory:'), model)
+    const out = toolOutput(model) as {
+      sevenDayStats: Array<{ day: string; dayMin: number; nightMin: number; naps: number }>
+    }
+    const today = out.sevenDayStats.at(-1)
+    expect(today).toMatchObject({ day: '2026-10-22', dayMin: 60, nightMin: 0, naps: 1 })
+  })
+
+  it('applies a custom nightStart in +05:30 so evening sleep lands in nightMin', async () => {
+    const model = new MockLanguageModelV4({ doGenerate: [calling('getPredictions'), stop] })
+    const req: AgentRequest = {
+      mode: 'chat',
+      prompt: 'How did sleep go tonight?',
+      now: '2026-10-22T20:30:00+05:30',
+      schedule: { dayStart: '07:00', nightStart: '19:30' },
+      events: [
+        sleep('s1', '2026-10-22T19:30:00+05:30', 'start'),
+        sleep('s2', '2026-10-22T20:00:00+05:30', 'end'),
+      ],
+    }
+    await runAgent(req, openDb(':memory:'), model)
+    const out = toolOutput(model) as {
+      sevenDayStats: Array<{ day: string; dayMin: number; nightMin: number; naps: number }>
+    }
+    const today = out.sevenDayStats.at(-1)
+    expect(today).toMatchObject({ day: '2026-10-22', nightMin: 30, dayMin: 0, naps: 0 })
+  })
+
+  it('uses parent-set wakeWindows and napLength with no wake-window history and returns unshifted parent-local times', async () => {
+    const events = [
+      sleep('n1s', '2026-10-20T19:30:00-08:00', 'start'),
+      sleep('n1e', '2026-10-21T06:30:00-08:00', 'end'),
+      sleep('n2s', '2026-10-21T19:30:00-08:00', 'start'),
+      sleep('n2e', '2026-10-22T07:30:00-08:00', 'end'),
+      feed('f1', '2026-10-22T02:00:00-08:00'),
+      feed('f2', '2026-10-22T05:00:00-08:00'),
+      feed('f3', '2026-10-22T08:00:00-08:00'),
+      diaper('d1', '2026-10-22T03:00:00-08:00'),
+      diaper('d2', '2026-10-22T05:30:00-08:00'),
+      diaper('d3', '2026-10-22T08:00:00-08:00'),
+    ]
+    const baseReq: AgentRequest = {
+      mode: 'chat',
+      prompt: 'When is the next nap?',
+      now: '2026-10-22T08:00:00-08:00',
+      schedule: { dayStart: '07:00', nightStart: '19:00', wakeWindows: '90,120,150,180', napLength: '45' },
+      events,
+    }
+
+    const predModel = new MockLanguageModelV4({ doGenerate: [calling('getPredictions'), stop] })
+    await runAgent(baseReq, openDb(':memory:'), predModel)
+    const pred = toolOutput(predModel) as {
+      sleep: {
+        wakeWindowMin?: number
+        awakeSince?: string
+        nextNapAt?: string
+        usualNapMin?: number
+        usualBedtimeAt?: string
+        kind?: string
+        basis?: string
+      }
+      feed?: { lastFeedAt: string; nextFeedAt: string }
+      diaper?: { lastDiaperAt: string; nextCheckAt: string }
+    }
+    expect(pred.sleep).toMatchObject({
+      wakeWindowMin: 90,
+      awakeSince: '2026-10-22T07:30:00-08:00',
+      nextNapAt: '2026-10-22T09:00:00-08:00',
+      usualNapMin: 45,
+      usualBedtimeAt: '2026-10-22T19:30:00-08:00',
+      kind: 'nap',
+      basis: 'set',
+    })
+    expect(pred.feed).toMatchObject({
+      lastFeedAt: '2026-10-22T08:00:00-08:00',
+      nextFeedAt: '2026-10-22T11:00:00-08:00',
+    })
+    expect(pred.diaper).toMatchObject({
+      lastDiaperAt: '2026-10-22T08:00:00-08:00',
+      nextCheckAt: '2026-10-22T10:30:00-08:00',
+    })
+
+    const outModel = new MockLanguageModelV4({ doGenerate: [calling('getOutlook'), stop] })
+    await runAgent(baseReq, openDb(':memory:'), outModel)
+    const out = toolOutput(outModel) as {
+      items: Array<{ id: string; from: string; to: string; basis: string; note: string }>
+      tonight?: { bedtimeFrom?: string; bedtimeTo?: string }
+    }
+    expect(out.items.find((i) => i.id === 'nap')).toMatchObject({
+      from: '2026-10-22T09:00:00-08:00',
+      to: '2026-10-22T09:00:00-08:00',
+      basis: 'set',
+      note: 'Your window',
+    })
+    expect(out.items.find((i) => i.id === 'feed')).toMatchObject({
+      from: '2026-10-22T11:00:00-08:00',
+      to: '2026-10-22T11:00:00-08:00',
+    })
+    expect(out.tonight).toMatchObject({
+      bedtimeFrom: '2026-10-22T19:30:00-08:00',
+      bedtimeTo: '2026-10-22T19:30:00-08:00',
+    })
+  })
+
+  it('uses parent-set napLength for expectedWakeAt and wake outlook item in +05:30 with no nap history', async () => {
+    const req: AgentRequest = {
+      mode: 'chat',
+      prompt: 'When will baby wake up?',
+      now: '2026-10-22T10:20:00+05:30',
+      schedule: { napLength: '45' },
+      events: [sleep('s1', '2026-10-22T10:00:00+05:30', 'start')],
+    }
+
+    const predModel = new MockLanguageModelV4({ doGenerate: [calling('getPredictions'), stop] })
+    await runAgent(req, openDb(':memory:'), predModel)
+    const pred = toolOutput(predModel) as { sleep: { expectedWakeAt?: string; usualNapMin?: number } }
+    expect(pred.sleep).toMatchObject({
+      usualNapMin: 45,
+      expectedWakeAt: '2026-10-22T10:45:00+05:30',
+    })
+
+    const outModel = new MockLanguageModelV4({ doGenerate: [calling('getOutlook'), stop] })
+    await runAgent(req, openDb(':memory:'), outModel)
+    const out = toolOutput(outModel) as {
+      items: Array<{ id: string; from: string; to: string; basis: string; note: string }>
+    }
+    expect(out.items.find((i) => i.id === 'wake')).toMatchObject({
+      from: '2026-10-22T10:45:00+05:30',
+      to: '2026-10-22T10:45:00+05:30',
+      basis: 'set',
+      note: 'Your window',
+    })
+  })
+
+  it('formats times cleanly without throwing when req.now ends in Z', async () => {
+    const model = new MockLanguageModelV4({ doGenerate: [calling('listEvents', { hours: 24 }), stop] })
+    const req: AgentRequest = {
+      mode: 'chat',
+      prompt: 'What happened today?',
+      now: '2026-10-22T16:10:00Z',
+      events: [feed('f1', '2026-10-22T15:00:00Z')],
+    }
+    await runAgent(req, openDb(':memory:'), model)
+    const events = toolOutput(model) as Array<{ id: string; at: string }>
+    expect(events).toHaveLength(1)
+    expect(events[0].at).toBe('2026-10-22T15:00:00Z')
+  })
+})

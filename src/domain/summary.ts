@@ -1,16 +1,23 @@
 import type { SleepPair } from './summary.model.js'
 import type { BabyEvent } from './events.js'
+import { atMinute, isDaytime, type Schedule } from './schedule.js'
 
 export interface DaySummary {
   feeds: number
   feedMl: number
   sleepMinutes: number
+  daySleepMinutes: number
+  nightSleepMinutes: number
   naps: number
   wet: number
   dirty: number
   changes: number
   tummyMinutes: number
   pumpMl: number
+}
+
+export function overlap(a: number, b: number, from: number, to: number): number {
+  return Math.max(0, Math.min(b, to) - Math.max(a, from))
 }
 
 function addWakeEvent(s: DaySummary, e: BabyEvent): void {
@@ -29,33 +36,47 @@ function addWakeEvent(s: DaySummary, e: BabyEvent): void {
 }
 
 /** Totals since local midnight. Sleep that started before midnight counts from midnight. */
-export function summarizeDay(events: BabyEvent[], now: Date): DaySummary {
+export function summarizeDay(events: BabyEvent[], now: Date, schedule: Schedule): DaySummary {
   const start = new Date(now)
   start.setHours(0, 0, 0, 0)
   const from = start.getTime()
   const to = now.getTime()
-  const s: DaySummary = { feeds: 0, feedMl: 0, sleepMinutes: 0, naps: 0, wet: 0, dirty: 0, changes: 0, tummyMinutes: 0, pumpMl: 0 }
-
-  let asleepSince: number | undefined
-  const sorted = [...events].filter((e) => e.at <= to).sort((a, b) => a.at - b.at)
-  for (const e of sorted) {
-    if (e.kind === 'sleep') {
-      if (e.phase === 'start') {
-        asleepSince = e.at
-      } else if (asleepSince !== undefined) {
-        const mins = (e.at - Math.max(asleepSince, from)) / 60_000
-        if (mins > 0) {
-          s.sleepMinutes += mins
-          s.naps++
-        }
-        asleepSince = undefined
-      }
-    } else if (e.at >= from) {
-      addWakeEvent(s, e)
-    }
+  const morning = atMinute(from, schedule.dayStartMin)
+  const evening = atMinute(from, schedule.nightStartMin)
+  const s: DaySummary = {
+    feeds: 0,
+    feedMl: 0,
+    sleepMinutes: 0,
+    daySleepMinutes: 0,
+    nightSleepMinutes: 0,
+    naps: 0,
+    wet: 0,
+    dirty: 0,
+    changes: 0,
+    tummyMinutes: 0,
+    pumpMl: 0,
   }
-  if (asleepSince !== undefined) s.sleepMinutes += Math.max(0, (to - Math.max(asleepSince, from)) / 60_000)
-  s.sleepMinutes = Math.round(s.sleepMinutes)
+
+  const upToNow = events.filter((e) => e.at <= to)
+  for (const e of upToNow) {
+    if (e.kind !== 'sleep' && e.at >= from) addWakeEvent(s, e)
+  }
+
+  let dayMin = 0
+  let nightMin = 0
+  for (const session of sleepSessions(upToNow)) {
+    const segStart = Math.max(session.start, from)
+    const segEnd = Math.min(session.end ?? to, to)
+    if (segEnd > segStart) {
+      dayMin += overlap(segStart, segEnd, morning, evening) / 60_000
+      nightMin += (overlap(segStart, segEnd, from, morning) + overlap(segStart, segEnd, evening, to)) / 60_000
+    }
+    if (session.start >= from && isDaytime(session.start, schedule)) s.naps++
+  }
+
+  s.daySleepMinutes = Math.round(dayMin)
+  s.nightSleepMinutes = Math.round(nightMin)
+  s.sleepMinutes = s.daySleepMinutes + s.nightSleepMinutes
   return s
 }
 

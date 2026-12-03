@@ -62,3 +62,28 @@ it('keeps page text readable on the darkest gingham square, where two stripes cr
 it('never lets a picked colour repaint feed, diaper or sleep', () => {
   expect([...block(':is(:root, [data-sec])[data-accent] {').keys()].filter((name) => KINDS.some((k) => name.includes(k)))).toEqual([])
 })
+
+const WIDGET_COLOR_MAP: readonly [string, string][] = [
+  ['widget_surface', '--surface'],
+  ['widget_feed_bg', '--feed'],
+  ['widget_feed_fg', '--on-feed'],
+  ['widget_diaper_bg', '--diaper'],
+  ['widget_diaper_fg', '--on-diaper'],
+  ['widget_sleep_bg', '--sleep'],
+  ['widget_sleep_fg', '--on-sleep'],
+]
+
+function androidColors(relPath: string): Map<string, string> {
+  const xml = readFileSync(new URL(relPath, import.meta.url), 'utf8')
+  return new Map([...xml.matchAll(/<color\s+name="([^"]+)">([^<]+)<\/color>/g)].map((m) => [m[1], m[2].trim()]))
+}
+
+describe.each([
+  ['light', '../android/app/src/main/res/values/colors.xml', palettes.light],
+  ['night', '../android/app/src/main/res/values-night/colors.xml', palettes['OS night']],
+] as const)('Android widget %s colours match index.css', (_, relPath, cssTokens) => {
+  it.each(WIDGET_COLOR_MAP)('%s matches %s', (androidName, cssName) => {
+    const colors = androidColors(relPath)
+    expect(colors.get(androidName)?.toLowerCase()).toBe(cssTokens.get(cssName)?.toLowerCase())
+  })
+})

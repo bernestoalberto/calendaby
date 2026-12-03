@@ -3,6 +3,7 @@ import { buildAgenda } from './calendar.js'
 import type { BabyEvent } from './events.js'
 import type { NapAlert } from './notifications.js'
 import { feedForecast, sleepForecast } from './predictions.js'
+import type { Schedule } from './schedule.js'
 import { formatMinutes } from './summary.js'
 
 /** Ids 1000+ are appointment alerts, three per visit; the nap and feed alerts use 101 to 105. */
@@ -21,14 +22,20 @@ function clockText(ms: number): string {
  * Reminders for confirmed appointments: the day before, two hours before (with what the baby's rhythm
  * says about the slot and when they last ate), and when it is time to leave.
  */
-export function appointmentAlerts(baby: string, appointments: Appointment[], events: BabyEvent[], now: number): NapAlert[] {
+export function appointmentAlerts(
+  baby: string,
+  appointments: Appointment[],
+  events: BabyEvent[],
+  now: number,
+  schedule: Schedule,
+): NapAlert[] {
   const upcoming = appointments
     .filter((a) => a.status === 'confirmed' && a.startsAt !== undefined && a.startsAt > now)
     .sort((a, b) => (a.startsAt ?? 0) - (b.startsAt ?? 0))
     .slice(0, MAX_APPOINTMENTS)
 
   const clashes = new Map(
-    buildAgenda(upcoming, [], sleepForecast(events, now), feedForecast(events, now), now).map((i) => [i.id, i.clash]),
+    buildAgenda(upcoming, [], sleepForecast(events, now, schedule), feedForecast(events, now), now).map((i) => [i.id, i.clash]),
   )
   const lastFeed = feedForecast(events, now)?.lastFeedAt
 

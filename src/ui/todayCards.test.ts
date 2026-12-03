@@ -2,6 +2,7 @@ import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { parseCardOrder } from '../domain/cardOrder'
+import { DEFAULT_SCHEDULE } from '../domain/schedule'
 import { Today } from './Today'
 
 // Drawn on the server renderer, so the markup a screen reader relies on is checked without a browser.
@@ -12,12 +13,13 @@ const props: ComponentProps<typeof Today> = {
   on: () => true,
   baby: 'Ada',
   now: NOW,
+  schedule: DEFAULT_SCHEDULE,
   unit: 'ml',
   sleepGoalHours: 14,
   sleepIssues: [],
   onReviewSleep: nothing,
   asleep: false,
-  day: { feeds: 2, feedMl: 180, sleepMinutes: 90, naps: 1, wet: 1, dirty: 0, changes: 1, tummyMinutes: 10, pumpMl: 60 },
+  day: { feeds: 2, feedMl: 180, sleepMinutes: 90, daySleepMinutes: 90, nightSleepMinutes: 0, naps: 1, wet: 1, dirty: 0, changes: 1, tummyMinutes: 10, pumpMl: 60 },
   outlook: { items: [{ id: 'nap', title: 'Next nap', from: NOW, to: NOW, basis: 'age', note: 'From age', advice: 'Dim the room' }] },
   checkup: { at: 17, label: '4 months', vaccines: ['DTaP'], around: NOW },
   logGap: { kind: 'gap', since: NOW - 6 * 3_600_000, hours: 3, dueAt: NOW },

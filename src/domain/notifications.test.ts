@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BabyEvent } from './events'
 import { BRIEFING_ID, DIAPER_CHECK_ID, FEED_DUE_ID, NAP_DUE_ID, NAP_LEAD_MS, NAP_SOON_ID, WAKE_SOON_ID, SLEEP_CHECK_ID, briefingAlert, napAlerts, sleepCheckAlert, smartAlerts } from './notifications'
 import { deduceInsights, diaperForecast, feedForecast, sleepForecast } from './predictions'
+import { DEFAULT_SCHEDULE, type Schedule } from './schedule'
 
 describe('napAlerts', () => {
   const base = Date.parse('2026-10-22T14:00:00Z')
@@ -37,6 +38,12 @@ describe('napAlerts', () => {
     expect(napAlerts('Maya', forecast, true, base)).toEqual([])
     expect(napAlerts('Maya', forecast, false, forecast.nextNapAt)).toEqual([])
     expect(napAlerts('Maya', undefined, false, base)).toEqual([])
+  })
+
+  it('uses bedtime wording when forecast.kind is bedtime', () => {
+    const alerts = napAlerts('Maya', { ...forecast, kind: 'bedtime' }, false, base + 30 * 60_000)
+    expect(alerts[0]).toMatchObject({ id: NAP_SOON_ID, title: 'Maya: bedtime in 15 minutes' })
+    expect(alerts[1]).toMatchObject({ id: NAP_DUE_ID, title: 'Maya: bedtime' })
   })
 })
 
@@ -82,26 +89,49 @@ describe('smart predictions, deductions, and alerts', () => {
       ...events,
       { id: 's9', kind: 'sleep', phase: 'start', at: now - 20 * min, loggedBy: 'Dad' },
     ]
-    const sleep = sleepForecast(asleepEvents, now)
+    const sleep = sleepForecast(asleepEvents, now, DEFAULT_SCHEDULE)
     expect(sleep.usualNapMin).toBe(60)
     expect(sleep.expectedWakeAt).toBe(now + 40 * min)
 
-    const alerts = smartAlerts('Maya', asleepEvents, now)
+    const alerts = smartAlerts('Maya', asleepEvents, now, DEFAULT_SCHEDULE)
     expect(alerts.map((a) => a.id)).toContain(WAKE_SOON_ID)
+
+    // Parent-set napLength overrides logged average
+    const customNap: Schedule = { ...DEFAULT_SCHEDULE, napLength: 90 }
+    const customSleep = sleepForecast(asleepEvents, now, customNap)
+    expect(customSleep.usualNapMin).toBe(90)
+    expect(customSleep.expectedWakeAt).toBe(now + 70 * min)
   })
 
   it('deduces diaper cadence and schedules nap, feed, and diaper alerts when awake', () => {
     const diaper = diaperForecast(events, now)
     expect(diaper?.intervalMin).toBe(120)
 
-    const alerts = smartAlerts('Maya', events, now)
+    const alerts = smartAlerts('Maya', events, now, DEFAULT_SCHEDULE)
     expect(alerts.map((a) => a.id)).toEqual([NAP_SOON_ID, NAP_DUE_ID, FEED_DUE_ID, DIAPER_CHECK_ID])
-    const defaults = smartAlerts('Maya', events, now, (f) => f === 'alertWindDown')
+    const defaults = smartAlerts('Maya', events, now, DEFAULT_SCHEDULE, (f) => f === 'alertWindDown')
     expect(defaults.map((a) => a.id)).toEqual([NAP_SOON_ID])
 
-    const insights = deduceInsights(events, 'Maya', now)
+    const insights = deduceInsights(events, 'Maya', now, DEFAULT_SCHEDULE)
     expect(insights.map((i) => i.id)).toContain('nap-prediction')
     expect(insights.map((i) => i.id)).toContain('feed-prediction')
+  })
+
+  it('stops feed and diaper alerts at nightStart (19:00 is night under default schedule)', () => {
+    // 6:30 PM local time; next feed at 7:30 PM, next diaper at 7:30 PM -> both suppressed under default 19:00 nightStart
+    const evening = new Date(2026, 9, 22, 18, 30, 0).getTime()
+    const eveningEvents: BabyEvent[] = [
+      { id: 'f1', kind: 'feed', method: 'bottle', amountMl: 120, at: evening - 5 * hr, loggedBy: 'Dad' },
+      { id: 'f2', kind: 'feed', method: 'bottle', amountMl: 120, at: evening - 3 * hr, loggedBy: 'Dad' },
+      { id: 'f3', kind: 'feed', method: 'bottle', amountMl: 120, at: evening - 1 * hr, loggedBy: 'Dad' },
+      { id: 'd1', kind: 'diaper', contents: 'wet', at: evening - 5 * hr, loggedBy: 'Dad' },
+      { id: 'd2', kind: 'diaper', contents: 'wet', at: evening - 3 * hr, loggedBy: 'Dad' },
+      { id: 'd3', kind: 'diaper', contents: 'wet', at: evening - 1 * hr, loggedBy: 'Dad' },
+    ]
+    expect(smartAlerts('Maya', eveningEvents, evening, DEFAULT_SCHEDULE).map((a) => a.id)).toEqual([])
+    // With nightStart at 20:00, 19:30 is daytime so both fire
+    const lateNight: Schedule = { ...DEFAULT_SCHEDULE, nightStartMin: 20 * 60 }
+    expect(smartAlerts('Maya', eveningEvents, evening, lateNight).map((a) => a.id)).toEqual([FEED_DUE_ID, DIAPER_CHECK_ID])
   })
 })
 
@@ -121,25 +151,27 @@ describe('sleepCheckAlert', () => {
   const night = new Date('2026-10-22T20:00:00').getTime()
 
   it('checks a nap after twice the usual nap, kept between 2 and 4 hours', () => {
-    expect(sleepCheckAlert('Maya', nap, 60, nap + 10 * 60_000)?.at).toBe(nap + 2 * H)
-    expect(sleepCheckAlert('Maya', nap, 90, nap + 10 * 60_000)?.at).toBe(nap + 3 * H)
-    expect(sleepCheckAlert('Maya', nap, 180, nap + 10 * 60_000)?.at).toBe(nap + 4 * H)
-    expect(sleepCheckAlert('Maya', nap, undefined, nap + 10 * 60_000)?.at).toBe(nap + 3 * H)
+    expect(sleepCheckAlert('Maya', nap, 60, nap + 10 * 60_000, DEFAULT_SCHEDULE)?.at).toBe(nap + 2 * H)
+    expect(sleepCheckAlert('Maya', nap, 90, nap + 10 * 60_000, DEFAULT_SCHEDULE)?.at).toBe(nap + 3 * H)
+    expect(sleepCheckAlert('Maya', nap, 180, nap + 10 * 60_000, DEFAULT_SCHEDULE)?.at).toBe(nap + 4 * H)
+    expect(sleepCheckAlert('Maya', nap, undefined, nap + 10 * 60_000, DEFAULT_SCHEDULE)?.at).toBe(nap + 3 * H)
   })
 
-  it('waits 12 hours for a night', () => {
-    expect(sleepCheckAlert('Maya', night, 60, night + H)?.at).toBe(night + 12 * H)
+  it('waits 12 hours for a night and respects custom nightStart', () => {
+    expect(sleepCheckAlert('Maya', night, 60, night + H, DEFAULT_SCHEDULE)?.at).toBe(night + 12 * H)
+    const late: Schedule = { ...DEFAULT_SCHEDULE, nightStartMin: 21 * 60 }
+    expect(sleepCheckAlert('Maya', night, 60, night + H, late)?.at).toBe(night + 2 * H)
   })
 
   it('says what to do and has nothing to schedule once the time has passed', () => {
-    expect(sleepCheckAlert('Maya', nap, 60, nap + 10 * 60_000)).toMatchObject({ id: SLEEP_CHECK_ID, title: 'Maya: still asleep?' })
-    expect(sleepCheckAlert('Maya', nap, 60, nap + 5 * H)).toBeUndefined()
+    expect(sleepCheckAlert('Maya', nap, 60, nap + 10 * 60_000, DEFAULT_SCHEDULE)).toMatchObject({ id: SLEEP_CHECK_ID, title: 'Maya: still asleep?' })
+    expect(sleepCheckAlert('Maya', nap, 60, nap + 5 * H, DEFAULT_SCHEDULE)).toBeUndefined()
   })
 
   it('is part of the smart alerts while asleep and can be switched off', () => {
     const events: BabyEvent[] = [{ id: 's', kind: 'sleep', phase: 'start', at: nap, loggedBy: 'a' }]
-    expect(smartAlerts('Maya', events, nap + 10 * 60_000).map((a) => a.id)).toContain(SLEEP_CHECK_ID)
-    expect(smartAlerts('Maya', events, nap + 10 * 60_000, (f) => f !== 'alertSleepCheck').map((a) => a.id)).not.toContain(SLEEP_CHECK_ID)
-    expect(smartAlerts('Maya', [], nap).map((a) => a.id)).not.toContain(SLEEP_CHECK_ID)
+    expect(smartAlerts('Maya', events, nap + 10 * 60_000, DEFAULT_SCHEDULE).map((a) => a.id)).toContain(SLEEP_CHECK_ID)
+    expect(smartAlerts('Maya', events, nap + 10 * 60_000, DEFAULT_SCHEDULE, (f) => f !== 'alertSleepCheck').map((a) => a.id)).not.toContain(SLEEP_CHECK_ID)
+    expect(smartAlerts('Maya', [], nap, DEFAULT_SCHEDULE).map((a) => a.id)).not.toContain(SLEEP_CHECK_ID)
   })
 })

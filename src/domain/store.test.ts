@@ -78,6 +78,31 @@ describe('SqliteEventStore', () => {
     expect((await store.pendingSettings()).changes).toMatchObject([{ key: 'babySex', value: 'girl' }])
   })
 
+  it('seeds dayStart and nightStart without queueing them for sync and keeps stored values across reopen', async () => {
+    const driver = new NodeSqlDriver()
+    const fresh = await SqliteEventStore.open(driver)
+    expect(fresh.setting('dayStart')).toBe('07:00')
+    expect(fresh.setting('nightStart')).toBe('19:00')
+    expect((await fresh.pendingSettings()).changes).toEqual([])
+
+    await fresh.setSetting('dayStart', '06:30')
+    await fresh.setSetting('nightStart', '20:00')
+    await fresh.setSetting('wakeWindows', '60,90,120,150')
+    await fresh.setSetting('napLength', '45')
+    expect((await fresh.pendingSettings()).changes).toEqual([
+      { key: 'dayStart', value: '06:30', onlyIfMissing: false },
+      { key: 'napLength', value: '45', onlyIfMissing: false },
+      { key: 'nightStart', value: '20:00', onlyIfMissing: false },
+      { key: 'wakeWindows', value: '60,90,120,150', onlyIfMissing: false },
+    ])
+
+    const reopened = await SqliteEventStore.open(driver)
+    expect(reopened.setting('dayStart')).toBe('06:30')
+    expect(reopened.setting('nightStart')).toBe('20:00')
+    expect(reopened.setting('wakeWindows')).toBe('60,90,120,150')
+    expect(reopened.setting('napLength')).toBe('45')
+  })
+
   it('keeps a measurement and offers the Growth switch', async () => {
     const db = new NodeSqlDriver()
     const store = await SqliteEventStore.open(db)

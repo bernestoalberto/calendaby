@@ -1,8 +1,9 @@
-import { NIGHT_END_HOUR, NIGHT_START_HOUR, type NapForecast } from './analytics.js'
+import type { NapForecast } from './analytics.js'
 import type { BabyEvent } from './events.js'
 import type { LogGap } from './logReminder.js'
 import type { Tonight } from './outlook.js'
 import { clockText, diaperForecast, feedForecast, sleepForecast, type FeedForecast } from './predictions.js'
+import { isDaytime, type Schedule } from './schedule.js'
 import { formatMinutes, sleepSessions } from './summary.js'
 
 export interface NapAlert {
@@ -40,9 +41,14 @@ const HOUR = 3_600_000
  * A nudge for a sleep that has run longer than this baby's naps usually do, in case the wake-up was not logged. A nap is
  * checked after twice the usual nap (between 2 and 4 hours, 3 when there is no history); a night after 12 hours.
  */
-export function sleepCheckAlert(baby: string, start: number, usualNapMin: number | undefined, now: number): NapAlert | undefined {
-  const hour = new Date(start).getHours()
-  const night = hour >= NIGHT_START_HOUR || hour < NIGHT_END_HOUR
+export function sleepCheckAlert(
+  baby: string,
+  start: number,
+  usualNapMin: number | undefined,
+  now: number,
+  schedule: Schedule,
+): NapAlert | undefined {
+  const night = !isDaytime(start, schedule)
   const napMs = Math.min(4 * HOUR, Math.max(2 * HOUR, usualNapMin === undefined ? 3 * HOUR : usualNapMin * 2 * 60_000))
   const at = start + (night ? 12 * HOUR : napMs)
   if (at <= now) return undefined
@@ -52,11 +58,6 @@ export function sleepCheckAlert(baby: string, start: number, usualNapMin: number
     title: `${baby}: still asleep?`,
     body: `Asleep since ${clockText(start)}. If ${baby} is up, log the wake-up so the sleep totals stay right.`,
   }
-}
-
-function isDaytime(ms: number): boolean {
-  const h = new Date(ms).getHours()
-  return h >= NIGHT_END_HOUR && h <= NIGHT_START_HOUR
 }
 
 function feedTipText(feed: FeedForecast): string {
@@ -77,21 +78,22 @@ export function napAlerts(baby: string, forecast: NapForecast | undefined, aslee
   if (asleep || forecast?.nextNapAt === undefined) return []
   const next = forecast.nextNapAt
   const soonAt = next - NAP_LEAD_MS
+  const isBedtime = forecast.kind === 'bedtime'
   const out: NapAlert[] = []
 
   if (soonAt > now) {
     out.push({
       id: NAP_SOON_ID,
       at: soonAt,
-      title: `${baby}: nap in 15 minutes`,
-      body: `Predicted nap around ${clockText(next)}. Good time to start winding down.`,
+      title: isBedtime ? `${baby}: bedtime in 15 minutes` : `${baby}: nap in 15 minutes`,
+      body: `Predicted ${isBedtime ? 'bedtime' : 'nap'} around ${clockText(next)}. Good time to start winding down.`,
     })
   }
   if (next > now) {
     out.push({
       id: NAP_DUE_ID,
       at: next,
-      title: `${baby}: nap time`,
+      title: isBedtime ? `${baby}: bedtime` : `${baby}: nap time`,
       body: `It's been ${formatMinutes(forecast.wakeWindowMin)} since ${baby} woke up.`,
     })
   }
@@ -105,11 +107,17 @@ export function napAlerts(baby: string, forecast: NapForecast | undefined, aslee
  * - Next predicted feed (with usual bottle amount or next nursing side)
  * - Next diaper check reminder
  */
-export function smartAlerts(baby: string, events: BabyEvent[], now: number, on: (feature: string) => boolean = () => true): NapAlert[] {
+export function smartAlerts(
+  baby: string,
+  events: BabyEvent[],
+  now: number,
+  schedule: Schedule,
+  on: (feature: string) => boolean = () => true,
+): NapAlert[] {
   const sessions = sleepSessions(events)
   const currentSleep = sessions.at(-1)
   const asleep = currentSleep !== undefined && currentSleep.end === undefined
-  const sleep = sleepForecast(events, now)
+  const sleep = sleepForecast(events, now, schedule)
   const out = napAlerts(baby, sleep.nap, asleep, now)
 
   if (asleep && sleep.expectedWakeAt !== undefined && sleep.usualNapMin !== undefined && sleep.expectedWakeAt > now) {
@@ -122,12 +130,12 @@ export function smartAlerts(baby: string, events: BabyEvent[], now: number, on: 
   }
 
   if (asleep && currentSleep) {
-    const check = sleepCheckAlert(baby, currentSleep.start, sleep.usualNapMin, now)
+    const check = sleepCheckAlert(baby, currentSleep.start, sleep.usualNapMin, now, schedule)
     if (check) out.push(check)
   }
 
   const feed = feedForecast(events, now)
-  if (feed && feed.nextFeedAt > now && isDaytime(feed.nextFeedAt)) {
+  if (feed && feed.nextFeedAt > now && isDaytime(feed.nextFeedAt, schedule)) {
     out.push({
       id: FEED_DUE_ID,
       at: feed.nextFeedAt,
@@ -137,7 +145,7 @@ export function smartAlerts(baby: string, events: BabyEvent[], now: number, on: 
   }
 
   const diaper = diaperForecast(events, now)
-  if (!asleep && diaper && diaper.nextCheckAt > now && isDaytime(diaper.nextCheckAt)) {
+  if (!asleep && diaper && diaper.nextCheckAt > now && isDaytime(diaper.nextCheckAt, schedule)) {
     out.push({
       id: DIAPER_CHECK_ID,
       at: diaper.nextCheckAt,

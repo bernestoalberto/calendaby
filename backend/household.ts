@@ -66,8 +66,8 @@ export interface SharedStore {
   forget(userId: string): Promise<void>
   /** Inserts or updates events. A deleted event is not brought back by a late upload from another phone. */
   putEvents(householdId: string, events: BabyEvent[]): Promise<number>
-  /** Marks an event deleted but keeps it so other phones learn about it. False when there was nothing to delete. */
-  deleteEvent(householdId: string, id: string): Promise<boolean>
+  /** Marks events deleted but keeps them so other phones learn about it. Returns how many there were to delete. */
+  deleteEvents(householdId: string, ids: string[]): Promise<number>
   /**
    * Applies a phone's setting updates (the later write wins, except `onlyIfMissing`, which never replaces a value)
    * and returns every shared setting the household has.
@@ -96,6 +96,11 @@ const RENAME_MEMBER_SQL = 'UPDATE member SET name = ? WHERE user_id = ? AND name
 const PROMOTE_SUCCESSOR_SQL = `UPDATE member SET role = 'owner'
   WHERE user_id = (SELECT user_id FROM member WHERE household_id = ?1 ORDER BY joined_at, user_id LIMIT 1)
     AND NOT EXISTS (SELECT 1 FROM member WHERE household_id = ?1 AND role = 'owner')`
+
+const MARK_EVENT_DELETED_SQL = `UPDATE event SET deleted_at = ?, updated_at = ?, seq = (SELECT seq + 1 FROM household WHERE id = ?)
+  WHERE household_id = ? AND id = ? AND deleted_at IS NULL`
+// Takes the change number only when the statement before it really deleted something.
+const ADVANCE_SEQ_IF_CHANGED_SQL = 'UPDATE household SET seq = seq + 1 WHERE id = ? AND changes() > 0'
 
 const TOKEN_OWNER_SQL = 'SELECT user_id FROM entitlement WHERE purchase_token = ?'
 const UPSERT_ENTITLEMENT_SQL = `INSERT INTO entitlement (user_id, product_id, purchase_token, state, expires_at, auto_renewing, updated_at)
@@ -372,20 +377,18 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
       return results.filter((_, i) => i % 2 === 1).reduce((n, r) => n + r.rowsAffected, 0)
     },
 
-    async deleteEvent(householdId, id) {
+    async deleteEvents(householdId, ids) {
+      if (ids.length === 0) return 0
       const at = now()
-      const [changed] = await db.batch(
-        [
-          {
-            sql: `UPDATE event SET deleted_at = ?, updated_at = ?, seq = (SELECT seq + 1 FROM household WHERE id = ?)
-              WHERE household_id = ? AND id = ? AND deleted_at IS NULL`,
-            args: [at, at, householdId, householdId, id],
-          },
-          { sql: 'UPDATE household SET seq = seq + 1 WHERE id = ? AND changes() > 0', args: [householdId] },
-        ],
+      const results = await db.batch(
+        ids.flatMap((id) => [
+          { sql: MARK_EVENT_DELETED_SQL, args: [at, at, householdId, householdId, id] },
+          { sql: ADVANCE_SEQ_IF_CHANGED_SQL, args: [householdId] },
+        ]),
         'write',
       )
-      return changed.rowsAffected > 0
+      // Every other result is a delete; the ones between only advance the counter.
+      return results.reduce((n, r, i) => (i % 2 === 0 ? n + r.rowsAffected : n), 0)
     },
 
     async syncSettings(householdId, changes) {

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { BabyEvent } from './events'
-import { SharedSetting } from './sharedSettings'
+import { isSharedKey, SHARED_KEYS, SharedSetting } from './sharedSettings'
 import type { SqliteEventStore } from './store'
 
 // Everything from the server is checked before it touches the phone's database.
@@ -12,7 +12,10 @@ const PullResponse = z.object({
   more: z.boolean(),
 })
 
-const SettingsResponse = z.object({ household: z.string().min(1), settings: z.array(SharedSetting) })
+const SettingsResponse = z.object({
+  household: z.string().min(1),
+  settings: z.array(z.object({ key: z.string(), value: z.string() })),
+})
 
 /** One backend call by operation id; throws when the server says no. */
 export type Call = (operationId: string, body: unknown) => Promise<unknown>
@@ -48,33 +51,39 @@ async function adopt(store: SqliteEventStore, state: State, answered: string): P
   throw new HouseholdChanged()
 }
 
+// Each round needs the one before it to have finished, so these recurse instead of running side by side.
+async function push(store: SqliteEventStore, call: Call, state: State, rounds = MAX_ROUNDS): Promise<number> {
+  const batch = await store.pending(BATCH)
+  if (batch.sent.length === 0) return 0
+  const res = PushResponse.parse(await call('pushChanges', { events: batch.events, deleted: batch.deleted }))
+  await adopt(store, state, res.household)
+  await store.markSynced(batch.sent)
+  return batch.sent.length + (rounds > 1 ? await push(store, call, state, rounds - 1) : 0)
+}
+
+async function pull(store: SqliteEventStore, call: Call, state: State, rounds = MAX_ROUNDS): Promise<number> {
+  const res = PullResponse.parse(await call('pullChanges', { since: state.seq }))
+  await adopt(store, state, res.household)
+  const applied = await store.applyRemote(res.changes)
+  state.seq = res.seq
+  await store.setSyncState(res.household, state.seq)
+  return applied + (res.more && rounds > 1 ? await pull(store, call, state, rounds - 1) : 0)
+}
+
 async function run(store: SqliteEventStore, call: Call): Promise<SyncResult> {
   const result: SyncResult = { pushed: 0, pulled: 0, settingsChanged: false }
   const state = await store.syncState()
 
-  for (let round = 0; round < MAX_ROUNDS; round++) {
-    const batch = await store.pending(BATCH)
-    if (batch.sent.length === 0) break
-    const res = PushResponse.parse(await call('pushChanges', { events: batch.events, deleted: batch.deleted }))
-    await adopt(store, state, res.household)
-    await store.markSynced(batch.sent)
-    result.pushed += batch.sent.length
-  }
-
-  for (let round = 0; round < MAX_ROUNDS; round++) {
-    const res = PullResponse.parse(await call('pullChanges', { since: state.seq }))
-    await adopt(store, state, res.household)
-    result.pulled += await store.applyRemote(res.changes)
-    state.seq = res.seq
-    await store.setSyncState(res.household, state.seq)
-    if (!res.more) break
-  }
+  result.pushed = await push(store, call, state)
+  result.pulled = await pull(store, call, state)
 
   const outgoing = await store.pendingSettings()
-  const settings = SettingsResponse.parse(await call('syncSettings', { changes: outgoing.changes }))
+  const settings = SettingsResponse.parse(await call('syncSettings', { changes: outgoing.changes, keys: [...SHARED_KEYS] }))
+  // Validate every known setting before mutating local state so a malformed server reply fails cleanly; ignore unknown keys.
+  const known = settings.settings.filter((s) => isSharedKey(s.key)).map((s) => SharedSetting.parse(s))
   await adopt(store, state, settings.household)
   await store.markSettingsSynced(outgoing.sent)
-  result.settingsChanged = await store.applyRemoteSettings(settings.settings)
+  result.settingsChanged = await store.applyRemoteSettings(known)
   return result
 }
 

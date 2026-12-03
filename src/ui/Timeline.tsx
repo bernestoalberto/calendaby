@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { addDays, startOfDay } from '../domain/analytics'
 import type { BabyEvent } from '../domain/events'
+import { isDaytime, type Schedule } from '../domain/schedule'
 import { formatMinutes, sleepSessions, summarizeDay } from '../domain/summary'
 import type { SleepIssue } from '../domain/sleepIssues'
 import { Badge, Segmented } from './controls'
@@ -19,6 +20,7 @@ type Item =
 interface Props {
   events: BabyEvent[]
   now: number
+  schedule: Schedule
   unit: Unit
   baby: string
   activityTypes: ActivityType[]
@@ -29,7 +31,7 @@ interface Props {
   onEdit: (events: BabyEvent[]) => void
 }
 
-export function Timeline({ events, now, unit, baby, activityTypes, on, issues, onDelete, onEdit }: Readonly<Props>) {
+export function Timeline({ events, now, schedule, unit, baby, activityTypes, on, issues, onDelete, onEdit }: Readonly<Props>) {
   const problemFor = (ids: string[]) => issues.find((i) => i.eventIds.some((id) => ids.includes(id)))
   const today = startOfDay(now)
   const [day, setDay] = useState(today)
@@ -37,7 +39,7 @@ export function Timeline({ events, now, unit, baby, activityTypes, on, issues, o
   const next = addDays(day, 1)
   const to = Math.min(next, now)
 
-  const summary = useMemo(() => summarizeDay(events, new Date(to)), [events, to])
+  const summary = useMemo(() => summarizeDay(events, new Date(to), schedule), [events, to, schedule])
 
   const items = useMemo(() => {
     const out: Item[] = []
@@ -110,6 +112,7 @@ export function Timeline({ events, now, unit, baby, activityTypes, on, issues, o
           <span>
             <small>Sleep</small>
             <b>{formatMinutes(summary.sleepMinutes)}</b>
+            <small>Day {formatMinutes(summary.daySleepMinutes)} · Night {formatMinutes(summary.nightSleepMinutes)}</small>
           </span>
         </div>
         <div>
@@ -205,7 +208,7 @@ export function Timeline({ events, now, unit, baby, activityTypes, on, issues, o
             }
             if (i.type === 'sleep') {
               const end = i.end
-              const night = new Date(i.start).getHours() >= 19 || new Date(i.start).getHours() < 5
+              const night = !isDaytime(i.start, schedule)
               return (
                 <li key={`s${i.start}`} className="thread-item">
                   <span className="thread-dot sleep">

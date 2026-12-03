@@ -1,4 +1,6 @@
+import { useId, useState } from 'react'
 import type { FeatureRow } from '../domain/features'
+import { formatWakeWindows, parseClockMin, parseSchedule, type WakeWindows } from '../domain/schedule'
 import type { Theme } from '../domain/theme'
 import type { NotificationAccess } from '../notifications'
 import { Account } from './Account'
@@ -24,6 +26,10 @@ interface Props {
   birth: string
   /** 'girl', 'boy' or '' when not set; only used to show WHO growth percentiles. */
   sex: string
+  dayStart: string
+  nightStart: string
+  wakeWindows: string
+  napLength: string
   caregiver: string
   unit: Unit
   lists: Record<ListId, string[]>
@@ -49,7 +55,10 @@ interface Props {
   reminders: boolean
   briefingTime: string
   notifAccess: NotificationAccess
-  onSetting: (key: 'baby' | 'birth' | 'babySex' | 'caregiver' | 'briefingTime', value: string) => void
+  onSetting: (
+    key: 'baby' | 'birth' | 'babySex' | 'dayStart' | 'nightStart' | 'wakeWindows' | 'napLength' | 'caregiver' | 'briefingTime',
+    value: string,
+  ) => void
   onUnit: (u: Unit) => void
   analytics: boolean
   onToggleAnalytics: () => void
@@ -104,6 +113,13 @@ export function Profile(p: Readonly<Props>) {
             ))}
           </select>
         </label>
+        <ScheduleFields
+          dayStart={p.dayStart}
+          nightStart={p.nightStart}
+          wakeWindows={p.wakeWindows}
+          napLength={p.napLength}
+          onSetting={p.onSetting}
+        />
       </section>
 
       {import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ? <Account /> : null}
@@ -251,6 +267,226 @@ function FeatureGroup(p: { rows: FeatureRow[]; onToggle: (id: string, enabled: b
           <input type="checkbox" role="switch" checked={f.enabled} onChange={() => p.onToggle(f.id, !f.enabled)} />
         </label>
       ))}
+    </fieldset>
+  )
+}
+
+const INT_RE = /^[1-9]\d{1,2}$/
+const WAKE_LABELS = ['Nap 1 (min, blank = auto)', 'Nap 2 (min, blank = auto)', 'Nap 3 (min, blank = auto)', 'Bedtime (min, blank = auto)'] as const
+
+function splitWakeDraft(raw: string): [string, string, string, string] {
+  const w = parseSchedule({ wakeWindows: raw }).wakeWindows
+  return [
+    w[0] === null ? '' : String(w[0]),
+    w[1] === null ? '' : String(w[1]),
+    w[2] === null ? '' : String(w[2]),
+    w[3] === null ? '' : String(w[3]),
+  ]
+}
+
+function parseOptionalMinutes(raw: string, min: number, max: number, badInput: boolean): { ok: true; value: number | null } | { ok: false; error: string } {
+  if (badInput) return { ok: false, error: `Enter a whole number from ${min} to ${max} minutes, or leave blank for auto.` }
+  const s = raw.trim()
+  if (s === '') return { ok: true, value: null }
+  if (!INT_RE.test(s)) return { ok: false, error: `Enter a whole number from ${min} to ${max} minutes (no decimals or leading zeros), or leave blank for auto.` }
+  const n = Number(s)
+  if (n < min || n > max) return { ok: false, error: `Enter a whole number from ${min} to ${max} minutes, or leave blank for auto.` }
+  return { ok: true, value: n }
+}
+
+interface ScheduleFieldsProps {
+  dayStart: string
+  nightStart: string
+  wakeWindows: string
+  napLength: string
+  onSetting: (key: 'dayStart' | 'nightStart' | 'wakeWindows' | 'napLength', value: string) => void
+}
+
+function ScheduleFields({ dayStart, nightStart, wakeWindows, napLength, onSetting }: Readonly<ScheduleFieldsProps>) {
+  const id = useId()
+  const dayId = `${id}-day`
+  const nightId = `${id}-night`
+  const hoursErrId = `${id}-hours-err`
+  const wakeErrId = `${id}-wake-err`
+  const napId = `${id}-nap`
+  const napErrId = `${id}-nap-err`
+
+  const hoursBase = `${dayStart}|${nightStart}`
+  const [hoursState, setHoursState] = useState<{ base: string; day: string; night: string; err?: string }>(() => ({
+    base: hoursBase,
+    day: dayStart,
+    night: nightStart,
+  }))
+  const dayDraft = hoursState.base === hoursBase ? hoursState.day : dayStart
+  const nightDraft = hoursState.base === hoursBase ? hoursState.night : nightStart
+  const hoursErr = hoursState.base === hoursBase ? hoursState.err : undefined
+
+  const [wakeState, setWakeState] = useState<{ base: string; draft: [string, string, string, string]; err?: { index: number; message: string } }>(() => ({
+    base: wakeWindows,
+    draft: splitWakeDraft(wakeWindows),
+  }))
+  const wakeDraft = wakeState.base === wakeWindows ? wakeState.draft : splitWakeDraft(wakeWindows)
+  const wakeErr = wakeState.base === wakeWindows ? wakeState.err : undefined
+
+  const [napState, setNapState] = useState<{ base: string; draft: string; err?: string }>(() => ({
+    base: napLength,
+    draft: napLength,
+  }))
+  const napDraft = napState.base === napLength ? napState.draft : napLength
+  const napErr = napState.base === napLength ? napState.err : undefined
+
+  function updateHours(nextDay: string, nextNight: string) {
+    const dMin = parseClockMin(nextDay)
+    const nMin = parseClockMin(nextNight)
+    if (dMin === undefined || nMin === undefined) {
+      setHoursState({ base: hoursBase, day: nextDay, night: nextNight, err: 'Enter both a day start time and a night start time.' })
+      return
+    }
+    if (dMin >= nMin) {
+      setHoursState({ base: hoursBase, day: nextDay, night: nextNight, err: 'Day start must be earlier than night start.' })
+      return
+    }
+    setHoursState({ base: hoursBase, day: nextDay, night: nextNight })
+    if (nextDay !== dayStart) onSetting('dayStart', nextDay)
+    if (nextNight !== nightStart) onSetting('nightStart', nextNight)
+  }
+
+  function commitWake(index: number, raw: string, badInput: boolean) {
+    const nextDraft: [string, string, string, string] = [...wakeDraft]
+    nextDraft[index] = raw
+    const check = parseOptionalMinutes(raw, 15, 720, badInput)
+    if (!check.ok) {
+      setWakeState({ base: wakeWindows, draft: nextDraft, err: { index, message: check.error } })
+      return
+    }
+    const parsed: WakeWindows = [null, null, null, null]
+    for (let i = 0; i < 4; i++) {
+      const slot = i === index ? check : parseOptionalMinutes(nextDraft[i], 15, 720, false)
+      if (!slot.ok) {
+        setWakeState({ base: wakeWindows, draft: nextDraft, err: { index: i, message: slot.error } })
+        return
+      }
+      parsed[i] = slot.value
+    }
+    setWakeState({ base: wakeWindows, draft: nextDraft })
+    onSetting('wakeWindows', formatWakeWindows(parsed))
+  }
+
+  function changeWake(index: number, raw: string, badInput: boolean) {
+    const nextDraft: [string, string, string, string] = [...wakeDraft]
+    nextDraft[index] = raw
+    const nextErr = wakeErr?.index === index && parseOptionalMinutes(raw, 15, 720, badInput).ok ? undefined : wakeErr
+    setWakeState({ base: wakeWindows, draft: nextDraft, err: nextErr })
+  }
+
+  function commitNap(raw: string, badInput: boolean) {
+    const check = parseOptionalMinutes(raw, 10, 240, badInput)
+    if (!check.ok) {
+      setNapState({ base: napLength, draft: raw, err: check.error })
+      return
+    }
+    setNapState({ base: napLength, draft: raw })
+    onSetting('napLength', check.value === null ? '' : String(check.value))
+  }
+
+  function changeNap(raw: string, badInput: boolean) {
+    const nextErr = napErr && parseOptionalMinutes(raw, 10, 240, badInput).ok ? undefined : napErr
+    setNapState({ base: napLength, draft: raw, err: nextErr })
+  }
+
+  return (
+    <fieldset className="feature-group">
+      <legend className="field-label">Day, night &amp; wake windows</legend>
+      <div className="field">
+        <label htmlFor={dayId} className="field-label">
+          Day starts
+        </label>
+        <input
+          id={dayId}
+          type="time"
+          value={dayDraft}
+          aria-invalid={hoursErr ? true : undefined}
+          aria-describedby={hoursErr ? hoursErrId : undefined}
+          onChange={(e) => updateHours(e.target.value, nightDraft)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor={nightId} className="field-label">
+          Night starts
+        </label>
+        <input
+          id={nightId}
+          type="time"
+          value={nightDraft}
+          aria-invalid={hoursErr ? true : undefined}
+          aria-describedby={hoursErr ? hoursErrId : undefined}
+          onChange={(e) => updateHours(dayDraft, e.target.value)}
+        />
+      </div>
+      {hoursErr && (
+        <p id={hoursErrId} role="alert" className="warning">
+          {hoursErr}
+        </p>
+      )}
+
+      <fieldset className="feature-group">
+        <legend className="field-label">Wake windows (min, blank = auto)</legend>
+        {WAKE_LABELS.map((label, i) => {
+          const slotId = `${id}-wake-${i}`
+          const invalid = wakeErr?.index === i
+          return (
+            <div key={label} className="field">
+              <label htmlFor={slotId} className="field-label">
+                {label}
+              </label>
+              <input
+                id={slotId}
+                type="number"
+                inputMode="numeric"
+                min={15}
+                max={720}
+                step={1}
+                placeholder="Auto"
+                value={wakeDraft[i]}
+                aria-invalid={invalid ? true : undefined}
+                aria-describedby={invalid ? wakeErrId : undefined}
+                onChange={(e) => changeWake(i, e.target.value, e.target.validity.badInput)}
+                onBlur={(e) => commitWake(i, e.target.value, e.target.validity.badInput)}
+              />
+            </div>
+          )
+        })}
+        {wakeErr && (
+          <p id={wakeErrId} role="alert" className="warning">
+            {wakeErr.message}
+          </p>
+        )}
+      </fieldset>
+
+      <div className="field">
+        <label htmlFor={napId} className="field-label">
+          Usual nap length (min, blank = auto)
+        </label>
+        <input
+          id={napId}
+          type="number"
+          inputMode="numeric"
+          min={10}
+          max={240}
+          step={1}
+          placeholder="Auto"
+          value={napDraft}
+          aria-invalid={napErr ? true : undefined}
+          aria-describedby={napErr ? napErrId : undefined}
+          onChange={(e) => changeNap(e.target.value, e.target.validity.badInput)}
+          onBlur={(e) => commitNap(e.target.value, e.target.validity.badInput)}
+        />
+      </div>
+      {napErr && (
+        <p id={napErrId} role="alert" className="warning">
+          {napErr}
+        </p>
+      )}
     </fieldset>
   )
 }
