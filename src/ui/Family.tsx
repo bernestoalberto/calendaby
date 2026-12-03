@@ -7,7 +7,9 @@ import { shareText } from '../share'
 import { useAccount } from './accountContext'
 import { Badge } from './controls'
 import { ShareIcon } from './icons'
-import type { SyncStatus } from './useSync'
+import { BUILD_INFO } from '../buildInfo'
+import type { SyncStatus } from '../domain/sync.model'
+import { syncDiagnosticsText } from './syncDiagnostics'
 
 const Info = z.object({
   familyId: z.string().optional(),
@@ -27,10 +29,12 @@ interface Props {
   joinCode?: string
 }
 
+const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+
 function statusText(s: SyncStatus): string {
   if (s.state === 'syncing') return 'Syncing…'
   if (s.state === 'error') return s.error ?? 'Could not sync'
-  if (s.lastAt) return `Synced ${new Date(s.lastAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+  if (s.lastAt) return `Synced ${clock(s.lastAt)}`
   return 'Waiting to sync'
 }
 
@@ -132,7 +136,7 @@ export function Family({ caregiver, status, onSyncNow, onMembership, joinCode }:
     })
 
   const owner = info?.role === 'owner'
-  const alone = info !== undefined && info.members.length === 1
+  const alone = info?.members.length === 1
 
   return (
     <section className="card">
@@ -219,6 +223,9 @@ export function Family({ caregiver, status, onSyncNow, onMembership, joinCode }:
         </button>
         {info?.familyId && <small className="muted">Family ID {info.familyId}</small>}
       </div>
+      <p className="muted sync-diagnostics">
+        <small>{syncDiagnosticsText(status, BUILD_INFO, clock)}</small>
+      </p>
     </section>
   )
 }

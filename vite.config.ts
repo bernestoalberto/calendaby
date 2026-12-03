@@ -1,11 +1,57 @@
 /// <reference types="vitest/config" />
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { gmailImporter } from './agent/appointments.ts'
 import { createApp, sharedDb } from './backend/app.ts'
 import { userCalendar } from './backend/calendar.ts'
+
+const CONFIG_DIR = dirname(fileURLToPath(import.meta.url))
+const GIT_ENTRY = '.git'
+const REF_PREFIX = 'ref: '
+const GITDIR_PREFIX = 'gitdir: '
+const UNKNOWN_SHA = 'nogit'
+const SHORT_SHA_LENGTH = 7
+// ISO "YYYY-MM-DDTHH:MM": the build minute in UTC, so two uncommitted builds still differ.
+const ISO_MINUTE_LENGTH = 16
+
+const readTrimmed = (path: string) => readFileSync(path, 'utf8').trim()
+
+/** The git directory and the shared one holding refs: `.git` may be a "gitdir:" file in a worktree, with a commondir. */
+function gitDirs(): { gitDir: string; commonDir: string } {
+  const entry = join(CONFIG_DIR, GIT_ENTRY)
+  const gitDir = statSync(entry).isFile() ? resolve(CONFIG_DIR, readTrimmed(entry).slice(GITDIR_PREFIX.length)) : entry
+  const commondir = join(gitDir, 'commondir')
+  return { gitDir, commonDir: existsSync(commondir) ? resolve(gitDir, readTrimmed(commondir)) : gitDir }
+}
+
+/** Reads a ref's commit from the loose file or packed-refs, without starting a git process. */
+function refCommit(commonDir: string, ref: string): string {
+  const loose = join(commonDir, ref)
+  if (existsSync(loose)) return readTrimmed(loose)
+  const line = readFileSync(join(commonDir, 'packed-refs'), 'utf8').split('\n').find((l) => l.trim().endsWith(` ${ref}`))
+  return line?.split(' ')[0] ?? ''
+}
+
+/** The git short SHA for the build label: Vercel's when deployed there, else the repository's, else a fallback. */
+function shortSha(): string {
+  const fromVercel = process.env.VERCEL_GIT_COMMIT_SHA
+  if (fromVercel) return fromVercel.slice(0, SHORT_SHA_LENGTH)
+  try {
+    const { gitDir, commonDir } = gitDirs()
+    const head = readTrimmed(join(gitDir, 'HEAD'))
+    const commit = head.startsWith(REF_PREFIX) ? refCommit(commonDir, head.slice(REF_PREFIX.length)) : head
+    return commit.slice(0, SHORT_SHA_LENGTH) || UNKNOWN_SHA
+  } catch {
+    return UNKNOWN_SHA
+  }
+}
+
+const buildStamp = () => `${new Date().toISOString().slice(0, ISO_MINUTE_LENGTH).replace('T', ' ')} UTC`
 
 /** Dev middleware: turns a Node request into a Fetch Request (forwarding the given headers), calls `handle`, writes its JSON reply. */
 function jsonHandler(
@@ -55,6 +101,11 @@ function vercelApi(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Build label on the Family card (src/buildInfo.ts); tests read the same config, so the values exist there too.
+  define: {
+    __BUILD_SHA__: JSON.stringify(shortSha()),
+    __BUILD_DATE__: JSON.stringify(buildStamp()),
+  },
   plugins: [
     react(),
     vercelApi(),

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { callBackend } from '../agents/remote'
 import type { SqliteEventStore } from '../domain/store'
-import { syncOnce } from '../domain/sync'
+import { readSyncPosition, syncOnce } from '../domain/sync'
+import type { SyncStatus } from '../domain/sync.model'
+import { failedStatus, succeededStatus } from './syncDiagnostics'
 
-export type SyncStatus = { state: 'off' | 'idle' | 'syncing' | 'error'; lastAt?: number; error?: string }
-
+const FALLBACK_ERROR = 'Could not sync'
 const EVERY_MS = 30_000
 const SOON_MS = 1_500
 
@@ -29,10 +30,13 @@ export function useSync(store: SqliteEventStore, enabled: boolean, onChanged: ()
     try {
       const result = await syncOnce(store, (op, body) => callBackend(op, body))
       if (result.pulled > 0 || result.settingsChanged) onChanged()
-      setStatus({ state: 'idle', lastAt: Date.now() })
+      const now = Date.now()
+      setStatus((s) => succeededStatus(s, result, now))
     } catch (err) {
       // Offline is normal for a phone; keep what was last known and say so, the next trigger retries.
-      setStatus((s) => ({ ...s, state: 'error', error: err instanceof Error ? err.message : 'Could not sync' }))
+      const message = err instanceof Error ? err.message : FALLBACK_ERROR
+      const position = await readSyncPosition(store)
+      setStatus((s) => failedStatus(s, message, position))
     } finally {
       running.current = false
       if (again.current) {

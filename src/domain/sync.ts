@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { BabyEvent } from './events'
 import { isSharedKey, SHARED_KEYS, SharedSetting } from './sharedSettings'
 import type { SqliteEventStore } from './store'
+import type { SyncPosition, SyncResult } from './sync.model'
 
 // Everything from the server is checked before it touches the phone's database.
 const PushResponse = z.object({ household: z.string().min(1), stored: z.number().int(), removed: z.number().int() })
@@ -20,13 +21,6 @@ const SettingsResponse = z.object({
 /** One backend call by operation id; throws when the server says no. */
 export type Call = (operationId: string, body: unknown) => Promise<unknown>
 
-interface SyncResult {
-  pushed: number
-  pulled: number
-  /** The family changed the baby's name, birth date or goal: the screen needs to read them again. */
-  settingsChanged: boolean
-}
-
 const BATCH = 200
 // A guard against a server that never says "no more", not a limit anyone should reach.
 const MAX_ROUNDS = 100
@@ -36,6 +30,9 @@ class HouseholdChanged extends Error {}
 interface State {
   household: string | undefined
   seq: number
+  /** Diagnostics only: ids uploaded in this run, so their echo from the server is not counted as news. */
+  sentIds: Set<string>
+  fromOthers: number
 }
 
 /** The first answer names the phone's household; a different one later means it was moved. */
@@ -58,6 +55,7 @@ async function push(store: SqliteEventStore, call: Call, state: State, rounds = 
   const res = PushResponse.parse(await call('pushChanges', { events: batch.events, deleted: batch.deleted }))
   await adopt(store, state, res.household)
   await store.markSynced(batch.sent)
+  for (const { id } of batch.sent) state.sentIds.add(id)
   return batch.sent.length + (rounds > 1 ? await push(store, call, state, rounds - 1) : 0)
 }
 
@@ -65,17 +63,16 @@ async function pull(store: SqliteEventStore, call: Call, state: State, rounds = 
   const res = PullResponse.parse(await call('pullChanges', { since: state.seq }))
   await adopt(store, state, res.household)
   const applied = await store.applyRemote(res.changes)
+  state.fromOthers += res.changes.filter((c) => !state.sentIds.has(c.event.id)).length
   state.seq = res.seq
   await store.setSyncState(res.household, state.seq)
   return applied + (res.more && rounds > 1 ? await pull(store, call, state, rounds - 1) : 0)
 }
 
 async function run(store: SqliteEventStore, call: Call): Promise<SyncResult> {
-  const result: SyncResult = { pushed: 0, pulled: 0, settingsChanged: false }
-  const state = await store.syncState()
-
-  result.pushed = await push(store, call, state)
-  result.pulled = await pull(store, call, state)
+  const state: State = { ...(await store.syncState()), sentIds: new Set(), fromOthers: 0 }
+  const pushed = await push(store, call, state)
+  const pulled = await pull(store, call, state)
 
   const outgoing = await store.pendingSettings()
   const settings = SettingsResponse.parse(await call('syncSettings', { changes: outgoing.changes, keys: [...SHARED_KEYS] }))
@@ -83,8 +80,19 @@ async function run(store: SqliteEventStore, call: Call): Promise<SyncResult> {
   const known = settings.settings.filter((s) => isSharedKey(s.key)).map((s) => SharedSetting.parse(s))
   await adopt(store, state, settings.household)
   await store.markSettingsSynced(outgoing.sent)
-  result.settingsChanged = await store.applyRemoteSettings(known)
-  return result
+  const settingsChanged = await store.applyRemoteSettings(known)
+  const waiting = await store.pendingCount()
+  return { pushed, pulled, fromOthers: state.fromOthers, settingsChanged, waiting, seq: state.seq, household: state.household }
+}
+
+/** The waiting count and stored position, for showing after a failed run; undefined if even that cannot be read. */
+export async function readSyncPosition(store: Pick<SqliteEventStore, 'pendingCount' | 'syncState'>): Promise<SyncPosition | undefined> {
+  try {
+    const { household, seq } = await store.syncState()
+    return { waiting: await store.pendingCount(), seq, household }
+  } catch {
+    return undefined
+  }
 }
 
 /**

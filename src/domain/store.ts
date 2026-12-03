@@ -100,6 +100,7 @@ const MARK_SEED_APPLIED_SQL = 'INSERT OR IGNORE INTO seed_applied (id, applied_a
 const RESTORE_OPTION_SQL = 'INSERT OR IGNORE INTO option_list (list, value, sort) VALUES (?, ?, ?)'
 const DELETE_SENT_SQL = 'DELETE FROM sync_pending WHERE n = ? AND id = ?'
 const GET_PENDING_FOR_EVENT_SQL = 'SELECT n FROM sync_pending WHERE id = ?'
+const COUNT_PENDING_SQL = 'SELECT COUNT(*) AS waiting FROM sync_pending'
 const DELETE_EVENT_SQL = 'DELETE FROM events WHERE id = ?'
 const MARK_SETTING_SYNCED_SQL = 'UPDATE shared_setting SET synced = ? WHERE key = ? AND version = ?'
 const GET_SETTING_DIRTY_SQL = 'SELECT version > synced AS dirty FROM shared_setting WHERE key = ?'
@@ -494,6 +495,12 @@ export class SqliteEventStore implements EventStore {
       }
     }
     return batch
+  }
+
+  /** How many local changes are still queued for upload. */
+  async pendingCount(): Promise<number> {
+    const [row] = await this.db.query<{ waiting: number }>(COUNT_PENDING_SQL)
+    return Number(row?.waiting ?? 0)
   }
 
   /** Clears what the server has taken. A row that changed since it was read has a new number and stays. */

@@ -159,6 +159,12 @@ main {
   line-height: 24px;
 }
 
+/* Sync diagnostics on the Family card: long ids and errors wrap on a narrow phone. */
+.sync-diagnostics {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+
 .card-foot {
   display: flex;
   align-items: center;
