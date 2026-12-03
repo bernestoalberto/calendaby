@@ -1,0 +1,476 @@
+import { useState, type ReactNode } from 'react'
+import type { ActivityType } from '../domain/activities'
+import { bodyUnits } from '../domain/growth'
+import { elapsed, lastSide, switchSide, toggle, EMPTY_TIMER, type NursingTimer, type Side } from '../domain/nursing'
+import type { ListId } from '../domain/options'
+import type { SleepSession } from '../domain/summary'
+import type { VaccineType } from '../domain/vaccines'
+import type { When } from '../domain/when'
+import { Badge, Segmented, TagChips } from './controls'
+import { BottleIcon, BreastIcon, ClockIcon, DiaperIcon, FaceIcon, MinusIcon, PauseIcon, PillIcon, PlayIcon, PlusIcon, PumpIcon, RulerIcon, StopIcon, SwapIcon } from './icons'
+import { clock } from './kinds'
+import { sleepRangeOk, type LogForm, type LogTab } from './logDrafts'
+import { MeasureFields } from './MeasureFields'
+import { duration, OZ, stopwatch, type Unit } from './time'
+import { WhenField } from './WhenField'
+
+// Kept out of render so the components stay pure.
+const nowMs = () => Date.now()
+
+const STEP = { oz: 0.5, ml: 10 }
+const MAX = { oz: 12, ml: 360 }
+
+/** What every card on the Log screen can read and change. */
+export interface LogCardProps {
+  baby: string
+  now: number
+  unit: Unit
+  /** The editable lists (tags, medicines, preset amounts and durations), read from the database. */
+  lists: Record<ListId, string[]>
+  form: LogForm
+  set: (patch: Partial<LogForm>) => void
+  activityTypes: ActivityType[]
+  vaccineTypes: VaccineType[]
+  onAddActivityType: (label: string) => Promise<ActivityType | undefined>
+  onAddVaccineType: (label: string) => Promise<VaccineType | undefined>
+  onUnit: (u: Unit) => void
+  timer: NursingTimer
+  onTimer: (t: NursingTimer) => void
+  asleep: boolean
+  current?: SleepSession
+  awakeSince?: number
+  onToggleSleep: () => void
+  pastSleep: {
+    fell: When | null
+    woke: When | null
+    fellAt: number | undefined
+    wokeAt: number | undefined
+    onFell: (value: When | null) => void
+    onWoke: (value: When | null) => void
+    agoChoices: number[]
+    /** Changes after a save, so the fields start over. */
+    round: number
+  }
+}
+
+function CardTitle({ tone, icon, children }: Readonly<{ tone: 'lilac' | 'sage'; icon: ReactNode; children: ReactNode }>) {
+  return (
+    <h3>
+      <span className={`round-icon ${tone} small`}>{icon}</span>
+      {children}
+    </h3>
+  )
+}
+
+/** A row of one-choice chips. */
+function Chips<T extends string | number>({ options, value, onPick, label }: Readonly<{ options: { value: T; label: string }[]; value: T | null; onPick: (value: T) => void; label?: string }>) {
+  return (
+    <div className="chips" role={label ? 'group' : undefined} aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" aria-pressed={value === o.value} className={value === o.value ? 'chip on' : 'chip'} onClick={() => onPick(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function TextField({ label, value, onChange, placeholder, inputMode, maxLength }: Readonly<{ label: string; value: string; onChange: (value: string) => void; placeholder?: string; inputMode?: 'decimal' | 'numeric'; maxLength?: number }>) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <input inputMode={inputMode} value={value} maxLength={maxLength} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  )
+}
+
+function NoteField({ form, set, placeholder }: Readonly<Pick<LogCardProps, 'form' | 'set'> & { placeholder?: string }>) {
+  return (
+    <label className="field">
+      <span className="field-label">Optional note</span>
+      <textarea rows={2} value={form.note} placeholder={placeholder} onChange={(e) => set({ note: e.target.value })} />
+    </label>
+  )
+}
+
+/** The box under a list for a choice that is not on it yet. */
+function AddOwn({ label, placeholder, onAdd }: Readonly<{ label: string; placeholder: string; onAdd: (text: string) => Promise<void> }>) {
+  const [text, setText] = useState('')
+  return (
+    <form
+      className="row-field"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void onAdd(text).then(() => setText(''))
+      }}
+    >
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} aria-label={label} />
+      <button type="submit" className="chip-button" disabled={!text.trim()}>
+        Add
+      </button>
+    </form>
+  )
+}
+
+function TagsCard({ title, options, form, set, placeholder }: Readonly<Pick<LogCardProps, 'form' | 'set'> & { title: string; options: string[]; placeholder: string }>) {
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h3>{title}</h3>
+        <span className="muted small">Tap to toggle</span>
+      </div>
+      <TagChips options={options} value={form.tags} onChange={(tags) => set({ tags })} />
+      <NoteField form={form} set={set} placeholder={placeholder} />
+    </section>
+  )
+}
+
+function sideNote(running: boolean, last: boolean): string {
+  if (running) return 'Running'
+  return last ? 'Last used side' : 'Ready'
+}
+
+function NursingSide({ side, timer, now, onTimer }: Readonly<{ side: Side; timer: NursingTimer; now: number; onTimer: (t: NursingTimer) => void }>) {
+  const running = timer.running === side
+  return (
+    <div className={running ? 'side running' : 'side'}>
+      <span className="side-label">{side === 'left' ? 'LEFT BREAST' : 'RIGHT BREAST'}</span>
+      <span className="timer-num">{stopwatch(elapsed(timer, side, now))}</span>
+      <button type="button" className={running ? 'pill primary' : 'pill quiet'} onClick={() => onTimer(toggle(timer, side, nowMs()))}>
+        {running ? <PauseIcon width={20} height={20} /> : <PlayIcon width={20} height={20} />}
+        {running ? 'Pause' : 'Start'}
+      </button>
+      <span className="side-note">{sideNote(running, lastSide(timer) === side)}</span>
+    </div>
+  )
+}
+
+function NursingCard({ baby, now, lists, form, set, timer, onTimer }: Readonly<LogCardProps>) {
+  return (
+    <>
+      <section className="card">
+        <div className="card-head">
+          <CardTitle tone="lilac" icon={<BreastIcon />}>
+            Nursing Stopwatch
+          </CardTitle>
+          <Badge tone="lilac">Total: {stopwatch(elapsed(timer, 'left', now) + elapsed(timer, 'right', now))}</Badge>
+        </div>
+        <div className="sides">
+          <NursingSide side="left" timer={timer} now={now} onTimer={onTimer} />
+          <NursingSide side="right" timer={timer} now={now} onTimer={onTimer} />
+        </div>
+        <div className="card-foot">
+          <button type="button" className="chip-button" onClick={() => onTimer(switchSide(timer, nowMs()))}>
+            <SwapIcon width={16} height={16} /> Switch Side
+          </button>
+          <button type="button" className="link muted" onClick={() => onTimer(EMPTY_TIMER)}>
+            Reset Timers
+          </button>
+        </div>
+      </section>
+
+      <TagsCard title="Symptoms & Tags" options={lists.feedTags} form={form} set={set} placeholder={`e.g. ${baby} latched well, drifted off quickly…`} />
+    </>
+  )
+}
+
+const other = (unit: Unit): Unit => (unit === 'oz' ? 'ml' : 'oz')
+
+/** The same bottle in the other unit, rounded to what the stepper can show. */
+function convert(amount: number, to: Unit): number {
+  return to === 'oz' ? Math.round((amount / OZ) * 2) / 2 : Math.round((amount * OZ) / 5) * 5
+}
+
+function equivalent(amount: number | null, unit: Unit): string {
+  if (amount === null) return `switch to ${unit === 'oz' ? 'mL' : 'oz'}`
+  return unit === 'oz' ? `~${Math.round(amount * OZ)} ml` : `~${(amount / OZ).toFixed(1)} oz`
+}
+
+function shownAmount(amount: number | null, unit: Unit): string | number {
+  if (amount === null) return '–'
+  return unit === 'oz' ? amount.toFixed(1) : amount
+}
+
+function BottleStepper({ unit, presets, form, set, onUnit }: Readonly<Pick<LogCardProps, 'unit' | 'form' | 'set' | 'onUnit'> & { presets: number[] }>) {
+  const middle = presets[Math.floor(presets.length / 2)] ?? STEP[unit]
+  const step = (by: number) => set({ amount: Math.min(MAX[unit], Math.max(0, (form.amount ?? middle) + by)) })
+
+  function switchUnit() {
+    if (form.amount !== null) set({ amount: convert(form.amount, other(unit)) })
+    onUnit(other(unit))
+  }
+
+  return (
+    <div className="stepper">
+      <button type="button" aria-label="Less" onClick={() => step(-STEP[unit])}>
+        <MinusIcon />
+      </button>
+      <div>
+        <span className="stepper-num">
+          {shownAmount(form.amount, unit)}
+          <small>{unit === 'oz' ? 'oz' : 'mL'}</small>
+        </span>
+        <button type="button" className="unit-switch" onClick={switchUnit}>
+          {equivalent(form.amount, unit)}
+        </button>
+      </div>
+      <button type="button" aria-label="More" onClick={() => step(STEP[unit])}>
+        <PlusIcon />
+      </button>
+    </div>
+  )
+}
+
+function BottleCard({ baby, unit, lists, form, set, onUnit }: Readonly<LogCardProps>) {
+  const presets = (unit === 'oz' ? lists.amountsOz : lists.amountsMl).map(Number)
+  return (
+    <>
+      <section className="card">
+        <div className="card-head">
+          <CardTitle tone="sage" icon={<BottleIcon />}>
+            Bottle Feed
+          </CardTitle>
+          <Segmented
+            variant="mini"
+            value={form.milk}
+            onChange={(milk) => set({ milk })}
+            options={[
+              { value: 'breastmilk', label: 'Breast Milk' },
+              { value: 'formula', label: 'Formula' },
+            ]}
+          />
+        </div>
+        <BottleStepper unit={unit} presets={presets} form={form} set={set} onUnit={onUnit} />
+        <div className="presets">
+          {presets.map((v) => (
+            <button key={v} type="button" aria-pressed={form.amount === v} onClick={() => set({ amount: v })}>
+              {v}
+              {unit === 'oz' ? 'oz' : ''}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <TagsCard title="Symptoms & Tags" options={lists.feedTags} form={form} set={set} placeholder={`e.g. ${baby} burped twice, drifted off quickly…`} />
+    </>
+  )
+}
+
+/** How long the baby has been asleep or up, and the button that changes it. */
+function SleepNow({ baby, now, asleep, current, awakeSince, onToggleSleep }: Readonly<LogCardProps>) {
+  const since = asleep && current ? current.start : undefined
+  const upSince = since === undefined ? awakeSince : undefined
+  const from = since ?? upSince
+  let line = 'Tap Fell asleep, then pick the time'
+  if (since !== undefined) line = `${baby} fell asleep at ${clock(since)}`
+  else if (upSince !== undefined) line = `Up since ${clock(upSince)}`
+  return (
+    <section className="card sleep-card">
+      <p className="side-label">{asleep ? 'SLEEPING' : 'AWAKE'}</p>
+      <span className="timer-num big">{from === undefined ? '00:00' : stopwatch(now - from)}</span>
+      <p className="muted">{line}</p>
+      <button type="button" className={asleep ? 'pill sage wide' : 'pill primary wide'} onClick={onToggleSleep}>
+        {asleep ? <StopIcon width={20} height={20} /> : <PlayIcon width={20} height={20} />}
+        {asleep ? 'Woke up' : 'Fell asleep'}
+      </button>
+    </section>
+  )
+}
+
+/** What the two times add up to, or why they cannot be saved. */
+function PastSleepLength({ fellAt, wokeAt, now }: Readonly<{ fellAt: number | undefined; wokeAt: number | undefined; now: number }>) {
+  if (fellAt === undefined || wokeAt === undefined) return null
+  if (sleepRangeOk(fellAt, wokeAt, now)) return <p className="muted">{duration(wokeAt - fellAt)} of sleep</p>
+  return (
+    <p className="field-error" role="alert">
+      Wake-up has to be after falling asleep, and not in the future.
+    </p>
+  )
+}
+
+function SleepCards(p: Readonly<LogCardProps>) {
+  const { fell, woke, fellAt, wokeAt, onFell, onWoke, agoChoices, round } = p.pastSleep
+  return (
+    <>
+      <SleepNow {...p} />
+      <section className="card">
+        <div className="card-head">
+          <CardTitle tone="lilac" icon={<ClockIcon />}>
+            Add a past sleep
+          </CardTitle>
+        </div>
+        <WhenField key={`fell-${round}`} label="Fell asleep" value={fell} at={fellAt} now={p.now} onChange={onFell} />
+        <WhenField key={`woke-${round}`} label="Woke up" value={woke} at={wokeAt} now={p.now} onChange={onWoke} ago={agoChoices} anyDay />
+        <PastSleepLength fellAt={fellAt} wokeAt={wokeAt} now={p.now} />
+      </section>
+    </>
+  )
+}
+
+const CONTENTS = [
+  { value: 'wet', label: 'Wet' },
+  { value: 'dirty', label: 'Dirty' },
+  { value: 'both', label: 'Wet & Dirty' },
+] as const
+
+function DiaperCard({ lists, form, set }: Readonly<LogCardProps>) {
+  return (
+    <>
+      <section className="card">
+        <div className="card-head">
+          <CardTitle tone="sage" icon={<DiaperIcon />}>
+            Diaper Change
+          </CardTitle>
+        </div>
+        <div className="choice-grid">
+          {CONTENTS.map((c) => (
+            <button key={c.value} type="button" aria-pressed={form.contents === c.value} onClick={() => set({ contents: c.value })}>
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </section>
+      <TagsCard title="Details" options={lists.diaperTags} form={form} set={set} placeholder="e.g. Mild redness, applied cream" />
+    </>
+  )
+}
+
+function MedCard({ lists, form, set }: Readonly<LogCardProps>) {
+  return (
+    <section className="card">
+      <div className="card-head">
+        <CardTitle tone="lilac" icon={<PillIcon />}>
+          Medicine
+        </CardTitle>
+      </div>
+      <Chips options={lists.meds.map((m) => ({ value: m, label: m }))} value={form.med} onPick={(med) => set({ med })} />
+      <TextField label="Name" value={form.med} onChange={(med) => set({ med })} />
+      <TextField label="Dose in ml (optional)" inputMode="decimal" value={form.dose} onChange={(dose) => set({ dose })} placeholder="2.5" />
+      <NoteField form={form} set={set} placeholder="e.g. Temp 100.2°F before dose" />
+    </section>
+  )
+}
+
+function ActivityCard({ lists, form, set, activityTypes, onAddActivityType }: Readonly<LogCardProps>) {
+  return (
+    <section className="card">
+      <div className="card-head">
+        <CardTitle tone="sage" icon={<FaceIcon />}>
+          Activity
+        </CardTitle>
+      </div>
+      <Chips options={activityTypes.map((t) => ({ value: t.id, label: t.label }))} value={form.activity} onPick={(activity) => set({ activity })} />
+      <div className="presets">
+        {lists.durations.map(Number).map((m) => (
+          <button key={m} type="button" aria-pressed={form.minutes === String(m)} onClick={() => set({ minutes: String(m) })}>
+            {m}m
+          </button>
+        ))}
+      </div>
+      <TextField label="Minutes (optional)" inputMode="numeric" value={form.minutes} onChange={(minutes) => set({ minutes })} placeholder="5" />
+      <NoteField form={form} set={set} placeholder="e.g. Lifted her head the whole time" />
+      <AddOwn
+        label="New activity"
+        placeholder="Add your own, e.g. Music time"
+        onAdd={async (text) => {
+          const added = await onAddActivityType(text)
+          if (added) set({ activity: added.id })
+        }}
+      />
+    </section>
+  )
+}
+
+const PUMP_SIDES = [
+  { value: 'left', label: 'Left' },
+  { value: 'right', label: 'Right' },
+  { value: 'both', label: 'Both' },
+] as const
+
+function PumpCard({ unit, form, set }: Readonly<LogCardProps>) {
+  return (
+    <section className="card">
+      <div className="card-head">
+        <CardTitle tone="lilac" icon={<PumpIcon />}>
+          Pumping
+        </CardTitle>
+      </div>
+      <TextField label={`Amount (${unit})`} inputMode="decimal" value={form.pumpAmount} onChange={(pumpAmount) => set({ pumpAmount })} placeholder={unit === 'oz' ? '4' : '120'} />
+      <Chips options={[...PUMP_SIDES]} value={form.pumpSide} onPick={(side) => set({ pumpSide: form.pumpSide === side ? null : side })} />
+      <TextField label="Minutes (optional)" inputMode="numeric" value={form.minutes} onChange={(minutes) => set({ minutes })} placeholder="20" />
+      <NoteField form={form} set={set} />
+    </section>
+  )
+}
+
+function GrowthCard({ unit, form, set }: Readonly<LogCardProps>) {
+  return (
+    <section className="card">
+      <div className="card-head">
+        <CardTitle tone="sage" icon={<RulerIcon />}>
+          Growth
+        </CardTitle>
+      </div>
+      <MeasureFields text={form.growth} units={bodyUnits(unit)} onChange={(growth) => set({ growth })} />
+      <NoteField form={form} set={set} placeholder="At the pediatrician, after a feed…" />
+    </section>
+  )
+}
+
+const DOSES = [1, 2, 3, 4, 5].map((n) => ({ value: n, label: `Dose ${n}` }))
+
+function VaccineCard({ form, set, vaccineTypes, onAddVaccineType }: Readonly<LogCardProps>) {
+  return (
+    <section className="card">
+      <div className="card-head">
+        <CardTitle tone="sage" icon={<PillIcon />}>
+          Vaccine given
+        </CardTitle>
+      </div>
+      <Chips options={vaccineTypes.map((t) => ({ value: t.id, label: t.label }))} value={form.vaccine} onPick={(vaccine) => set({ vaccine })} />
+      <Chips label="Dose number (optional)" options={DOSES} value={form.vaccineDose} onPick={(dose) => set({ vaccineDose: form.vaccineDose === dose ? null : dose })} />
+      <TextField label="Where (optional)" value={form.place} maxLength={80} onChange={(place) => set({ place })} placeholder="Dr Lee's office" />
+      <TextField label="Lot number (optional)" value={form.lot} maxLength={40} onChange={(lot) => set({ lot })} />
+      <NoteField form={form} set={set} placeholder="Slight fever that evening…" />
+      <p className="muted small">This is your own record. Ask your pediatrician what is due.</p>
+      <AddOwn
+        label="New vaccine"
+        placeholder="Add your own, e.g. Yellow fever"
+        onAdd={async (text) => {
+          const added = await onAddVaccineType(text)
+          if (added) set({ vaccine: added.id })
+        }}
+      />
+    </section>
+  )
+}
+
+function NoteCard({ form, set }: Readonly<LogCardProps>) {
+  return (
+    <section className="card">
+      <label className="field">
+        <span className="field-label">Note</span>
+        <textarea rows={4} value={form.note} onChange={(e) => set({ note: e.target.value })} placeholder="Rash on left cheek, extra fussy after lunch…" autoFocus />
+      </label>
+    </section>
+  )
+}
+
+const CARDS: Record<LogTab, (props: Readonly<LogCardProps>) => ReactNode> = {
+  feed: BottleCard,
+  breast: NursingCard,
+  sleep: SleepCards,
+  diaper: DiaperCard,
+  med: MedCard,
+  activity: ActivityCard,
+  pump: PumpCard,
+  growth: GrowthCard,
+  vaccine: VaccineCard,
+  note: NoteCard,
+}
+
+/** The cards for the chosen tab. */
+export function LogCards({ tab, ...props }: Readonly<LogCardProps & { tab: LogTab }>) {
+  const Cards = CARDS[tab]
+  return <Cards {...props} />
+}

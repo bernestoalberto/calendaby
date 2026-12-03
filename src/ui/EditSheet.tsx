@@ -2,10 +2,13 @@ import { useState } from 'react'
 import { activityLabel, type ActivityType } from '../domain/activities'
 import { DraftEventSchema, type BabyEvent, type DraftEvent } from '../domain/events'
 import { bodyUnits, EMPTY_MEASURE_TEXT, measureDraft, measureInputText, type MeasureText } from '../domain/growth'
+import { sleepTimeProblem } from '../domain/sleepWhen'
+import { resolveWhen, type When } from '../domain/when'
 import { Sheet } from './controls'
 import { eventHeading } from './kinds'
 import { MeasureFields } from './MeasureFields'
-import { fromLocalInput, OZ, toLocalInput, type Unit } from './time'
+import { OZ, type Unit } from './time'
+import { WhenField } from './WhenField'
 
 export interface EventEdit {
   id: string
@@ -15,6 +18,7 @@ export interface EventEdit {
 interface Props {
   /** One entry, or the start and end of a sleep. */
   events: BabyEvent[]
+  now: number
   unit: Unit
   types: ActivityType[]
   onSave: (edits: EventEdit[]) => Promise<string | undefined>
@@ -41,9 +45,11 @@ function SideSelect({ value, onChange }: Readonly<{ value: string; onChange: (si
   )
 }
 
-export function EditSheet({ events, unit, types, onSave, onClose }: Readonly<Props>) {
+export function EditSheet({ events, now, unit, types, onSave, onClose }: Readonly<Props>) {
   const [first] = events
-  const [times, setTimes] = useState(() => events.map((e) => toLocalInput(e.at)))
+  // An untouched time keeps the exact moment, seconds and all.
+  const [whens, setWhens] = useState<When[]>(() => events.map((e) => ({ at: e.at })))
+  const times = events.map((e, i) => resolveWhen(whens[i], now, { day: e.at }))
   const [note, setNote] = useState(first.note ?? '')
   const [amount, setAmount] = useState(first.kind === 'feed' ? toDisplay(first.amountMl, unit) : '')
   const [method, setMethod] = useState(first.kind === 'feed' ? first.method : 'bottle')
@@ -72,7 +78,7 @@ export function EditSheet({ events, unit, types, onSave, onClose }: Readonly<Pro
   function build(): EventEdit[] | string {
     const edits: EventEdit[] = []
     for (const [i, e] of events.entries()) {
-      const at = fromLocalInput(times[i])
+      const at = times[i]
       if (at === undefined) return 'Enter a valid time'
       let draft: Record<string, unknown> = { ...toDraft(e), at }
       if (i === 0) {
@@ -101,6 +107,9 @@ export function EditSheet({ events, unit, types, onSave, onClose }: Readonly<Pro
       if (!parsed.success) return parsed.error.issues[0]?.message ?? 'Check the values'
       edits.push({ id: e.id, draft: parsed.data })
     }
+    const startAt = edits.find((e) => e.draft.kind === 'sleep' && e.draft.phase === 'start')?.draft.at
+    const endAt = edits.find((e) => e.draft.kind === 'sleep' && e.draft.phase === 'end')?.draft.at
+    if (startAt !== undefined && endAt !== undefined) return sleepTimeProblem('end', endAt, now, startAt) ?? edits
     return edits
   }
 
@@ -119,17 +128,23 @@ export function EditSheet({ events, unit, types, onSave, onClose }: Readonly<Pro
       title={`Edit ${events.length > 1 || first.kind === 'sleep' ? 'sleep' : eventHeading(first, types).toLowerCase()}`}
       onClose={onClose}
       footer={
-        <button type="button" className="pill primary wide tall" disabled={saving} onClick={() => void save()}>
+        <button type="button" className="pill primary wide tall" disabled={saving || times.includes(undefined)} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save changes'}
         </button>
       }
     >
       <div className="stack">
         {events.map((e, i) => (
-          <label key={e.id} className="field">
-            <span className="field-label">{labels[events.length > 1 && e.kind === 'sleep' ? (e.phase === 'start' ? 0 : 1) : 0]}</span>
-            <input type="datetime-local" value={times[i]} onChange={(ev) => setTimes(times.map((t, j) => (j === i ? ev.target.value : t)))} />
-          </label>
+          <WhenField
+            key={e.id}
+            label={labels[events.length > 1 && e.kind === 'sleep' ? (e.phase === 'start' ? 0 : 1) : 0]}
+            value={whens[i]}
+            at={times[i]}
+            now={now}
+            // No chips here, so the field never goes back to untouched.
+            onChange={(next) => next && setWhens(whens.map((w, j) => (j === i ? next : w)))}
+            anyDay
+          />
         ))}
 
         {first.kind === 'feed' && (

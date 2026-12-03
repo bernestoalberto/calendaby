@@ -11,7 +11,7 @@ export const OPTION_LISTS = [
   { id: 'amountsMl', label: 'Bottle amounts (mL)', hint: 'Quick amounts when units are millilitres', kind: 'number' },
   { id: 'durations', label: 'Durations (minutes)', hint: 'Quick lengths for nursing and pumping', kind: 'number' },
   { id: 'activityMinutes', label: 'Activity minutes', hint: 'One-tap lengths on the Activity tab', kind: 'number' },
-  { id: 'sleepAgo', label: 'Sleep: minutes ago', hint: 'One-tap "fell asleep N min ago" choices when you tap Sleep', kind: 'number' },
+  { id: 'sleepAgo', label: 'Minutes ago', hint: 'One-tap "N min ago" choices when you log something or tap Sleep or Wake', kind: 'number' },
   { id: 'swatches', label: 'Colour swatches', hint: 'Name|#colour, shown in Look & feel', kind: 'swatch' },
 ] as const
 

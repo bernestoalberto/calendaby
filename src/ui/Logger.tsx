@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ActivityType } from '../domain/activities'
 import type { DraftEvent } from '../domain/events'
 import type { VaccineType } from '../domain/vaccines'
+import { resolveWhen, type When } from '../domain/when'
 import { bodyUnits, EMPTY_MEASURE_TEXT, hasMeasure, measureDraft, type MeasureText } from '../domain/growth'
 import { elapsed, lastSide, nursingDraft, switchSide, toggle, EMPTY_TIMER, type NursingTimer, type Side } from '../domain/nursing'
 import type { SleepSession } from '../domain/summary'
@@ -28,7 +29,8 @@ import {
 } from './icons'
 import { clock } from './kinds'
 import { MeasureFields } from './MeasureFields'
-import { duration, fromLocalInput, OZ, stopwatch, toLocalInput, type Unit } from './time'
+import { duration, OZ, stopwatch, type Unit } from './time'
+import { WhenField } from './WhenField'
 
 // Kept out of render so the component stays pure.
 const nowMs = () => Date.now()
@@ -73,14 +75,15 @@ function withNote(tags: string[], note: string): { note?: string } {
 }
 
 export function Logger(p: Props) {
-  const [adjust, setAdjust] = useState(false)
-  const [time, setTime] = useState('')
+  const [when, setWhen] = useState<When | null>(null)
+  const [fell, setFell] = useState<When | null>(null)
+  const [woke, setWoke] = useState<When | null>(null)
+  // Remounts the time fields after a save, so none stays on "Another day".
+  const [round, setRound] = useState(0)
   const [tags, setTags] = useState<string[]>([])
   const [note, setNote] = useState('')
   const [milk, setMilk] = useState<'breastmilk' | 'formula'>('breastmilk')
   const [amount, setAmount] = useState<number | null>(null)
-  const [start, setStart] = useState('')
-  const [end, setEnd] = useState('')
   const [contents, setContents] = useState<'wet' | 'dirty' | 'both' | null>(null)
   const presets = (p.unit === 'oz' ? p.lists.amountsOz : p.lists.amountsMl).map(Number)
   const middle = presets[Math.floor(presets.length / 2)] ?? STEP[p.unit]
@@ -101,9 +104,23 @@ export function Logger(p: Props) {
   const units = bodyUnits(p.unit)
 
   const nursing = nursingDraft(p.timer, p.now)
-  const startMs = fromLocalInput(start)
-  const endMs = fromLocalInput(end)
-  const rangeOk = startMs !== undefined && endMs !== undefined && endMs > startMs && endMs <= p.now + 60_000
+  const agoChoices = p.lists.sleepAgo.map(Number)
+  const stopwatchStart = p.tab === 'breast' ? nursing?.at : undefined
+  const { at, fellAt, wokeAt, rangeOk } = times(p.now)
+
+  /** What the chosen times mean at `now`: the render uses the screen's clock, Save the real one. */
+  function times(now: number) {
+    const wokeAt = resolveWhen(woke, now)
+    const before = wokeAt ?? now
+    // Falling asleep is read back from the wake-up, so an overnight sleep needs no date.
+    const fellAt = fell ? resolveWhen(fell, now, { day: before, notAfter: before }) : undefined
+    return {
+      at: when === null && stopwatchStart !== undefined ? stopwatchStart : resolveWhen(when, now),
+      fellAt,
+      wokeAt,
+      rangeOk: fellAt !== undefined && wokeAt !== undefined && wokeAt > fellAt && wokeAt <= now + 60_000,
+    }
+  }
 
   function reset() {
     setTags([])
@@ -119,9 +136,10 @@ export function Logger(p: Props) {
     setVaccineDose(null)
     setPlace('')
     setLot('')
-    setStart('')
-    setEnd('')
-    setAdjust(false)
+    setWhen(null)
+    setFell(null)
+    setWoke(null)
+    setRound((n) => n + 1)
   }
 
   function switchTab(t: LogTab) {
@@ -130,7 +148,8 @@ export function Logger(p: Props) {
   }
 
   function save() {
-    const at = (adjust && fromLocalInput(time)) || nowMs()
+    const { at, fellAt, wokeAt, rangeOk } = times(nowMs())
+    if (at === undefined) return
     const extra = withNote(tags, note)
     const drafts: DraftEvent[] = []
     if (p.tab === 'feed') {
@@ -140,11 +159,11 @@ export function Logger(p: Props) {
       }
     }
     if (p.tab === 'breast' && nursing) {
-      drafts.push({ ...nursing, ...extra })
+      drafts.push({ ...nursing, at, ...extra })
       p.onTimer(EMPTY_TIMER)
     }
-    if (p.tab === 'sleep' && rangeOk) {
-      drafts.push({ kind: 'sleep', at: startMs, phase: 'start' }, { kind: 'sleep', at: endMs, phase: 'end', ...extra })
+    if (p.tab === 'sleep' && rangeOk && fellAt !== undefined && wokeAt !== undefined) {
+      drafts.push({ kind: 'sleep', at: fellAt, phase: 'start' }, { kind: 'sleep', at: wokeAt, phase: 'end', ...extra })
     }
     if (p.tab === 'diaper' && contents) drafts.push({ kind: 'diaper', at, contents, ...extra })
     if (p.tab === 'med') {
@@ -177,7 +196,7 @@ export function Logger(p: Props) {
     reset()
   }
 
-  const canSave =
+  const filled =
     (p.tab === 'feed' && amount !== null) ||
     (p.tab === 'breast' && nursing !== undefined) ||
     (p.tab === 'sleep' && rangeOk) ||
@@ -188,6 +207,7 @@ export function Logger(p: Props) {
     (p.tab === 'pump' && (Number(pumpAmount) > 0 || toMinutes(minutes) !== undefined)) ||
     (p.tab === 'growth' && hasMeasure(growth, units)) ||
     (p.tab === 'vaccine' && chosenVaccine !== undefined)
+  const canSave = filled && at !== undefined
 
   const saveLabel = { feed: 'Save Bottle', breast: 'Save Nursing', sleep: 'Save Sleep', diaper: 'Save Diaper', med: 'Save Medicine', note: 'Save Note', activity: 'Save Activity', pump: 'Save Pump', growth: 'Save Growth', vaccine: 'Save Vaccine' }[p.tab]
   const awake = p.awakeSince !== undefined ? `Awake ${duration(p.now - p.awakeSince)}` : undefined
@@ -231,6 +251,22 @@ export function Logger(p: Props) {
           ]}
         />
       </div>
+
+      {p.tab !== 'sleep' && (
+        <section className="card">
+          <WhenField
+            key={round}
+            label={p.tab === 'breast' ? 'Started' : 'Time'}
+            value={when}
+            at={at}
+            now={p.now}
+            onChange={setWhen}
+            ago={agoChoices}
+            untouched={stopwatchStart !== undefined ? 'Stopwatch start' : 'Now'}
+            anyDay
+          />
+        </section>
+      )}
 
       {p.tab === 'breast' && (
         <>
@@ -358,16 +394,14 @@ export function Logger(p: Props) {
                 Add a past sleep
               </h3>
             </div>
-            <label className="row-field">
-              <span>Fell asleep</span>
-              <input type="datetime-local" value={start} max={toLocalInput(p.now)} onChange={(e) => setStart(e.target.value)} />
-            </label>
-            <label className="row-field">
-              <span>Woke up</span>
-              <input type="datetime-local" value={end} max={toLocalInput(p.now)} onChange={(e) => setEnd(e.target.value)} />
-            </label>
-            {start && end && !rangeOk && <p className="field-error">Wake-up has to be after falling asleep, and not in the future.</p>}
-            {rangeOk && <p className="muted">{duration(endMs - startMs)} of sleep</p>}
+            <WhenField key={`fell-${round}`} label="Fell asleep" value={fell} at={fellAt} now={p.now} onChange={setFell} />
+            <WhenField key={`woke-${round}`} label="Woke up" value={woke} at={wokeAt} now={p.now} onChange={setWoke} ago={agoChoices} anyDay />
+            {fellAt !== undefined && wokeAt !== undefined && !rangeOk && (
+              <p className="field-error" role="alert">
+                Wake-up has to be after falling asleep, and not in the future.
+              </p>
+            )}
+            {rangeOk && fellAt !== undefined && wokeAt !== undefined && <p className="muted">{duration(wokeAt - fellAt)} of sleep</p>}
           </section>
         </>
       )}
@@ -592,28 +626,6 @@ export function Logger(p: Props) {
       )}
 
       <div className="save-bar">
-        {p.tab !== 'sleep' && (
-          <div className="save-time">
-            <span>
-              <ClockIcon width={18} height={18} />
-              {adjust ? (
-                <input type="datetime-local" value={time} max={toLocalInput(p.now)} onChange={(e) => setTime(e.target.value)} aria-label="When" />
-              ) : (
-                <>Logged at {p.tab === 'breast' && nursing ? clock(nursing.at) : `${clock(p.now)} (Now)`}</>
-              )}
-            </span>
-            <button
-              type="button"
-              className="link strong underline"
-              onClick={() => {
-                setTime(toLocalInput(p.now))
-                setAdjust((a) => !a)
-              }}
-            >
-              {adjust ? 'Use now' : 'Adjust Time'}
-            </button>
-          </div>
-        )}
         <button type="button" className="pill primary wide tall" disabled={!canSave} onClick={save}>
           <CheckIcon width={20} height={20} /> {saveLabel}
         </button>

@@ -399,7 +399,8 @@ main {
 .field input,
 .field select,
 .field textarea,
-.row-field input {
+.row-field input,
+.when-row input {
   width: 100%;
   padding: 12px 14px;
   border: 1.5px solid transparent;
@@ -425,7 +426,8 @@ main {
 .field input:focus,
 .field select:focus,
 .field textarea:focus,
-.row-field input:focus {
+.row-field input:focus,
+.when-row input:focus {
   border-color: var(--primary-2);
   outline: none;
 }
@@ -1202,6 +1204,45 @@ main {
   color: var(--on-lilac);
 }
 
+/* Time choices wrap rather than share five columns, and are tall enough for a thumb. */
+.presets.when-chips {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+}
+
+.presets.when-chips button {
+  flex: 1 0 auto;
+  min-height: 48px;
+  padding: 0 14px;
+}
+
+.when + .when {
+  margin-top: 16px;
+}
+
+.when-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.when-row label {
+  min-width: 7rem;
+  font-weight: 600;
+}
+
+.when-row input {
+  flex: 1 1 8rem;
+  min-width: 0;
+  min-height: 48px;
+}
+
+.when-day {
+  min-height: 48px;
+}
+
 .sleep-card {
   display: grid;
   justify-items: center;
@@ -1241,34 +1282,6 @@ main {
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(16px);
   box-shadow: var(--shadow-up);
-}
-
-.save-time {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 4px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.save-time > span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.save-time svg {
-  color: var(--primary-2);
-}
-
-.save-time input {
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--oat);
-  font-size: 15px;
 }
 
 /* Timeline */

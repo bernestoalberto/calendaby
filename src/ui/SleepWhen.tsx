@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { minutesAgo, sleepTimeProblem, type SleepPhase } from '../domain/sleepWhen'
+import { resolveWhen, type When } from '../domain/when'
 import { Sheet } from './controls'
 import { CheckIcon } from './icons'
 import { clock } from './kinds'
-import { duration, fromLocalInput, toLocalInput } from './time'
+import { dayWord, duration } from './time'
+import { WhenField } from './WhenField'
 
 interface Props {
   phase: SleepPhase
@@ -19,9 +21,11 @@ interface Props {
 
 /** Asks when the baby fell asleep or woke, in the same step as tapping Sleep or Wake. */
 export function SleepWhen(p: Readonly<Props>) {
-  const [time, setTime] = useState(toLocalInput(p.now))
-  const at = fromLocalInput(time)
+  const [when, setWhen] = useState<When | null>(null)
+  const at = resolveWhen(when, p.now)
   const problem = sleepTimeProblem(p.phase, at, p.now, p.startedAt)
+  const usable = problem === undefined ? at : undefined
+  const day = usable === undefined ? 'today' : dayWord(usable, p.now)
   const verb = p.phase === 'start' ? 'fell asleep' : 'woke up'
   const choices = p.agoChoices.filter((m) => sleepTimeProblem(p.phase, minutesAgo(p.now, m), p.now, p.startedAt) === undefined)
 
@@ -30,8 +34,8 @@ export function SleepWhen(p: Readonly<Props>) {
       title={p.phase === 'start' ? `${p.baby} fell asleep` : `${p.baby} woke up`}
       onClose={p.onClose}
       footer={
-        <button type="button" className="pill primary wide tall" disabled={problem !== undefined} onClick={() => at !== undefined && p.onPick(at)}>
-          <CheckIcon width={20} height={20} /> Save {verb} at {at !== undefined && problem === undefined ? clock(at) : '…'}
+        <button type="button" className="pill primary wide tall" disabled={usable === undefined} onClick={() => usable !== undefined && p.onPick(usable)}>
+          <CheckIcon width={20} height={20} /> Save {verb} {day === 'today' ? '' : `${day} `}at {usable !== undefined ? clock(usable) : '…'}
         </button>
       }
     >
@@ -47,11 +51,8 @@ export function SleepWhen(p: Readonly<Props>) {
             </button>
           ))}
         </div>
-        <label className="row-field">
-          <span>Or pick the time</span>
-          <input type="datetime-local" value={time} max={toLocalInput(p.now)} onChange={(e) => setTime(e.target.value)} />
-        </label>
-        {problem && time && (
+        <WhenField label="Or pick the time" value={when} at={at} now={p.now} onChange={setWhen} anyDay />
+        {problem && at !== undefined && (
           <p className="field-error" role="alert">
             {problem}
           </p>

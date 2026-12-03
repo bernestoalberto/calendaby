@@ -1098,7 +1098,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         />
       )}
 
-      {editing && <EditSheet events={editing} unit={unit} types={activityTypes} onSave={saveEdit} onClose={() => setEditing(null)} />}
+      {editing && <EditSheet events={editing} now={now} unit={unit} types={activityTypes} onSave={saveEdit} onClose={() => setEditing(null)} />}
 
       {sheet === 'handoff' && (
         <Sheet

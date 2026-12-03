@@ -9,6 +9,15 @@ export function toLocalInput(ms: number): string {
 /** The calendar day on the parent's clock as YYYY-MM-DD. `toISOString()` gives the UTC day, which is tomorrow's date for an evening entry west of UTC. */
 export const localDay = (ms: number): string => toLocalInput(ms).slice(0, 10)
 
+/** Says which day a bare clock time landed on, so a guessed day is never hidden. */
+export function dayWord(at: number, now: number): string {
+  const yesterday = new Date(now)
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (localDay(at) === localDay(now)) return 'today'
+  if (localDay(at) === localDay(yesterday.getTime())) return 'yesterday'
+  return new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' })
+}
+
 export function fromLocalInput(value: string): number | undefined {
   const ms = new Date(value).getTime()
   return Number.isNaN(ms) ? undefined : ms

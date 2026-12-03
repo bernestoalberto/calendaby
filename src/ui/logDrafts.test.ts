@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { EMPTY_MEASURE_TEXT } from '../domain/growth'
+import { clearedForm, emptyForm, logDrafts, logTimes, toMinutes, type LogContext, type LogForm, type LogTab } from './logDrafts'
+
+const NOW = 1_000_000_000
+const context: LogContext = {
+  unit: 'ml',
+  at: NOW - 60_000,
+  nursing: undefined,
+  fellAt: undefined,
+  wokeAt: undefined,
+  now: NOW,
+  vaccineTypes: [{ id: 'mmr', label: 'MMR' }],
+}
+const form = (patch: Partial<LogForm> = {}): LogForm => ({ ...emptyForm('vitamin d', 'tummy'), ...patch })
+const save = (tab: LogTab, patch: Partial<LogForm> = {}, over: Partial<LogContext> = {}) => logDrafts(tab, form(patch), { ...context, ...over })
+
+describe('logDrafts', () => {
+  it('has nothing to save until the form is filled in', () => {
+    for (const tab of ['feed', 'breast', 'sleep', 'diaper', 'note', 'pump', 'growth', 'vaccine'] as const) expect(save(tab)).toEqual([])
+    expect(save('med', { med: '  ' })).toEqual([])
+    expect(save('activity', { activity: '' })).toEqual([])
+  })
+
+  it('has nothing to save while the time cannot be read', () => {
+    expect(save('diaper', { contents: 'wet' }, { at: undefined })).toEqual([])
+  })
+
+  it('puts tags before the note and converts ounces', () => {
+    expect(save('feed', { amount: 4, tags: ['burped'], note: ' sleepy ' }, { unit: 'oz' })).toEqual([
+      { kind: 'feed', at: NOW - 60_000, method: 'bottle', milk: 'breastmilk', amountMl: 118, note: 'burped. sleepy' },
+    ])
+  })
+
+  it('saves the nursing feed at the chosen time', () => {
+    const nursing = { kind: 'feed', at: 5, method: 'breast', durationMin: 10 } as const
+    expect(save('breast', {}, { nursing })).toEqual([{ ...nursing, at: NOW - 60_000 }])
+  })
+
+  it('saves each of the other kinds', () => {
+    expect(save('diaper', { contents: 'both' })[0]).toMatchObject({ kind: 'diaper', contents: 'both' })
+    expect(save('med', { med: ' Vitamin D ', dose: '1' })[0]).toMatchObject({ kind: 'med', name: 'vitamin d', doseMl: 1 })
+    expect(save('med', { dose: '90' })[0]).toMatchObject({ doseMl: undefined })
+    expect(save('note', { note: 'rash' })[0]).toMatchObject({ kind: 'note', note: 'rash' })
+    expect(save('activity', { minutes: '5' })[0]).toMatchObject({ kind: 'activity', type: 'tummy', durationMin: 5 })
+    expect(save('pump', { pumpAmount: '90', pumpSide: 'left' })[0]).toMatchObject({ kind: 'pump', amountMl: 90, side: 'left' })
+    expect(save('pump', { minutes: '15' })[0]).toMatchObject({ kind: 'pump', amountMl: undefined, durationMin: 15 })
+    expect(save('growth', { growth: { ...EMPTY_MEASURE_TEXT, weight: '6.2' } })[0]).toMatchObject({ kind: 'measure', weightG: 6200 })
+    expect(save('vaccine', { vaccine: 'mmr', vaccineDose: 2 })[0]).toMatchObject({ kind: 'vaccine', label: 'MMR', dose: 2 })
+  })
+
+  it('saves a past sleep only when it ends after it starts and not in the future', () => {
+    expect(save('sleep', {}, { fellAt: NOW - 7200_000, wokeAt: NOW - 3600_000 })).toHaveLength(2)
+    expect(save('sleep', {}, { fellAt: NOW - 3600_000, wokeAt: NOW - 7200_000 })).toEqual([])
+    expect(save('sleep', {}, { fellAt: NOW - 3600_000, wokeAt: NOW + 3600_000 })).toEqual([])
+  })
+
+  it('reads untouched times as now, or as the stopwatch start', () => {
+    const untouched = { when: null, fell: null, woke: null }
+    expect(logTimes(untouched, undefined, NOW)).toEqual({ now: NOW, at: NOW, fellAt: undefined, wokeAt: NOW })
+    expect(logTimes(untouched, NOW - 5000, NOW).at).toBe(NOW - 5000)
+    expect(logTimes({ ...untouched, when: { ago: 5 } }, NOW - 5000, NOW).at).toBe(NOW - 300_000)
+  })
+
+  it('keeps what a parent repeats after clearing', () => {
+    const cleared = clearedForm(form({ milk: 'formula', med: 'tylenol', note: 'x', amount: 3 }))
+    expect(cleared).toMatchObject({ milk: 'formula', med: 'tylenol', activity: 'tummy', note: '', amount: null })
+  })
+
+  it('reads whole positive minutes only', () => {
+    expect([toMinutes(''), toMinutes('0'), toMinutes('abc'), toMinutes('4.6')]).toEqual([undefined, undefined, undefined, 5])
+  })
+})

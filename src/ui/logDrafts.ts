@@ -1,0 +1,172 @@
+import type { DraftEvent } from '../domain/events'
+import { bodyUnits, EMPTY_MEASURE_TEXT, hasMeasure, measureDraft, type MeasureText } from '../domain/growth'
+import type { VaccineType } from '../domain/vaccines'
+import { resolveWhen, type When } from '../domain/when'
+import { OZ, type Unit } from './time'
+
+export type LogTab = 'feed' | 'breast' | 'sleep' | 'diaper' | 'med' | 'note' | 'activity' | 'pump' | 'growth' | 'vaccine'
+
+/** What the parent has filled in on the Log screen, apart from the times. */
+export interface LogForm {
+  tags: string[]
+  note: string
+  milk: 'breastmilk' | 'formula'
+  amount: number | null
+  contents: 'wet' | 'dirty' | 'both' | null
+  med: string
+  dose: string
+  activity: string
+  minutes: string
+  pumpAmount: string
+  pumpSide: 'left' | 'right' | 'both' | null
+  growth: MeasureText
+  vaccine: string
+  vaccineDose: number | null
+  place: string
+  lot: string
+}
+
+export const emptyForm = (med: string, activity: string): LogForm => ({
+  tags: [],
+  note: '',
+  milk: 'breastmilk',
+  amount: null,
+  contents: null,
+  med,
+  dose: '',
+  activity,
+  minutes: '',
+  pumpAmount: '',
+  pumpSide: null,
+  growth: EMPTY_MEASURE_TEXT,
+  vaccine: '',
+  vaccineDose: null,
+  place: '',
+  lot: '',
+})
+
+/** After a save or a change of tab. What a parent usually repeats (milk, medicine, activity) stays chosen. */
+export const clearedForm = (form: LogForm): LogForm => ({ ...emptyForm(form.med, form.activity), milk: form.milk })
+
+export interface LogContext {
+  unit: Unit
+  /** When it happened; undefined while the typed time cannot be read. */
+  at: number | undefined
+  /** The nursing stopwatch's feed, when it has run. */
+  nursing: DraftEvent | undefined
+  /** The past sleep being added. */
+  fellAt: number | undefined
+  wokeAt: number | undefined
+  now: number
+  vaccineTypes: VaccineType[]
+}
+
+/** A whole number of minutes, or undefined when the box is empty or not a positive number. */
+export function toMinutes(value: string): number | undefined {
+  const n = Math.round(Number(value))
+  return value.trim() !== '' && n > 0 ? n : undefined
+}
+
+function withNote(note: string, tags: string[] = []): { note?: string } {
+  const text = [tags.join(', '), note.trim()].filter(Boolean).join('. ')
+  return text ? { note: text } : {}
+}
+
+const millilitres = (value: number, unit: Unit) => Math.round(unit === 'oz' ? value * OZ : value)
+
+type Build = (form: LogForm, at: number, context: LogContext) => DraftEvent | undefined
+
+const bottle: Build = (form, at, { unit }) => {
+  if (form.amount === null) return undefined
+  const amountMl = millilitres(form.amount, unit)
+  return { kind: 'feed', at, method: 'bottle', milk: form.milk, amountMl: amountMl > 0 ? amountMl : undefined, ...withNote(form.note, form.tags) }
+}
+
+const breast: Build = (form, at, { nursing }) => (nursing ? { ...nursing, at, ...withNote(form.note, form.tags) } : undefined)
+
+const diaper: Build = (form, at) => (form.contents ? { kind: 'diaper', at, contents: form.contents, ...withNote(form.note, form.tags) } : undefined)
+
+const med: Build = (form, at) => {
+  const name = form.med.trim().toLowerCase()
+  if (!name) return undefined
+  const dose = Number(form.dose)
+  return { kind: 'med', at, name, doseMl: dose > 0 && dose <= 50 ? dose : undefined, ...withNote(form.note) }
+}
+
+const note: Build = (form, at) => (form.note.trim() ? { kind: 'note', at, note: form.note.trim() } : undefined)
+
+const activity: Build = (form, at) =>
+  form.activity ? { kind: 'activity', at, type: form.activity, durationMin: toMinutes(form.minutes), ...withNote(form.note) } : undefined
+
+const pump: Build = (form, at, { unit }) => {
+  const value = Number(form.pumpAmount)
+  const durationMin = toMinutes(form.minutes)
+  if (!(value > 0) && durationMin === undefined) return undefined
+  const amountMl = value > 0 ? millilitres(value, unit) : undefined
+  return { kind: 'pump', at, amountMl, side: form.pumpSide ?? undefined, durationMin, ...withNote(form.note) }
+}
+
+const growth: Build = (form, at, { unit }) => {
+  const units = bodyUnits(unit)
+  if (!hasMeasure(form.growth, units)) return undefined
+  return { kind: 'measure', at, ...measureDraft(form.growth, units), ...withNote(form.note) }
+}
+
+const vaccine: Build = (form, at, { vaccineTypes }) => {
+  const chosen = vaccineTypes.find((t) => t.id === form.vaccine)
+  if (!chosen) return undefined
+  return {
+    kind: 'vaccine',
+    at,
+    vaccineId: chosen.id,
+    label: chosen.label,
+    dose: form.vaccineDose ?? undefined,
+    place: form.place.trim() || undefined,
+    lot: form.lot.trim() || undefined,
+    ...withNote(form.note),
+  }
+}
+
+const BUILD: Record<Exclude<LogTab, 'sleep'>, Build> = { feed: bottle, breast, diaper, med, note, activity, pump, growth, vaccine }
+
+/** The times as the parent chose them. */
+export interface ChosenTimes {
+  when: When | null
+  fell: When | null
+  woke: When | null
+}
+
+/** What those choices mean at `now`: the screen renders with its own clock, Save uses the real one. */
+export function logTimes({ when, fell, woke }: ChosenTimes, stopwatchStart: number | undefined, now: number) {
+  const wokeAt = resolveWhen(woke, now)
+  const before = wokeAt ?? now
+  return {
+    now,
+    // An untouched nursing feed started when its stopwatch did.
+    at: when === null ? (stopwatchStart ?? now) : resolveWhen(when, now),
+    // Falling asleep is read back from the wake-up, so an overnight sleep needs no date.
+    fellAt: fell ? resolveWhen(fell, now, { day: before, notAfter: before }) : undefined,
+    wokeAt,
+  }
+}
+
+/** Whether a past sleep's two times can be saved: both read, in order, and not in the future. */
+export function sleepRangeOk(fellAt: number | undefined, wokeAt: number | undefined, now: number): boolean {
+  return fellAt !== undefined && wokeAt !== undefined && wokeAt > fellAt && wokeAt <= now + 60_000
+}
+
+function pastSleep(form: LogForm, { fellAt, wokeAt, now }: LogContext): DraftEvent[] {
+  if (fellAt === undefined || wokeAt === undefined || !sleepRangeOk(fellAt, wokeAt, now)) return []
+  return [
+    { kind: 'sleep', at: fellAt, phase: 'start' },
+    { kind: 'sleep', at: wokeAt, phase: 'end', ...withNote(form.note, form.tags) },
+  ]
+}
+
+/** The entries Save would write. None means there is nothing to save yet, so Save stays off. */
+export function logDrafts(tab: LogTab, form: LogForm, context: LogContext): DraftEvent[] {
+  if (tab === 'sleep') return pastSleep(form, context)
+  if (context.at === undefined) return []
+  const draft = BUILD[tab](form, context.at, context)
+  return draft ? [draft] : []
+}
