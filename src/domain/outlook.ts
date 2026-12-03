@@ -2,7 +2,7 @@ import { addDays, recentNapLengths, startOfDay, usualNapLength } from './analyti
 import { ageLabel, type AgeNorm } from './ageNorms.js'
 import type { BabyEvent } from './events.js'
 import { feedForecast } from './predictions.js'
-import { activeWindow, atMinute, isDaytime, minuteOfDay, type Schedule } from './schedule.js'
+import { activeWindow, atMinute, isDaytime, minuteOfDay, setWindowTarget, type Schedule } from './schedule.js'
 import { formatMinutes, sleepSessions, type SleepSession } from './summary.js'
 
 /** Where a range came from: the parent's set window, the baby's own logs, the age table, or both. */
@@ -110,8 +110,8 @@ function napItem(
   const active = activeWindow({ awakeSince: last.end, dayNaps, schedule, autoWakeMin, usualNapMin })
 
   if (active.minutes !== null) {
-    const t = last.end + active.minutes * MIN
-    if (now > t + HOUR) return undefined
+    const t = setWindowTarget(last.end, active.kind, active.minutes, schedule)
+    if (t === undefined || now > t + HOUR) return undefined
     if (active.kind === 'bedtime') {
       return {
         id: 'bedtime',
@@ -123,7 +123,6 @@ function napItem(
         advice: 'Start your bedtime routine 20–30 minutes before.',
       }
     }
-    if (!isDaytime(t, schedule)) return undefined
     return {
       id: 'nap',
       title: dayNaps === 0 ? 'First nap' : `Nap ${dayNaps + 1}`,
@@ -271,7 +270,7 @@ export function outlook(
   const nextSleep = napItem(sessions, norm, weeks, now, schedule)
   const historicalBed = nextSleep?.id === 'bedtime' ? undefined : bedtimeItem(sessions, now, schedule)
   const items = [nextSleep, wakeItem(sessions, now, schedule), feedItem(events, now), historicalBed]
-    .filter((i): i is OutlookItem => i !== undefined && i.to >= now)
+    .filter((i): i is OutlookItem => i !== undefined && i.to + (i.basis === 'set' ? HOUR : 0) >= now)
     .sort((a, b) => a.from - b.from)
   return { items, tonight: tonight(events, now, schedule) }
 }

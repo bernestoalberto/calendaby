@@ -107,7 +107,7 @@ function dayMidnightOf(ms: number): number {
 
 /**
  * Picks whether the next sleep is a nap (and which parent-set slot applies) or bedtime.
- * Bedtime applies once the next sleep would fall at or after night start minus one nap length.
+ * Bedtime applies, only if the parent set a bedtime window, once the next sleep would fall at or after night start minus one nap length.
  */
 export function activeWindow(input: {
   awakeSince: number
@@ -122,10 +122,25 @@ export function activeWindow(input: {
   const napSlotMin = dayNaps < 3 ? schedule.wakeWindows[dayNaps] : null
   const candidate = napSlotMin ?? autoWakeMin
   const isBedtime =
-    awakeSince >= cutoff ||
+    schedule.wakeWindows[3] !== null &&
+    (awakeSince >= cutoff ||
     (candidate !== undefined && awakeSince + candidate * 60_000 >= cutoff) ||
-    (candidate === undefined && schedule.wakeWindows[3] !== null && awakeSince + schedule.wakeWindows[3] * 60_000 >= cutoff)
+    (candidate === undefined && awakeSince + schedule.wakeWindows[3] * 60_000 >= cutoff))
 
   if (isBedtime) return { kind: 'bedtime', minutes: schedule.wakeWindows[3], napIndex: dayNaps }
   return { kind: 'nap', minutes: napSlotMin, napIndex: dayNaps }
+}
+
+/** Bedtime may run this long past night start; the same end as the usual-bedtime window. */
+export const BEDTIME_LATEST_AFTER_NIGHT_MIN = 240
+
+/** When a parent-set window falls due, or undefined if it would ring in the night. */
+export function setWindowTarget(awakeSince: number, kind: 'nap' | 'bedtime', minutes: number, schedule: Schedule): number | undefined {
+  const woke = minuteOfDay(awakeSince)
+  // Early risers: up to an hour before day start is an ordinary morning, not a night waking.
+  if (woke < schedule.dayStartMin - 60 || woke >= schedule.nightStartMin) return undefined
+  const t = awakeSince + minutes * 60_000
+  if (kind === 'nap') return isDaytime(t, schedule) ? t : undefined
+  const latest = atMinute(dayMidnightOf(awakeSince), schedule.nightStartMin + BEDTIME_LATEST_AFTER_NIGHT_MIN)
+  return t < latest ? t : undefined
 }

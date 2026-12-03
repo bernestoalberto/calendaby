@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import type { FeatureRow } from '../domain/features'
-import { formatWakeWindows, parseClockMin, parseSchedule, type WakeWindows } from '../domain/schedule'
+import { parseClockMin, parseSchedule, type WakeWindows } from '../domain/schedule'
+import { changedNapLength, changedWakeWindows } from './scheduleDrafts'
 import type { Theme } from '../domain/theme'
 import type { NotificationAccess } from '../notifications'
 import { Account } from './Account'
@@ -369,7 +370,8 @@ function ScheduleFields({ dayStart, nightStart, wakeWindows, napLength, onSettin
       parsed[i] = slot.value
     }
     setWakeState({ base: wakeWindows, draft: nextDraft })
-    onSetting('wakeWindows', formatWakeWindows(parsed))
+    const value = changedWakeWindows(wakeWindows, parsed)
+    if (value !== undefined) onSetting('wakeWindows', value)
   }
 
   function changeWake(index: number, raw: string, badInput: boolean) {
@@ -386,7 +388,8 @@ function ScheduleFields({ dayStart, nightStart, wakeWindows, napLength, onSettin
       return
     }
     setNapState({ base: napLength, draft: raw })
-    onSetting('napLength', check.value === null ? '' : String(check.value))
+    const value = changedNapLength(napLength, check.value)
+    if (value !== undefined) onSetting('napLength', value)
   }
 
   function changeNap(raw: string, badInput: boolean) {

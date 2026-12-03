@@ -1,5 +1,5 @@
 import type { BabyEvent } from './events.js'
-import { activeWindow, atMinute, isDaytime, type Schedule } from './schedule.js'
+import { activeWindow, atMinute, isDaytime, setWindowTarget, type Schedule } from './schedule.js'
 import { overlap, sleepSessions, type SleepSession } from './summary.js'
 
 export interface DayStats {
@@ -124,10 +124,12 @@ export function napForecast(events: BabyEvent[], now: number, schedule: Schedule
   const usualNapMin = usualNapLength(sessions, now, schedule)
   const active = activeWindow({ awakeSince: last.end, dayNaps, schedule, autoWakeMin, usualNapMin })
   if (active.minutes !== null) {
+    const nextNapAt = setWindowTarget(last.end, active.kind, active.minutes, schedule)
+    if (nextNapAt === undefined) return undefined
     return {
       wakeWindowMin: active.minutes,
       awakeSince: last.end,
-      nextNapAt: last.end + active.minutes * 60_000,
+      nextNapAt,
       basis: 'set',
       kind: active.kind,
     }

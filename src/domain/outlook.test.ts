@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { napForecast } from './analytics'
 import { DEFAULT_AGE_NORMS, ageLabel, normFor } from './ageNorms'
 import type { BabyEvent, DraftEvent } from './events'
 import { outlook, quantile, tonight } from './outlook'
@@ -120,13 +121,6 @@ describe('outlook', () => {
     })
   })
 
-  it('does not emit a nap when activeWindow is bedtime with no parent bedtime window', () => {
-    // norm16 wake range is [75, 120] (mid 98m). Woke at 16:30:
-    // 16:30 + 98m = 18:08 >= 18:00 cutoff -> bedtime with minutes: null,
-    // even though range start 16:30 + 75m = 17:45 is still before 19:00 nightStart.
-    const items = outlook(sleep(at(15, 30), at(16, 30)), norm16, 16, at(16, 45), DEFAULT_SCHEDULE).items
-    expect(items.find((i) => i.id === 'nap')).toBeUndefined()
-  })
 })
 
 describe('tonight', () => {
@@ -134,5 +128,51 @@ describe('tonight', () => {
     expect(tonight(sleep(at(19, 30, 21), at(7)), at(17), DEFAULT_SCHEDULE)).toBeUndefined()
     const t = tonight([...threeDays(), ...sleep(at(19, 30, 21), at(7))], at(17), DEFAULT_SCHEDULE)
     expect(t).toMatchObject({ nights: 4, nightFeeds: 1, longestStretchMin: 690, bedtimeFrom: at(19, 30), bedtimeTo: at(19, 30) })
+  })
+})
+
+describe('set windows at night and when due', () => {
+  const set: Schedule = { ...DEFAULT_SCHEDULE, wakeWindows: [90, null, null, 240], napLength: 60 }
+  const setItems = (a: number, b: number, now: number, s = set) =>
+    outlook(sleep(a, b), undefined, undefined, now, s).items.filter((i) => i.basis === 'set')
+
+  it('forecasts nothing from a set window after a night waking', () => {
+    expect(setItems(at(0), at(2), at(2, 5))).toEqual([])
+    expect(napForecast(sleep(at(0), at(2)), at(2, 5), set)).toBeUndefined()
+    expect(setItems(at(21), at(23), at(23, 5))).toEqual([])
+    expect(napForecast(sleep(at(21), at(23)), at(23, 5), set)).toBeUndefined()
+  })
+
+  it('keeps a bedtime a little after night start, up to four hours after it', () => {
+    expect(setItems(at(15, 30), at(16, 30), at(16, 45))[0]).toMatchObject({ id: 'bedtime', from: at(20, 30) })
+    expect(napForecast(sleep(at(15, 30), at(16, 30)), at(16, 45), set)?.nextNapAt).toBe(at(20, 30))
+    const long: Schedule = { ...set, wakeWindows: [null, null, null, 420] }
+    expect(setItems(at(15, 30), at(16, 30), at(16, 45), long)).toEqual([])
+    expect(napForecast(sleep(at(15, 30), at(16, 30)), at(16, 45), long)).toBeUndefined()
+  })
+
+  it('keeps a due set item for one hour', () => {
+    expect(setItems(at(6), at(8), at(10, 30))).toMatchObject([{ id: 'nap', from: at(9, 30) }])
+    expect(setItems(at(6), at(8), at(10, 31))).toEqual([])
+    const wake = (now: number) => outlook(sleep(at(9)), undefined, undefined, now, set).items.map((i) => i.id)
+    expect(wake(at(10, 30))).toEqual(['wake'])
+    expect(wake(at(11, 1))).toEqual([])
+  })
+
+  it('does not turn a late nap into bedtime when no bedtime window is set', () => {
+    const [nap] = outlook(sleep(at(15, 30), at(16, 30)), norm16, 16, at(16, 45), DEFAULT_SCHEDULE).items
+    expect(nap).toMatchObject({ id: 'nap', from: at(17, 45), to: at(18, 30) })
+    const events = [...sleep(at(11), at(12)), ...sleep(at(13), at(14)), ...sleep(at(15), at(16)), ...sleep(at(17), at(17, 30))]
+    expect(napForecast(events, at(17, 45), DEFAULT_SCHEDULE)?.kind).toBe('nap')
+  })
+
+  it('treats a waking from one hour before day start as an ordinary morning', () => {
+    expect(setItems(at(0), at(6, 30), at(6, 35))).toMatchObject([{ id: 'nap', from: at(8) }])
+    expect(napForecast(sleep(at(0), at(6, 30)), at(6, 35), set)?.nextNapAt).toBe(at(8))
+    expect(napForecast(sleep(at(0), at(6)), at(6, 5), set)?.nextNapAt).toBe(at(7, 30))
+    for (const woke of [at(5), at(2)]) {
+      expect(setItems(at(0), woke, woke)).toEqual([])
+      expect(napForecast(sleep(at(0), woke), woke, set)).toBeUndefined()
+    }
   })
 })
