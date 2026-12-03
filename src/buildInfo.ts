@@ -1,4 +1,4 @@
-/// <reference path="./build-info.d.ts" />
+import type {} from './build-info.d.ts'
 import type { BuildInfo } from './domain/sync.model'
 
 const UNKNOWN = 'dev'
