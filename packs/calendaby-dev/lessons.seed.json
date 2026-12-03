@@ -10,5 +10,15 @@
   "SonarQube S7776: Use String.raw only when the string actually contains a backslash; never use String.raw on plain backslash-free strings.",
   "SonarQube S6582: Prefer optional chaining (a?.b ?? false) over redundant null/undefined checks.",
   "SonarQube S7773 / reduce initial value: Always pass an explicit initial value to Array#reduce() and handle empty arrays explicitly.",
-  "Working Rule 9: Never hardcode lists, labels, options, defaults, thresholds, or reference data in runtime code; store them in SQLite/DB with a versioned INSERT OR IGNORE seed and Zod-validate on read."
+  "Working Rule 9: Never hardcode lists, labels, options, defaults, thresholds, or reference data in runtime code; store them in SQLite/DB with a versioned INSERT OR IGNORE seed and Zod-validate on read.",
+  "SonarQube Array#push merge: Merge consecutive arr.push(a); arr.push(b) calls into a single arr.push(a, b) call.",
+  "Types in *.model.ts and SqlValue compatibility: Put all types and interfaces in *.model.ts (never inline); use type Foo = { ... } instead of interface when a DB row type must satisfy Record<string, SqlValue>.",
+  "Zod readonly arrays (TS4104): Add .readonly() to z.array(...) when inferred types must accept readonly T[] constants under strict TypeScript.",
+  "Postgres CHECK constraint upgrades: CREATE TABLE IF NOT EXISTS does not alter existing tables; always emit ALTER TABLE DROP CONSTRAINT IF EXISTS + ADD CONSTRAINT when adding new enum/kind values.",
+  "Async alert-settings gate: Wait for reminders, notificationAccess, and feature flags to finish loading before marking alert items as announced, and update dedup refs synchronously before async calls.",
+  "No regex lookbehind in client code: Avoid (?<=...) and (?<!...) in browser/mobile regexes (iOS < 16.4 fails to parse); use a consumed prefix like (?:^|\\D) and read capture groups.",
+  "Sync-during-delete guard & selector stability: Set deleting=true synchronously before async deleteMyData so sync never starts mid-wipe; useSyncExternalStore selectors must return stored references directly, never new objects.",
+  "Notification scheduling hygiene: Keep fixed IDs 101-108, hash appointment IDs into a non-colliding range (200000+), enforce per-kind quiet hours, drop past times, diff schedules before rescheduling, and clear delivered notifications on delete-all.",
+  "Seed isolation (*.seed.ts): Keep seed arrays in *.seed.ts imported only by migrations/seeds/tests; runtime logic must take DB-loaded rows with no hardcoded seed array fallback.",
+  "Never silence batch/CLI errors: In batch writes or seeders, collect failures, surface the reason, and return a non-zero exit code instead of silently reporting 0/N with exit 0."
 ]
