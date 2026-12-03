@@ -20,19 +20,19 @@ export function overlap(a: number, b: number, from: number, to: number): number 
   return Math.max(0, Math.min(b, to) - Math.max(a, from))
 }
 
+function addDiaper(s: DaySummary, contents: 'wet' | 'dirty' | 'both'): void {
+  s.changes++
+  if (contents !== 'dirty') s.wet++
+  if (contents !== 'wet') s.dirty++
+}
+
 function addWakeEvent(s: DaySummary, e: BabyEvent): void {
-  if (e.kind === 'activity') {
-    if (e.type === 'tummy') s.tummyMinutes += e.durationMin ?? 0
-  } else if (e.kind === 'pump') {
-    s.pumpMl += e.amountMl ?? 0
-  } else if (e.kind === 'feed') {
+  if (e.kind === 'activity' && e.type === 'tummy') s.tummyMinutes += e.durationMin ?? 0
+  else if (e.kind === 'pump') s.pumpMl += e.amountMl ?? 0
+  else if (e.kind === 'feed') {
     s.feeds++
     s.feedMl += e.amountMl ?? 0
-  } else if (e.kind === 'diaper') {
-    s.changes++
-    if (e.contents !== 'dirty') s.wet++
-    if (e.contents !== 'wet') s.dirty++
-  }
+  } else if (e.kind === 'diaper') addDiaper(s, e.contents)
 }
 
 /** Totals since local midnight. Sleep that started before midnight counts from midnight. */

@@ -94,6 +94,8 @@ Import the repo, set `OPEN_ROUTER_API`, optionally `MODEL_NAME`, and `AGENT_ALLO
 - Measurements and milestone answers are events, not new tables or routes, so they sync, edit, undo and reach the other parent through the pipeline that already exists. Chosen over a `milestone_check` table because that would have needed server routes and a second sync.
 - Insights are generated on the phone that asks, saved there and not shared: no server job, no stored device tokens, no new secret. The cost is one model call per phone and no notification to a closed app. Real push (FCM, a daily cron, tokens in Turso) is the next step if that matters.
 - The model names sources by id and the server turns them into links, and a card that fails the rules is dropped rather than repaired, because a model can be steered by anything in the data it reads.
+- Dismissing the add-widget card is a local setting (`widgetPromptDismissed`), not a shared one: a widget lives on one phone's home screen, so one parent's answer says nothing about the other's phone.
+- The add-widget card is an entry in the Today card order (`addWidget` in `src/domain/cardOrder.ts`), so it is placed and rearranged by the same rules as the other cards instead of needing a special slot.
 
 ## Changelog
 

@@ -1,40 +1,20 @@
 import { addDays, recentNapLengths, startOfDay, usualNapLength } from './analytics.js'
 import { ageLabel, type AgeNorm } from './ageNorms.js'
+import { PAST_WEEK_MS, RECENT_DAYS_MS } from './durations.js'
 import type { BabyEvent } from './events.js'
 import { feedForecast } from './predictions.js'
 import { activeWindow, atMinute, isDaytime, minuteOfDay, setWindowTarget, type Schedule } from './schedule.js'
+import type { Basis, Outlook, OutlookItem, RangeResult, SetWindow, Tonight, WakeWindow } from './outlook.model.js'
 import { formatMinutes, sleepSessions, type SleepSession } from './summary.js'
-
-/** Where a range came from: the parent's set window, the baby's own logs, the age table, or both. */
-type Basis = 'set' | 'own' | 'age' | 'blend'
-
-interface OutlookItem {
-  id: 'nap' | 'wake' | 'feed' | 'bedtime'
-  title: string
-  from: number
-  to: number
-  basis: Basis
-  note: string
-  advice: string
-}
-
-export interface Tonight {
-  nights: number
-  bedtimeFrom?: number
-  bedtimeTo?: number
-  nightFeeds: number
-  longestStretchMin: number
-}
-
-export interface Outlook {
-  items: OutlookItem[]
-  tonight?: Tonight
-}
 
 const MIN = 60_000
 const HOUR = 60 * MIN
 const OWN_SAMPLES = 3
 const BEDTIME_WINDOW_MIN = 300
+const WIND_DOWN_ADVICE = 'Start a calm 15-minute wind-down (dim light, fresh diaper) as the window opens; yawning or rubbing eyes means now.'
+const BEDTIME_ROUTINE_ADVICE = 'Start your bedtime routine 20–30 minutes before.'
+const NEXT_FEED_ADVICE = 'Good window to get the next feed ready.'
+const HUNGER_CUES_ADVICE = 'Watch for early hunger cues: rooting, hands to mouth.'
 
 /** Value at fraction q of the sorted list, interpolated. */
 export function quantile(values: number[], q: number): number {
@@ -55,14 +35,9 @@ function napIndex(sessions: SleepSession[], s: { start: number }, schedule: Sche
   return sessions.filter((o) => o.start < s.start && o.start >= day && isDaytime(o.start, schedule)).length
 }
 
-interface Window {
-  minutes: number
-  napIndex: number
-}
-
-function recentWakeWindows(sessions: SleepSession[], now: number, schedule: Schedule): Window[] {
+function recentWakeWindows(sessions: SleepSession[], now: number, schedule: Schedule): WakeWindow[] {
   const since = now - 5 * 24 * HOUR
-  const out: Window[] = []
+  const out: WakeWindow[] = []
   for (let i = 1; i < sessions.length; i++) {
     const prevEnd = sessions[i - 1].end
     if (prevEnd === undefined || prevEnd < since || !isDaytime(sessions[i].start, schedule)) continue
@@ -74,7 +49,7 @@ function recentWakeWindows(sessions: SleepSession[], now: number, schedule: Sche
 }
 
 /** Range in minutes from own data, the age norm, or a blend of both. */
-function rangeFor(own: number[], norm: [number, number] | undefined): { range: [number, number]; basis: Basis } | undefined {
+function rangeFor(own: number[], norm: [number, number] | undefined): RangeResult | undefined {
   if (own.length >= OWN_SAMPLES) return { range: middleHalf(own), basis: 'own' }
   if (!norm) return own.length >= 2 ? { range: middleHalf(own), basis: 'own' } : undefined
   if (own.length === 0) return { range: norm, basis: 'age' }
@@ -89,6 +64,49 @@ function basisNote(basis: Basis, weeks: number | undefined): string {
   return basis === 'age' ? `Typical${age}` : `Your logs and what is typical${age}`
 }
 
+function napTitle(index: number): string {
+  return index === 0 ? 'First nap' : `Nap ${index + 1}`
+}
+
+/** The item for a window the parent set; undefined once it is more than an hour past. */
+function parentSetItem(
+  active: SetWindow,
+  wokeAt: number,
+  dayNaps: number,
+  weeks: number | undefined,
+  now: number,
+  schedule: Schedule,
+): OutlookItem | undefined {
+  const t = setWindowTarget(wokeAt, active.kind, active.minutes, schedule)
+  if (t === undefined || now > t + HOUR) return undefined
+  const bed = active.kind === 'bedtime'
+  return {
+    id: active.kind,
+    title: bed ? 'Bedtime' : napTitle(dayNaps),
+    from: t,
+    to: t,
+    basis: 'set',
+    note: basisNote('set', weeks),
+    advice: bed ? BEDTIME_ROUTINE_ADVICE : WIND_DOWN_ADVICE,
+  }
+}
+
+/** The nap expected from a wake-window range taken from logs or the age table. */
+function forecastNapItem(
+  r: RangeResult,
+  wokeAt: number,
+  index: number,
+  weeks: number | undefined,
+  now: number,
+  schedule: Schedule,
+): OutlookItem | undefined {
+  const from = wokeAt + r.range[0] * MIN
+  const to = wokeAt + r.range[1] * MIN
+  // Far past the range means a sleep was not logged; a stale nap would only mislead.
+  if (now > to + HOUR || !isDaytime(from, schedule)) return undefined
+  return { id: 'nap', title: napTitle(index), from, to, basis: r.basis, note: basisNote(r.basis, weeks), advice: WIND_DOWN_ADVICE }
+}
+
 function napItem(
   sessions: SleepSession[],
   norm: AgeNorm | undefined,
@@ -96,62 +114,27 @@ function napItem(
   now: number,
   schedule: Schedule,
 ): OutlookItem | undefined {
-  const last = sessions.at(-1)
-  if (!last || last.end === undefined) return undefined
+  const wokeAt = sessions.at(-1)?.end
+  if (wokeAt === undefined) return undefined
   const windows = recentWakeWindows(sessions, now, schedule)
-  const day = startOfDay(last.end)
-  const dayNaps = sessions.filter((s) => s.start >= day && s.start <= last.end! && isDaytime(s.start, schedule)).length
-  const nextIndex = isDaytime(last.end, schedule) ? napIndex(sessions, { start: now }, schedule) : 0
+  const day = startOfDay(wokeAt)
+  const dayNaps = sessions.filter((s) => s.start >= day && s.start <= wokeAt && isDaytime(s.start, schedule)).length
+  const nextIndex = isDaytime(wokeAt, schedule) ? napIndex(sessions, { start: now }, schedule) : 0
   const sameSlot = windows.filter((w) => w.napIndex === nextIndex).map((w) => w.minutes)
   const own = sameSlot.length >= OWN_SAMPLES ? sameSlot : windows.map((w) => w.minutes)
   const r = rangeFor(own, norm && [norm.wakeMinLow, norm.wakeMinHigh])
   const autoWakeMin = r ? Math.round((r.range[0] + r.range[1]) / 2) : undefined
   const usualNapMin = usualNapLength(sessions, now, schedule)
-  const active = activeWindow({ awakeSince: last.end, dayNaps, schedule, autoWakeMin, usualNapMin })
+  const active = activeWindow({ awakeSince: wokeAt, dayNaps, schedule, autoWakeMin, usualNapMin })
 
   if (active.minutes !== null) {
-    const t = setWindowTarget(last.end, active.kind, active.minutes, schedule)
-    if (t === undefined || now > t + HOUR) return undefined
-    if (active.kind === 'bedtime') {
-      return {
-        id: 'bedtime',
-        title: 'Bedtime',
-        from: t,
-        to: t,
-        basis: 'set',
-        note: basisNote('set', weeks),
-        advice: 'Start your bedtime routine 20–30 minutes before.',
-      }
-    }
-    return {
-      id: 'nap',
-      title: dayNaps === 0 ? 'First nap' : `Nap ${dayNaps + 1}`,
-      from: t,
-      to: t,
-      basis: 'set',
-      note: basisNote('set', weeks),
-      advice: 'Start a calm 15-minute wind-down (dim light, fresh diaper) as the window opens; yawning or rubbing eyes means now.',
-    }
+    return parentSetItem({ kind: active.kind, minutes: active.minutes }, wokeAt, dayNaps, weeks, now, schedule)
   }
-
   if (active.kind === 'bedtime') return undefined
 
   // Plenty of history but never this many naps: the next sleep is bedtime, not another nap.
   if (sameSlot.length === 0 && windows.length >= 2 * OWN_SAMPLES) return undefined
-  if (!r) return undefined
-  const from = last.end + r.range[0] * MIN
-  const to = last.end + r.range[1] * MIN
-  // Far past the range means a sleep was not logged; a stale nap would only mislead.
-  if (now > to + HOUR || !isDaytime(from, schedule)) return undefined
-  return {
-    id: 'nap',
-    title: nextIndex === 0 ? 'First nap' : `Nap ${nextIndex + 1}`,
-    from,
-    to,
-    basis: r.basis,
-    note: basisNote(r.basis, weeks),
-    advice: 'Start a calm 15-minute wind-down (dim light, fresh diaper) as the window opens; yawning or rubbing eyes means now.',
-  }
+  return r && forecastNapItem(r, wokeAt, nextIndex, weeks, now, schedule)
 }
 
 function wakeItem(sessions: SleepSession[], now: number, schedule: Schedule): OutlookItem | undefined {
@@ -166,7 +149,7 @@ function wakeItem(sessions: SleepSession[], now: number, schedule: Schedule): Ou
       to: t,
       basis: 'set',
       note: basisNote('set', undefined),
-      advice: 'Good window to get the next feed ready.',
+      advice: NEXT_FEED_ADVICE,
     }
   }
   const lengths = recentNapLengths(sessions, now, schedule)
@@ -179,12 +162,19 @@ function wakeItem(sessions: SleepSession[], now: number, schedule: Schedule): Ou
     to: open.start + hi * MIN,
     basis: 'own',
     note: basisNote('own', undefined),
-    advice: 'Good window to get the next feed ready.',
+    advice: NEXT_FEED_ADVICE,
   }
 }
 
+function feedAdvice(events: BabyEvent[], now: number): string {
+  const f = feedForecast(events, now)
+  if (f?.nextBreastSide) return `Start on the ${f.nextBreastSide} side.`
+  if (f?.usualBottleMl) return `Usual bottle is about ${f.usualBottleMl} ml.`
+  return HUNGER_CUES_ADVICE
+}
+
 function feedItem(events: BabyEvent[], now: number): OutlookItem | undefined {
-  const feeds = events.filter((e) => e.kind === 'feed' && e.at >= now - 3 * 24 * HOUR && e.at <= now).sort((a, b) => a.at - b.at)
+  const feeds = events.filter((e) => e.kind === 'feed' && e.at >= now - RECENT_DAYS_MS && e.at <= now).sort((a, b) => a.at - b.at)
   const gaps: number[] = []
   for (let i = 1; i < feeds.length; i++) {
     const gap = feeds[i].at - feeds[i - 1].at
@@ -194,12 +184,7 @@ function feedItem(events: BabyEvent[], now: number): OutlookItem | undefined {
   const last = feeds.at(-1)
   if (!last || gaps.length < 2 || now - last.at > 8 * HOUR) return undefined
   const [lo, hi] = middleHalf(gaps)
-  const f = feedForecast(events, now)
-  const advice = f?.nextBreastSide
-    ? `Start on the ${f.nextBreastSide} side.`
-    : f?.usualBottleMl
-      ? `Usual bottle is about ${f.usualBottleMl} ml.`
-      : 'Watch for early hunger cues: rooting, hands to mouth.'
+  const advice = feedAdvice(events, now)
   return { id: 'feed', title: 'Feed', from: last.at + lo * MIN, to: last.at + hi * MIN, basis: 'own', note: basisNote('own', undefined), advice }
 }
 
@@ -207,7 +192,7 @@ function feedItem(events: BabyEvent[], now: number): OutlookItem | undefined {
 function bedtimeOffsets(sessions: SleepSession[], now: number, schedule: Schedule): number[] {
   const anchorMin = ((schedule.nightStartMin - 60) % 1440 + 1440) % 1440
   return sessions
-    .filter((s) => s.start >= now - 7 * 24 * HOUR)
+    .filter((s) => s.start >= now - PAST_WEEK_MS)
     .map((s) => (minuteOfDay(s.start) - anchorMin + 1440) % 1440)
     .filter((offset) => offset < BEDTIME_WINDOW_MIN)
 }
@@ -281,10 +266,16 @@ export function rangeText(item: { from: number; to: number }, clock: (ms: number
   return a === b ? a : `${a} – ${b}`
 }
 
+export function nightFeedsText(count: number): string {
+  if (count === 0) return 'no night feeds'
+  const plural = count === 1 ? '' : 's'
+  return `about ${count} night feed${plural}`
+}
+
 export function tonightText(t: Tonight, clock: (ms: number) => string): string {
   const parts = [
     t.bedtimeFrom !== undefined && t.bedtimeTo !== undefined ? `bed ${rangeText({ from: t.bedtimeFrom, to: t.bedtimeTo }, clock)}` : '',
-    t.nightFeeds === 0 ? 'no night feeds lately' : `about ${t.nightFeeds} night feed${t.nightFeeds === 1 ? '' : 's'}`,
+    t.nightFeeds === 0 ? `${nightFeedsText(0)} lately` : nightFeedsText(t.nightFeeds),
     `longest stretch ~${formatMinutes(t.longestStretchMin)}`,
   ]
   return parts.filter(Boolean).join(', ')

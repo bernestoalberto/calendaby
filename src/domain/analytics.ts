@@ -1,19 +1,10 @@
+import type { DayStats, NapForecast, NapOutlook } from './analytics.model.js'
+import { PAST_WEEK_MS, RECENT_DAYS_MS } from './durations.js'
 import type { BabyEvent } from './events.js'
 import { activeWindow, atMinute, isDaytime, setWindowTarget, type Schedule } from './schedule.js'
 import { overlap, sleepSessions, type SleepSession } from './summary.js'
 
-export interface DayStats {
-  day: number // local midnight, epoch ms
-  nightMin: number
-  dayMin: number
-  naps: number
-  feeds: number
-  nursing: number
-  bottles: number
-  bottleMl: number
-  wet: number
-  dirty: number
-}
+const MIN_WINDOWS = 3
 
 export function startOfDay(ms: number): number {
   const d = new Date(ms)
@@ -72,19 +63,9 @@ export function dailyStats(events: BabyEvent[], days: number, now: number, sched
   })
 }
 
-export interface NapForecast {
-  wakeWindowMin: number
-  awakeSince?: number
-  nextNapAt?: number
-  basis?: 'set' | 'own'
-  kind?: 'nap' | 'bedtime'
-}
-
-const MIN_WINDOWS = 3
-
 /** Completed daytime nap lengths in minutes over the last 7 days, within 15–240m. */
 export function recentNapLengths(sessions: SleepSession[], now: number, schedule: Schedule): number[] {
-  const since = now - 7 * 24 * 3_600_000
+  const since = now - PAST_WEEK_MS
   return sessions
     .filter((s) => s.end !== undefined && s.start >= since && isDaytime(s.start, schedule))
     .map((s) => ((s.end ?? 0) - s.start) / 60_000)
@@ -98,10 +79,10 @@ export function usualNapLength(sessions: SleepSession[], now: number, schedule: 
   return Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length)
 }
 
-/** Next nap or bedtime from the parent's set window or this baby's own recent wake windows. */
-export function napForecast(events: BabyEvent[], now: number, schedule: Schedule): NapForecast | undefined {
+/** The baby's own recent wake window, and what applies after the last sleep ended (nothing while asleep). */
+function afterLastSleep(events: BabyEvent[], now: number, schedule: Schedule) {
   const sessions = sleepSessions(events)
-  const since = now - 3 * 24 * 3_600_000
+  const since = now - RECENT_DAYS_MS
   const gaps: number[] = []
   for (let i = 1; i < sessions.length; i++) {
     const prevEnd = sessions[i - 1].end
@@ -116,30 +97,34 @@ export function napForecast(events: BabyEvent[], now: number, schedule: Schedule
       ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length / 60_000)
       : undefined
   const last = sessions.at(-1)
-  if (last?.end === undefined) {
-    return autoWakeMin !== undefined ? { wakeWindowMin: autoWakeMin, basis: 'own' } : undefined
-  }
-  const day = startOfDay(last.end)
-  const dayNaps = sessions.filter((s) => s.start >= day && s.start <= last.end! && isDaytime(s.start, schedule)).length
+  if (last?.end === undefined) return { autoWakeMin }
+  const awakeSince = last.end
+  const day = startOfDay(awakeSince)
+  const dayNaps = sessions.filter((s) => s.start >= day && s.start <= awakeSince && isDaytime(s.start, schedule)).length
   const usualNapMin = usualNapLength(sessions, now, schedule)
-  const active = activeWindow({ awakeSince: last.end, dayNaps, schedule, autoWakeMin, usualNapMin })
+  const active = activeWindow({ awakeSince, dayNaps, schedule, autoWakeMin, usualNapMin })
+  return { autoWakeMin, awake: { since: awakeSince, active } }
+}
+
+/** The forecast, and whether a parent-set window applies now but the day and night hours rule it out. */
+export function napOutlook(events: BabyEvent[], now: number, schedule: Schedule): NapOutlook {
+  const { autoWakeMin, awake } = afterLastSleep(events, now, schedule)
+  if (!awake) {
+    const forecast: NapForecast | undefined = autoWakeMin === undefined ? undefined : { wakeWindowMin: autoWakeMin, basis: 'own' }
+    return { forecast, napDropped: false }
+  }
+  const { since: awakeSince, active } = awake
   if (active.minutes !== null) {
-    const nextNapAt = setWindowTarget(last.end, active.kind, active.minutes, schedule)
-    if (nextNapAt === undefined) return undefined
-    return {
-      wakeWindowMin: active.minutes,
-      awakeSince: last.end,
-      nextNapAt,
-      basis: 'set',
-      kind: active.kind,
-    }
+    const nextNapAt = setWindowTarget(awakeSince, active.kind, active.minutes, schedule)
+    if (nextNapAt === undefined) return { forecast: undefined, napDropped: true }
+    return { forecast: { wakeWindowMin: active.minutes, awakeSince, nextNapAt, basis: 'set', kind: active.kind }, napDropped: false }
   }
-  if (autoWakeMin === undefined) return undefined
-  return {
-    wakeWindowMin: autoWakeMin,
-    awakeSince: last.end,
-    nextNapAt: last.end + autoWakeMin * 60_000,
-    basis: 'own',
-    kind: active.kind,
-  }
+  if (autoWakeMin === undefined) return { forecast: undefined, napDropped: false }
+  const nextNapAt = awakeSince + autoWakeMin * 60_000
+  return { forecast: { wakeWindowMin: autoWakeMin, awakeSince, nextNapAt, basis: 'own', kind: active.kind }, napDropped: false }
+}
+
+/** Next nap or bedtime from the parent's set window or this baby's own recent wake windows. */
+export function napForecast(events: BabyEvent[], now: number, schedule: Schedule): NapForecast | undefined {
+  return napOutlook(events, now, schedule).forecast
 }

@@ -3,8 +3,9 @@ import type { GrowthTile } from './domain/growth'
 import type { InsightCard } from './domain/insights'
 import type { MilestoneReport } from './domain/milestones'
 import type { vaccineReport } from './domain/vaccineReport'
-import type { DiaperForecast, FeedForecast, SleepForecast } from './domain/predictions'
+import type { DiaperForecast, FeedForecast, SleepForecast } from './domain/predictions.model'
 import type { DaySummary } from './domain/summary'
+import type { ListedItem, ListedVisit } from './webmcp.model'
 
 /**
  * WebMCP lets a browser's built-in AI assistant use a page's own actions as tools (Chrome origin trial,
@@ -196,11 +197,29 @@ export function describeUpcoming(feed: FeedForecast | undefined, sleep: SleepFor
   return lines.length ? [`${baby} next:`, ...lines].join('\n') : `Not enough log yet to predict what is next for ${baby}.`
 }
 
+/** The percentile that follows a reading, when it has one. */
+const rankSuffix = (rank: string | undefined) => (rank ? `, ${rank} (WHO growth standards)` : '')
+
+/** The dose number that follows a vaccine name, when one was recorded. */
+const doseSuffix = (dose: number | undefined) => (dose ? `, dose ${dose}` : '')
+
+/** A listed schedule line, followed by what is recorded against it. */
+const listedItem = (item: ListedItem) => (item.recorded.length > 0 ? `${item.text} (${item.recorded.join(', ')})` : item.text)
+
+/** One visit of the schedule as a single line. */
+function visitLine(v: ListedVisit): string {
+  const items = v.items.length === 0 ? 'none' : v.items.map(listedItem).join('; ')
+  return `- ${v.visit}: ${items}`
+}
+
+/** The millilitres that follow the feed count, when any were logged. */
+const feedAmount = (ml: number) => (ml ? ` (${Math.round(ml)} ml)` : '')
+
 /** The latest readings as plain text for an assistant. */
 export function describeGrowth(tiles: GrowthTile[], baby: string): string {
   if (tiles.length === 0) return `No measurements have been logged for ${baby} yet.`
   const date = (ms: number) => new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' })
-  return [`${baby}'s latest measurements:`, ...tiles.map((t) => `- ${t.label}: ${t.text} (${date(t.at)})${t.rank ? `, ${t.rank} (WHO growth standards)` : ''}`)].join('\n')
+  return [`${baby}'s latest measurements:`, ...tiles.map((t) => `- ${t.label}: ${t.text} (${date(t.at)})${rankSuffix(t.rank)}`)].join('\n')
 }
 
 /** The milestone answers as plain text for an assistant. */
@@ -218,12 +237,10 @@ export function describeMilestones(r: MilestoneReport, baby: string): string {
 /** The vaccination record and the schedule lines for the age as plain text for an assistant. */
 export function describeVaccines(r: ReturnType<typeof vaccineReport>, baby: string): string {
   const lines = [r.recorded.length === 0 ? `No vaccines have been recorded for ${baby}.` : `${baby}'s recorded vaccines:`]
-  for (const d of r.recorded) lines.push(`- ${d.vaccine}${d.dose ? `, dose ${d.dose}` : ''}, ${d.date}`)
+  for (const d of r.recorded) lines.push(`- ${d.vaccine}${doseSuffix(d.dose)}, ${d.date}`)
   if (r.ageNote) lines.push(r.ageNote)
   if (r.listedForAge.length > 0) lines.push('The CDC schedule lists, by visit:')
-  for (const v of r.listedForAge) {
-    lines.push(v.items.length === 0 ? `- ${v.visit}: none` : `- ${v.visit}: ${v.items.map((i) => (i.recorded.length > 0 ? `${i.text} (${i.recorded.join(', ')})` : i.text)).join('; ')}`)
-  }
+  for (const v of r.listedForAge) lines.push(visitLine(v))
   lines.push(r.scheduleNote, 'This reports the record and the schedule only; the pediatrician decides what is due.')
   return lines.join('\n')
 }
@@ -238,7 +255,7 @@ export function describeInsights(cards: InsightCard[], baby: string): string {
 export function describeDay(day: DaySummary, baby: string): string {
   const lines = [
     `${baby} today:`,
-    `- Feeds: ${day.feeds}${day.feedMl ? ` (${Math.round(day.feedMl)} ml)` : ''}`,
+    `- Feeds: ${day.feeds}${feedAmount(day.feedMl)}`,
     `- Sleep: ${Math.round(day.sleepMinutes)} minutes in ${day.naps} nap${day.naps === 1 ? '' : 's'}`,
     `- Diapers: ${day.changes} (${day.wet} wet, ${day.dirty} dirty)`,
   ]

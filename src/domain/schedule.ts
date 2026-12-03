@@ -1,4 +1,6 @@
-export type WakeWindows = [number | null, number | null, number | null, number | null]
+import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings.js'
+
+export type WakeWindows =[number | null, number | null, number | null, number | null]
 
 export interface Schedule {
   dayStartMin: number
@@ -9,9 +11,18 @@ export interface Schedule {
 
 export const DEFAULT_NAP_LENGTH_MIN = 60
 
+/** For the trusted default strings only; stored values go through parseClockMin. */
+function defaultClockMin(clock: string): number {
+  const [hours, minutes] = clock.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
+/** Day start and night start are usable only in this order. */
+export const isDayPair = (dayStartMin: number, nightStartMin: number) => dayStartMin < nightStartMin
+
 export const DEFAULT_SCHEDULE: Schedule = {
-  dayStartMin: 7 * 60,
-  nightStartMin: 19 * 60,
+  dayStartMin: defaultClockMin(DEFAULT_DAY_START),
+  nightStartMin: defaultClockMin(DEFAULT_NIGHT_START),
   wakeWindows: [null, null, null, null],
   napLength: null,
 }
@@ -64,7 +75,7 @@ export function parseSchedule(settings: {
 }): Schedule {
   let dayStartMin = parseClockMin(settings.dayStart) ?? DEFAULT_SCHEDULE.dayStartMin
   let nightStartMin = parseClockMin(settings.nightStart) ?? DEFAULT_SCHEDULE.nightStartMin
-  if (dayStartMin >= nightStartMin) {
+  if (!isDayPair(dayStartMin, nightStartMin)) {
     dayStartMin = DEFAULT_SCHEDULE.dayStartMin
     nightStartMin = DEFAULT_SCHEDULE.nightStartMin
   }
@@ -132,7 +143,7 @@ export function activeWindow(input: {
 }
 
 /** Bedtime may run this long past night start; the same end as the usual-bedtime window. */
-export const BEDTIME_LATEST_AFTER_NIGHT_MIN = 240
+const BEDTIME_LATEST_AFTER_NIGHT_MIN = 240
 
 /** When a parent-set window falls due, or undefined if it would ring in the night. */
 export function setWindowTarget(awakeSince: number, kind: 'nap' | 'bedtime', minutes: number, schedule: Schedule): number | undefined {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { DayStats } from './analytics'
+import type { DayStats } from './analytics.model'
 import { DEFAULT_SLEEP_NEEDS, goalNote, needFor, smartSleepGoal } from './sleepGoal'
 
 const day = (hours: number): DayStats => ({ day: 0, nightMin: hours * 40, dayMin: hours * 20, naps: 3, feeds: 0, nursing: 0, bottles: 0, bottleMl: 0, wet: 0, dirty: 0 })
@@ -49,5 +49,6 @@ describe('goalNote', () => {
     expect(goalNote({ hours: 15.5, range: { low: 14, high: 17 }, basis: 'age' })).toBe('Set by age, typical 14 to 17 h for this age')
     expect(goalNote({ hours: 16, range: { low: 14, high: 17 }, basis: 'log' })).toBe('Based on recent days, typical 14 to 17 h for this age')
     expect(goalNote({ hours: 14, basis: 'set' })).toBeUndefined()
+    expect(goalNote({ hours: 13, range: { low: 14, high: 17 }, basis: 'set' })).toBe('Typical 14 to 17 h for this age')
   })
 })

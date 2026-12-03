@@ -1,8 +1,10 @@
-import type { NapForecast } from './analytics.js'
+import type { NapForecast } from './analytics.model.js'
 import type { BabyEvent } from './events.js'
 import type { LogGap } from './logReminder.js'
-import type { Tonight } from './outlook.js'
-import { clockText, diaperForecast, feedForecast, sleepForecast, type FeedForecast } from './predictions.js'
+import type { Tonight } from './outlook.model.js'
+import { nightFeedsText } from './outlook.js'
+import type { FeedForecast } from './predictions.model.js'
+import { clockText, diaperForecast, feedForecast, sleepForecast } from './predictions.js'
 import { isDaytime, type Schedule } from './schedule.js'
 import { formatMinutes, sleepSessions } from './summary.js'
 
@@ -163,7 +165,7 @@ export function briefingAlert(baby: string, time: string, recent: Tonight | unde
   const today = new Date(now).setHours(h, m, 0, 0)
   const at = today > now ? today : new Date(today).setDate(new Date(today).getDate() + 1)
   const lately = recent
-    ? ` Lately: ${recent.nightFeeds === 0 ? 'no night feeds' : `about ${recent.nightFeeds} night feed${recent.nightFeeds === 1 ? '' : 's'}`}, longest stretch ~${formatMinutes(recent.longestStretchMin)}.`
+    ? ` Lately: ${nightFeedsText(recent.nightFeeds)}, longest stretch ~${formatMinutes(recent.longestStretchMin)}.`
     : ''
   return {
     id: BRIEFING_ID,

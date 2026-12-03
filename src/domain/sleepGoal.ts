@@ -1,4 +1,4 @@
-import type { DayStats } from './analytics.js'
+import type { DayStats } from './analytics.model.js'
 
 /** One row of the `sleep_need` table: how many hours in 24 the CDC says babies of an age need, naps included. */
 export interface SleepNeed {
@@ -57,5 +57,7 @@ export function smartSleepGoal(opts: { auto: boolean; setHours: number; need?: S
 export function goalNote(goal: SleepGoal): string | undefined {
   if (!goal.range) return undefined
   const typical = `typical ${goal.range.low} to ${goal.range.high} h for this age`
-  return goal.basis === 'log' ? `Based on recent days, ${typical}` : goal.basis === 'age' ? `Set by age, ${typical}` : `${typical[0].toUpperCase()}${typical.slice(1)}`
+  if (goal.basis === 'log') return `Based on recent days, ${typical}`
+  if (goal.basis === 'age') return `Set by age, ${typical}`
+  return `${typical[0].toUpperCase()}${typical.slice(1)}`
 }

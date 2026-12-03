@@ -11,8 +11,8 @@ import { TodayCard } from './TodayCard'
 const RING_RADIUS = 44
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS
 
-export function NapCard({ asleep, baby, current, forecast, now, onToggleSleep }: Readonly<NapCardProps>) {
-  const view = napView({ asleep, current, forecast, now })
+export function NapCard({ asleep, baby, current, forecast, napDropped, now, onToggleSleep }: Readonly<NapCardProps>) {
+  const view = napView({ asleep, current, forecast, napDropped, now })
   const actions = [sleepAction(asleep, onToggleSleep, 'next nap')]
   if (view.kind === 'sleeping') {
     return (
@@ -20,6 +20,13 @@ export function NapCard({ asleep, baby, current, forecast, now, onToggleSleep }:
         <p className="nap-label">Asleep since {clock(view.since)}</p>
         <p className="nap-time">{duration(now - view.since)}</p>
         {view.wakeWindowMin !== undefined && <p className="nap-meta">Usual wake window: {formatMinutes(view.wakeWindowMin)}</p>}
+      </NapShell>
+    )
+  }
+  if (view.kind === 'held') {
+    return (
+      <NapShell tone="lilac" icon={<SparkIcon />} title="Next Nap" badge={<Badge tone="lilac">No estimate</Badge>} actions={actions}>
+        <p className="nap-meta">No estimate for this wake-up: with your day and night hours, your set window is not used for it.</p>
       </NapShell>
     )
   }

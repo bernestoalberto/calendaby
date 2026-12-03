@@ -1,39 +1,9 @@
-import { dailyStats, napForecast, startOfDay, type NapForecast } from './analytics.js'
+import { dailyStats, napForecast, startOfDay } from './analytics.js'
+import { PAST_WEEK_MS, RECENT_DAYS_MS } from './durations.js'
 import type { BabyEvent } from './events.js'
+import type { DiaperForecast, FeedForecast, FeedItem, SleepForecast, SmartInsight } from './predictions.model.js'
 import { atMinute, isDaytime, minuteOfDay, type Schedule } from './schedule.js'
 import { formatMinutes, sleepSessions, type SleepSession } from './summary.js'
-
-export interface FeedForecast {
-  intervalMin: number
-  lastFeedAt: number
-  nextFeedAt: number
-  usualBottleMl?: number
-  nextBreastSide?: 'left' | 'right'
-}
-
-export interface SleepForecast {
-  nap?: NapForecast
-  usualNapMin?: number
-  expectedWakeAt?: number
-  usualBedtimeAt?: number
-}
-
-export interface DiaperForecast {
-  intervalMin: number
-  lastDiaperAt: number
-  nextCheckAt: number
-}
-
-interface SmartInsight {
-  id: string
-  kind: 'sleep' | 'feed' | 'diaper' | 'rhythm'
-  tone: 'lilac' | 'sage' | 'oat'
-  title: string
-  prediction: string
-  advice: string
-}
-
-type FeedItem = Extract<BabyEvent, { kind: 'feed' }>
 
 export function clockText(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
@@ -63,7 +33,7 @@ function inferNextBreastSide(feeds: FeedItem[]): 'left' | 'right' | undefined {
 
 /** Deduces feeding cadence, typical bottle amount, and next nursing side from the last 3 days. */
 export function feedForecast(events: BabyEvent[], now: number): FeedForecast | undefined {
-  const since = now - 3 * 24 * 3_600_000
+  const since = now - RECENT_DAYS_MS
   const feeds = events
     .filter((e): e is FeedItem => e.kind === 'feed' && e.at >= since && e.at <= now)
     .sort((a, b) => a.at - b.at)
@@ -106,7 +76,7 @@ function averageRounded(values: number[], minCount: number): number | undefined 
 /** Deduces usual nap length, expected wake time when asleep, and typical evening bedtime over the last 7 days. */
 export function sleepForecast(events: BabyEvent[], now: number, schedule: Schedule): SleepForecast {
   const nap = napForecast(events, now, schedule)
-  const since = now - 7 * 24 * 3_600_000
+  const since = now - PAST_WEEK_MS
   const sessions = sleepSessions(events).filter((s) => s.start >= since && s.start <= now)
 
   const napLengths = sessions.map((s) => completedDayNapMinutes(s, schedule)).filter((v): v is number => v !== undefined)
@@ -129,7 +99,7 @@ export function sleepForecast(events: BabyEvent[], now: number, schedule: Schedu
 
 /** Deduces typical daytime diaper-change cadence from the last 3 days. */
 export function diaperForecast(events: BabyEvent[], now: number): DiaperForecast | undefined {
-  const since = now - 3 * 24 * 3_600_000
+  const since = now - RECENT_DAYS_MS
   const diapers = events
     .filter((e): e is Extract<BabyEvent, { kind: 'diaper' }> => e.kind === 'diaper' && e.at >= since && e.at <= now)
     .sort((a, b) => a.at - b.at)
@@ -182,13 +152,9 @@ function buildNapInsight(baby: string, sleep: SleepForecast, feed: FeedForecast 
   const isBedtime = sleep.nap.kind === 'bedtime'
   const collidesWithFeed = feed !== undefined && Math.abs(feed.nextFeedAt - nextNapAt) <= 25 * 60_000
   const napSuffix = !isBedtime && sleep.usualNapMin ? ` (naps usually last ~${formatMinutes(sleep.usualNapMin)})` : ''
-  const title = isBedtime
-    ? leftMin <= 0
-      ? 'Bedtime sweet-spot is open now'
-      : `Bedtime around ${clockText(nextNapAt)}`
-    : leftMin <= 0
-      ? 'Nap sweet-spot is open now'
-      : `Next nap around ${clockText(nextNapAt)}`
+  const open = isBedtime ? 'Bedtime sweet-spot is open now' : 'Nap sweet-spot is open now'
+  const upcoming = isBedtime ? 'Bedtime around' : 'Next nap around'
+  const title = leftMin <= 0 ? open : `${upcoming} ${clockText(nextNapAt)}`
   return {
     id: 'nap-prediction',
     kind: 'sleep',

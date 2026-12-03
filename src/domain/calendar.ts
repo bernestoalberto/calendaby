@@ -1,5 +1,5 @@
 import type { Appointment } from './appointments.js'
-import type { SleepForecast, FeedForecast } from './predictions.js'
+import type { SleepForecast, FeedForecast } from './predictions.model.js'
 
 export interface AgendaItem {
   id: string

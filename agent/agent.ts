@@ -1,12 +1,14 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
-import { generateText, isStepCount, tool, type LanguageModel } from 'ai'
+import { generateText, isStepCount, tool, type LanguageModel, type ToolSet } from 'ai'
 import { z } from 'zod'
 import { operations } from '../backend/operations.js'
 import { openDb, type Db } from '../backend/db.js'
+import type { Mode, PredictionInput } from './agent.model.js'
 import type { AgentRequest, AgentResponse } from '../src/agents/remote.js'
 import { googleTools, type Google } from './google.js'
 import { DEFAULT_AGE_NORMS, normFor } from '../src/domain/ageNorms.js'
 import { dailyStats } from '../src/domain/analytics.js'
+import { PAST_WEEK_MS } from '../src/domain/durations.js'
 import { growthReport } from '../src/domain/growth.js'
 import { vaccineReport } from '../src/domain/vaccineReport.js'
 import { ModelInsights, SOURCE_IDS, sanitizeInsights, type InsightCard } from '../src/domain/insights.js'
@@ -85,6 +87,8 @@ Format every answer for a small phone screen, in plain text with only this marku
 If the parent tells you something that happened, log it with record_events.
 ${google ? GOOGLE_HINT : ''}${GUIDE_RULES}${SAFETY}`
 
+const STEP_LIMITS: Record<Mode, number> = { chat: 6, insights: 8, capture: 4 }
+
 // The model writes `at` as ISO 8601; the app stores epoch ms.
 const ModelEvents = z.array(z.looseObject({ at: z.string() }))
 
@@ -97,8 +101,8 @@ function parseOffsetMin(iso: string): number {
 
 // Models misread epoch ms, so events go back to them in the parent's local time.
 function localTime(ms: number, now: string): string {
-  const match = /([+-]\d{2}:\d{2}|Z)$/i.exec(now)
-  const suffix = match ? (match[1].toUpperCase() === 'Z' ? 'Z' : match[1]) : 'Z'
+  const zone = /([+-]\d{2}:\d{2}|Z)$/i.exec(now)?.[1] ?? 'Z'
+  const suffix = zone === 'z' ? 'Z' : zone
   const shift = parseOffsetMin(now) * 60_000
   return new Date(ms + shift).toISOString().slice(0, 19) + suffix
 }
@@ -155,6 +159,80 @@ export class Session {
   }
 }
 
+/** A server-shifted time back in the parent's local time; absent stays absent. */
+function shiftedTime(ms: number | undefined, shiftMs: number, now: string): string | undefined {
+  return ms === undefined ? undefined : localTime(ms - shiftMs, now)
+}
+
+function sleepPrediction({ nowMs, shiftMs, nowIso, schedule }: PredictionInput, shiftedAll: BabyEvent[]) {
+  const sleep = sleepForecast(shiftedAll, nowMs + shiftMs, schedule)
+  const local = (ms: number | undefined) => shiftedTime(ms, shiftMs, nowIso)
+  return {
+    wakeWindowMin: sleep.nap?.wakeWindowMin,
+    awakeSince: local(sleep.nap?.awakeSince),
+    nextNapAt: local(sleep.nap?.nextNapAt),
+    kind: sleep.nap?.kind,
+    basis: sleep.nap?.basis,
+    usualNapMin: sleep.usualNapMin,
+    expectedWakeAt: local(sleep.expectedWakeAt),
+    usualBedtimeAt: local(sleep.usualBedtimeAt),
+  }
+}
+
+function feedPrediction({ all, nowMs, nowIso }: PredictionInput) {
+  const feed = feedForecast(all, nowMs)
+  if (!feed) return undefined
+  return {
+    intervalMin: feed.intervalMin,
+    lastFeedAt: localTime(feed.lastFeedAt, nowIso),
+    nextFeedAt: localTime(feed.nextFeedAt, nowIso),
+    usualBottleMl: feed.usualBottleMl,
+    nextBreastSide: feed.nextBreastSide,
+  }
+}
+
+function diaperPrediction({ all, nowMs, nowIso }: PredictionInput) {
+  const diaper = diaperForecast(all, nowMs)
+  if (!diaper) return undefined
+  return {
+    intervalMin: diaper.intervalMin,
+    lastDiaperAt: localTime(diaper.lastDiaperAt, nowIso),
+    nextCheckAt: localTime(diaper.nextCheckAt, nowIso),
+  }
+}
+
+function predictions(input: PredictionInput) {
+  const { all, nowMs, shiftMs, schedule, babyName } = input
+  const shiftedAll = shiftEvents(all, shiftMs)
+  const shiftedNow = nowMs + shiftMs
+  return {
+    sleep: sleepPrediction(input, shiftedAll),
+    feed: feedPrediction(input),
+    diaper: diaperPrediction(input),
+    insights: deduceInsights(shiftedAll, babyName, shiftedNow, schedule),
+    sevenDayStats: dailyStats(shiftedAll, 7, shiftedNow, schedule).map((s) => ({ ...s, day: shiftedDayDate(s.day) })),
+  }
+}
+
+/** Lines that put urgent symptoms and dose questions in front of the model; chat only. */
+function redFlagAlerts(prompt: string, ageWeeks: number | undefined): string {
+  const flagged = screen(prompt, ageWeeks)
+  return [
+    ...flagged.flags.map((f) => `Possible red flag, lead with this advice: ${f.say}`),
+    ...(flagged.dosing ? ['The parent asked about medicine doses. Do not give a dose; call pediatric_guide with topic medicine.'] : []),
+  ].join('\n')
+}
+
+function systemPrompt(req: AgentRequest, ageWeeks: number | undefined, google: boolean): string {
+  const age = ageWeeks === undefined ? 'The baby age is unknown; ask for it if the answer depends on age.' : `The baby is ${ageWeeks} weeks old.`
+  const byMode: Record<Mode, () => string> = {
+    capture: () => CAPTURE(req.now),
+    insights: () => `${INSIGHTS(req.now)}\n${age}`,
+    chat: () => `${CHAT(req.now, google)}\n${age}\n${redFlagAlerts(req.prompt, ageWeeks)}`,
+  }
+  return byMode[req.mode]()
+}
+
 export async function runAgent(
   req: AgentRequest,
   db: Db,
@@ -198,42 +276,8 @@ export async function runAgent(
       "Compute deduced rhythm predictions (next nap, usual nap length, expected wake time, next feed, usual bottle ml, next breast side, diaper cadence, bedtime sweet-spot), 7-day daily stats, and smart advice from the baby's past logs.",
     inputSchema: z.object({ babyName: z.string().optional() }),
     execute: ({ babyName }) => {
-      const all = operations.listEvents.run(log, { since: Math.floor(nowMs - 7 * 24 * 3_600_000) })
-      const shiftedAll = shiftEvents(all, shiftMs)
-      const shiftedNow = nowMs + shiftMs
-      const sleep = sleepForecast(shiftedAll, shiftedNow, schedule)
-      const feed = feedForecast(all, nowMs)
-      const diaper = diaperForecast(all, nowMs)
-      return {
-        sleep: {
-          wakeWindowMin: sleep.nap?.wakeWindowMin,
-          awakeSince: sleep.nap?.awakeSince !== undefined ? localTime(sleep.nap.awakeSince - shiftMs, req.now) : undefined,
-          nextNapAt: sleep.nap?.nextNapAt !== undefined ? localTime(sleep.nap.nextNapAt - shiftMs, req.now) : undefined,
-          kind: sleep.nap?.kind,
-          basis: sleep.nap?.basis,
-          usualNapMin: sleep.usualNapMin,
-          expectedWakeAt: sleep.expectedWakeAt !== undefined ? localTime(sleep.expectedWakeAt - shiftMs, req.now) : undefined,
-          usualBedtimeAt: sleep.usualBedtimeAt !== undefined ? localTime(sleep.usualBedtimeAt - shiftMs, req.now) : undefined,
-        },
-        feed: feed
-          ? {
-              intervalMin: feed.intervalMin,
-              lastFeedAt: localTime(feed.lastFeedAt, req.now),
-              nextFeedAt: localTime(feed.nextFeedAt, req.now),
-              usualBottleMl: feed.usualBottleMl,
-              nextBreastSide: feed.nextBreastSide,
-            }
-          : undefined,
-        diaper: diaper
-          ? {
-              intervalMin: diaper.intervalMin,
-              lastDiaperAt: localTime(diaper.lastDiaperAt, req.now),
-              nextCheckAt: localTime(diaper.nextCheckAt, req.now),
-            }
-          : undefined,
-        insights: deduceInsights(shiftedAll, babyName || 'Baby', shiftedNow, schedule),
-        sevenDayStats: dailyStats(shiftedAll, 7, shiftedNow, schedule).map((s) => ({ ...s, day: shiftedDayDate(s.day) })),
-      }
+      const all = operations.listEvents.run(log, { since: Math.floor(nowMs - PAST_WEEK_MS) })
+      return predictions({ all, nowMs, shiftMs, nowIso: req.now, schedule, babyName: babyName || 'Baby' })
     },
   })
 
@@ -291,42 +335,32 @@ export async function runAgent(
       'Vetted pediatric guidance (CDC, NIH, WHO, MedlinePlus) for one topic, filtered to the baby age. ' +
       'Returns facts with numbered citations, the sources, and a note when there is no vetted guidance.',
     inputSchema: z.object({ topic: z.enum(TOPIC_NAMES) }),
-    execute: async ({ topic }) => guide(topic, ageWeeks),
+    execute: ({ topic }) => guide(topic, ageWeeks),
   })
-  const flagged = req.mode === 'chat' ? screen(req.prompt, ageWeeks) : { flags: [], dosing: false }
-  const alerts = [
-    ...flagged.flags.map((f) => `Possible red flag, lead with this advice: ${f.say}`),
-    ...(flagged.dosing ? ['The parent asked about medicine doses. Do not give a dose; call pediatric_guide with topic medicine.'] : []),
-  ].join('\n')
-  const age = ageWeeks === undefined ? 'The baby age is unknown; ask for it if the answer depends on age.' : `The baby is ${ageWeeks} weeks old.`
+  // Built on demand, so only the chat mode touches Google.
+  const toolsByMode: Record<Mode, () => ToolSet> = {
+    chat: () => ({
+      getPredictions,
+      getOutlook,
+      getGrowth,
+      getMilestones,
+      getVaccines,
+      listEvents,
+      record_events: recordEvents,
+      pediatric_guide: pediatricGuide,
+      ...(google ? googleTools(google, db, session.now.getTime()) : {}),
+    }),
+    insights: () => ({ getPredictions, getOutlook, getGrowth, getMilestones, listEvents, pediatric_guide: pediatricGuide, publish_insights: publishInsights }),
+    capture: () => ({ record_events: recordEvents, ask_parent: askParent }),
+  }
 
   const result = await generateText({
     model,
     reasoning: 'low',
-    system:
-      req.mode === 'chat'
-        ? `${CHAT(req.now, google !== undefined)}\n${age}\n${alerts}`
-        : req.mode === 'insights'
-          ? `${INSIGHTS(req.now)}\n${age}`
-          : CAPTURE(req.now),
+    system: systemPrompt(req, ageWeeks, google !== undefined),
     prompt: req.prompt,
-    tools:
-      req.mode === 'chat'
-        ? {
-            getPredictions,
-            getOutlook,
-            getGrowth,
-            getMilestones,
-            getVaccines,
-            listEvents,
-            record_events: recordEvents,
-            pediatric_guide: pediatricGuide,
-            ...(google ? googleTools(google, db, session.now.getTime()) : {}),
-          }
-        : req.mode === 'insights'
-          ? { getPredictions, getOutlook, getGrowth, getMilestones, listEvents, pediatric_guide: pediatricGuide, publish_insights: publishInsights }
-          : { record_events: recordEvents, ask_parent: askParent },
-    stopWhen: isStepCount(req.mode === 'chat' ? 6 : req.mode === 'insights' ? 8 : 4),
+    tools: toolsByMode[req.mode](),
+    stopWhen: isStepCount(STEP_LIMITS[req.mode]),
   })
 
   return {

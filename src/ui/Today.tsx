@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { SMALL_CARDS, type CardId } from '../domain/cardOrder'
+import { AddWidget } from './AddWidget'
 import { ComingUpCard } from './ComingUpCard'
 import { GrowthSummaryCard, SleepIssuesCard, VaccineSummaryCard } from './HealthCards'
 import { InsightCards } from './InsightCards'
@@ -16,6 +17,7 @@ import { TotalsCard } from './TotalsCard'
 const CARDS: Record<CardId, (p: TodayProps) => ReactNode> = {
   sayIt: (p) => <SayItCard {...p} />,
   logGap: (p) => p.logGap && <LogGapCard {...p} gap={p.logGap} />,
+  addWidget: (p) => p.onDismissWidgetPrompt && <AddWidget canPin={Boolean(p.canPinWidget)} onDismiss={p.onDismissWidgetPrompt} />,
   feed: (p) => <LastFeedCard {...p} />,
   diaper: (p) => <LastDiaperCard {...p} />,
   sleep: (p) => <LastSleepCard {...p} />,

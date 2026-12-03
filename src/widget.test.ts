@@ -8,6 +8,8 @@ const native = vi.hoisted(() => ({
   clear: vi.fn(),
   consumeAction: vi.fn(),
   addListener: vi.fn(),
+  status: vi.fn(),
+  pin: vi.fn(),
 }))
 
 vi.mock('@capacitor/core', () => ({
@@ -20,10 +22,21 @@ vi.mock('@capacitor/core', () => ({
     clear: native.clear,
     consumeAction: native.consumeAction,
     addListener: native.addListener,
+    status: native.status,
+    pin: native.pin,
   }),
 }))
 
-import { clearWidget, consumeWidgetAction, onWidgetAction, updateWidget } from './widget'
+import {
+  clearWidget,
+  consumeWidgetAction,
+  isAndroidNative,
+  onWidgetAction,
+  onWidgetResume,
+  requestWidgetPin,
+  updateWidget,
+  widgetStatus,
+} from './widget'
 
 const SAMPLE: WidgetSnapshot = {
   feed: '2:15 PM',
@@ -43,6 +56,8 @@ afterEach(() => {
   native.clear.mockReset()
   native.consumeAction.mockReset()
   native.addListener.mockReset()
+  native.status.mockReset()
+  native.pin.mockReset()
   vi.restoreAllMocks()
 })
 
@@ -160,5 +175,88 @@ describe('widget bridge', () => {
     off()
 
     expect(warn).toHaveBeenCalledTimes(4)
+  })
+})
+
+const android = () => {
+  native.isNative = true
+  native.platform = 'android'
+}
+
+describe('widget pin bridge', () => {
+  it.each([
+    ['web', false],
+    ['ios', true],
+  ])('makes no native call on %s', async (platform, isNative) => {
+    native.platform = platform
+    native.isNative = isNative
+
+    expect(isAndroidNative()).toBe(false)
+    expect(await widgetStatus()).toBeUndefined()
+    expect(await requestWidgetPin()).toBe(false)
+    onWidgetResume(vi.fn())()
+
+    expect(native.status).not.toHaveBeenCalled()
+    expect(native.pin).not.toHaveBeenCalled()
+    expect(native.addListener).not.toHaveBeenCalled()
+  })
+
+  it('returns valid status and pin results on Android', async () => {
+    android()
+    native.status.mockResolvedValue({ placed: false, canPin: true })
+    native.pin.mockResolvedValue({ requested: true })
+
+    expect(isAndroidNative()).toBe(true)
+    expect(await widgetStatus()).toEqual({ placed: false, canPin: true })
+    expect(await requestWidgetPin()).toBe(true)
+  })
+
+  it.each([
+    ['rejection', () => Promise.reject(new Error('nope'))],
+    ['bad shape', () => Promise.resolve({ placed: 'no', requested: 'yes' })],
+  ])('warns and falls back on %s', async (_name, result) => {
+    android()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    native.status.mockImplementation(result)
+    native.pin.mockImplementation(result)
+
+    expect(await widgetStatus()).toBeUndefined()
+    expect(await requestWidgetPin()).toBe(false)
+    expect(warn).toHaveBeenCalledTimes(2)
+  })
+
+  it('forwards resume events until unsubscribed', async () => {
+    android()
+    const remove = vi.fn().mockResolvedValue(undefined)
+    let listener: (() => void) | undefined
+    native.addListener.mockImplementation((_event: string, fn: () => void) => {
+      listener = fn
+      return Promise.resolve({ remove })
+    })
+    const handler = vi.fn()
+
+    const off = onWidgetResume(handler)
+    expect(native.addListener).toHaveBeenCalledWith('widgetResume', expect.any(Function))
+    listener?.()
+    await Promise.resolve()
+    off()
+    listener?.()
+
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes the listener when unsubscribed before addListener resolves', async () => {
+    android()
+    const remove = vi.fn().mockResolvedValue(undefined)
+    let resolve: ((handle: { remove: typeof remove }) => void) | undefined
+    native.addListener.mockReturnValue(new Promise((r) => (resolve = r)))
+
+    onWidgetResume(vi.fn())()
+    resolve?.({ remove })
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(remove).toHaveBeenCalledTimes(1)
   })
 })

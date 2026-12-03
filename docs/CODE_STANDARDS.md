@@ -6,6 +6,11 @@
 4. Python: always `uv run`. TypeScript: npm scripts that work on Windows, macOS and Linux.
 5. No secrets in git. `.env` files stay local; `.env.example` documents them.
 6. SQL lives in named constants (for example `UPSERT_REMOTE_EVENT_SQL`) kept apart from the logic that runs it, not inline in method bodies. Move older inline queries when you touch that code.
+7. Named constants go at the top of the file, and definitions stay out of components. (Owner, 2026-12-03, as are 8 to 10.)
+8. Types and interfaces go in `*.model.ts` files, grouped by relevance, never inline.
+9. Write to [ECMAScript 2026](https://tc39.es/ecma262/2026/) only where the TypeScript settings (currently ES2023), Node 22, Safari and Android WebView all support the feature.
+10. Code is maintainable, scalable, performant and loosely coupled. Where something varies, use an abstraction or design pattern, weighed against rule 1 (keep it simple). No hardcoded data: it is database driven (working rule 9).
+11. TypeScript is written to the highest standards of https://www.typescriptlang.org/docs/. (Owner, 2026-12-03.)
 
 ## Nine working rules
 

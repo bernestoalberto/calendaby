@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { setAnalytics, track } from './analytics'
 import { parseLog } from './agents/capture'
+import { mainProps } from './ui/focusMain'
 import { buildHandoff, handoffText } from './agents/handoff'
 import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset } from './agents/remote'
 import { openDriver } from './db/open'
@@ -8,7 +9,7 @@ import { deleteMyData } from './deleteMyData'
 import { appointmentAlerts } from './domain/appointmentAlerts'
 import { Appointment as AppointmentSchema, type Appointment } from './domain/appointments'
 import { buildAgenda, type CalendarEvent } from './domain/calendar'
-import { dailyStats, napForecast } from './domain/analytics'
+import { dailyStats, napOutlook } from './domain/analytics'
 import { goalNote, needFor, smartSleepGoal, type SleepNeed } from './domain/sleepGoal'
 import { sleepIssues } from './domain/sleepIssues'
 import type { ActivityType } from './domain/activities'
@@ -65,6 +66,8 @@ import type { LogTab } from './ui/Logger'
 import { applyTheme, sectionProps, ThemeContext } from './ui/themeContext'
 import { babyAge, localDay, type Unit } from './ui/time'
 import { useSync } from './ui/useSync'
+import { useWidgetPrompt } from './ui/useWidgetPrompt'
+import type { Tab, Toast } from './app.model'
 import { Today } from './ui/Today'
 import { forgetPendingJoin, peekPendingJoin } from './pendingJoin'
 import { shareText } from './share'
@@ -92,10 +95,8 @@ function numberSetting(stored: string | undefined, fallback: string, min: number
 const capture = new HybridCaptureAgent()
 // Kept out of render so components stay pure.
 const nowMs = () => Date.now()
-type Tab = 'today' | 'timeline' | 'activity' | 'log' | 'analytics' | 'growth' | 'vaccines' | 'calendar' | 'agent' | 'profile'
 const TWO_WEEKS = 14 * 24 * 3_600_000
 const GMAIL_CHECK_MS = 30 * 60_000
-type Toast = { text: string; undo?: BabyEvent[] }
 
 let opened: Promise<SqliteEventStore> | undefined
 function storeOpen(): Promise<SqliteEventStore> {
@@ -211,6 +212,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   // Set while erasing, so no sync puts a log back on the server between the server wipe and the phone's.
   const [deleting, setDeleting] = useState(false)
   const sync = useSync(store, account.signedIn === true && !deleting, onSynced)
+  const widgetOffer = useWidgetPrompt(store)
   const speech = useSpeech(
     (heard) => setText((t) => (t ? `${t}, ${heard}` : heard)),
     (message) => setToast({ text: message }),
@@ -273,7 +275,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const brief = useMemo(() => buildHandoff(events, new Date(now)), [events, now])
   const day = useMemo(() => summarizeDay(events, new Date(now), schedule), [events, now, schedule])
   const sessions = useMemo(() => sleepSessions(events), [events])
-  const forecast = useMemo(() => napForecast(events, now, schedule), [events, now, schedule])
+  const { forecast, napDropped } = useMemo(() => napOutlook(events, now, schedule), [events, now, schedule])
   const weeks = weeksOld(birth, now)
   const lastVaccine = useMemo(() => events.findLast((e): e is Extract<BabyEvent, { kind: 'vaccine' }> => e.kind === 'vaccine'), [events])
   const checkup = weeks === undefined ? undefined : nextCheckups(weeks, 'us', 1)[0]
@@ -870,7 +872,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       return
     }
     setSleepPrompt(null)
-    openLog(action === 'feed' ? (lastFeedMethod === 'breast' ? 'breast' : 'feed') : 'diaper')
+    const feedLog = lastFeedMethod === 'breast' ? 'breast' : 'feed'
+    openLog(action === 'feed' ? feedLog : 'diaper')
   }
   const onWidget = useRef(handleWidgetAction)
   onWidget.current = handleWidgetAction
@@ -935,10 +938,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       </header>
       {!store.persistent && <p className="warning">Not saved: entries are kept only when the app is opened over https or localhost.</p>}
 
-      <main id="main" tabIndex={-1}>
+      <main {...mainProps}>
         <Suspense fallback={<p className="muted">Loading…</p>}>
         {tab === 'today' && (
           <Today
+            {...widgetOffer}
             on={on}
             baby={baby}
             now={now}
@@ -953,6 +957,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             lastDone={lastDone}
             day={day}
             forecast={forecast}
+            napDropped={napDropped}
             outlook={view}
             logGap={on('logNudge') && isOverdue(quiet, now, schedule) ? quiet : undefined}
             checkup={checkup && { ...checkup, around: new Date(`${birth}T00:00`).getTime() + checkup.at * 7 * 86_400_000 }}

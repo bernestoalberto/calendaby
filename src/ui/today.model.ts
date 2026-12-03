@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import type { HandoffBrief } from '../agents/handoff'
-import type { NapForecast } from '../domain/analytics'
+import type { NapForecast } from '../domain/analytics.model'
 import type { CardId } from '../domain/cardOrder'
 import type { BabyEvent } from '../domain/events'
 import type { GrowthTile } from '../domain/growth'
 import type { LogGap } from '../domain/logReminder'
-import type { Outlook } from '../domain/outlook'
+import type { Outlook } from '../domain/outlook.model'
 import type { Schedule } from '../domain/schedule'
 import type { SleepIssue } from '../domain/sleepIssues'
 import type { StoredInsight } from '../domain/store'
@@ -34,10 +34,16 @@ export interface TodayProps {
   lastDone?: SleepSession
   day: DaySummary
   forecast?: NapForecast
+  /** A set window applies but the day and night hours rule it out for this wake-up. */
+  napDropped?: boolean
   outlook: Outlook
   /** Set when nothing was logged for longer than the parent's reminder allows. */
   logGap?: LogGap
   checkup?: Checkup & { around: number }
+  /** Set while the home-screen widget is not placed and the offer was not dismissed (Android only). */
+  widgetPrompt?: boolean
+  canPinWidget?: boolean
+  onDismissWidgetPrompt?: () => void
   lastFeed?: BabyEvent
   lastDiaper?: BabyEvent
   lastMed?: BabyEvent
@@ -74,7 +80,7 @@ export type FeedCardProps = Pick<TodayProps, 'lastFeed' | 'unit' | 'now' | 'onQu
 export type DiaperCardProps = Pick<TodayProps, 'lastDiaper' | 'unit' | 'now' | 'onQuick'>
 export type SleepCardProps = Pick<TodayProps, 'asleep' | 'current' | 'lastDone' | 'now' | 'onToggleSleep'>
 export type MedCardProps = Pick<TodayProps, 'lastMed' | 'unit' | 'now' | 'onQuick'>
-export type NapCardProps = Pick<TodayProps, 'asleep' | 'baby' | 'current' | 'forecast' | 'now' | 'onToggleSleep'>
+export type NapCardProps = Pick<TodayProps, 'asleep' | 'baby' | 'current' | 'forecast' | 'napDropped' | 'now' | 'onToggleSleep'>
 export type SleepIssuesProps = Pick<TodayProps, 'sleepIssues' | 'onReviewSleep'>
 export type GrowthCardProps = Pick<TodayProps, 'growth' | 'onGrowth'>
 export type VaccineCardProps = Pick<TodayProps, 'lastVaccine' | 'onVaccines'>
@@ -156,6 +162,7 @@ export type PredictedNapCardProps = PredictedNapProps & { actions: CardAction[] 
 export type NapView =
   | { kind: 'sleeping'; since: number; wakeWindowMin?: number }
   | { kind: 'learning' }
+  | { kind: 'held' }
   | { kind: 'overdue'; awakeSince: number; wakeWindowMin: number }
   | (PredictedNapProps & { kind: 'predicted' })
 
@@ -169,4 +176,9 @@ export interface InsightRowProps {
   advice: string
   open: boolean
   onToggle: () => void
+}
+
+export interface AddWidgetProps {
+  canPin: boolean
+  onDismiss: () => void
 }

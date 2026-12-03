@@ -49,9 +49,10 @@ export function sleepAction(asleep: boolean, onToggleSleep: () => void, card: Sl
   return { label, name: `${label}, from ${card}`, onClick: onToggleSleep }
 }
 
-export function napView(p: Pick<NapCardProps, 'asleep' | 'current' | 'forecast' | 'now'>): NapView {
+export function napView(p: Pick<NapCardProps, 'asleep' | 'current' | 'forecast' | 'napDropped' | 'now'>): NapView {
   const f = p.forecast
   if (p.asleep && p.current) return { kind: 'sleeping', since: p.current.start, wakeWindowMin: f?.wakeWindowMin }
+  if (p.napDropped) return { kind: 'held' }
   if (f?.nextNapAt === undefined || f.awakeSince === undefined) return { kind: 'learning' }
   const { nextNapAt, awakeSince, wakeWindowMin } = f
   const left = Math.round((nextNapAt - p.now) / 60_000)
@@ -78,6 +79,7 @@ function hasComingUp(p: Pick<TodayProps, 'now' | 'outlook' | 'checkup' | 'schedu
 const SHOWN: Record<CardId, (p: TodayProps) => boolean> = {
   sayIt: (p) => p.on('freeText'),
   logGap: (p) => Boolean(p.logGap),
+  addWidget: (p) => Boolean(p.widgetPrompt),
   // Always there: these cards are the way to log.
   feed: () => true,
   diaper: () => true,

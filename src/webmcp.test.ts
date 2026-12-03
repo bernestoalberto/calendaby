@@ -145,6 +145,47 @@ describe('describeVaccines', () => {
   })
 })
 
+describe('exact text of the optional parts', () => {
+  const at = Date.parse('2026-10-20T12:00:00')
+  const date = new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' })
+  const tile = { measure: 'weight' as const, label: 'Weight', text: '6.2 kg', at }
+  const visits = { listedForAge: [], scheduleNote: 'Note.', sources: [], rules: '' }
+  const closing = ['Note.', 'This reports the record and the schedule only; the pediatrician decides what is due.']
+  const day = { feeds: 3, feedMl: 0, sleepMinutes: 95, daySleepMinutes: 95, nightSleepMinutes: 0, naps: 1, wet: 2, dirty: 1, changes: 3, tummyMinutes: 0, pumpMl: 0 }
+
+  it('writes a reading with and without a rank', () => {
+    expect(describeGrowth([{ ...tile, rank: '50th percentile' }, tile, { ...tile, rank: '' }], 'EJ')).toBe(
+      ["EJ's latest measurements:", `- Weight: 6.2 kg (${date}), 50th percentile (WHO growth standards)`, `- Weight: 6.2 kg (${date})`, `- Weight: 6.2 kg (${date})`].join('\n'),
+    )
+  })
+
+  it('writes a vaccine with and without a dose', () => {
+    const recorded = [
+      { vaccine: 'DTaP', dose: 1, date: '2026-10-28' },
+      { vaccine: 'Flu', date: '2026-10-29' },
+      { vaccine: 'Hib', dose: 0, date: '2026-10-30' },
+    ]
+    expect(describeVaccines({ ...visits, recorded }, 'EJ')).toBe(["EJ's recorded vaccines:", '- DTaP, dose 1, 2026-10-28', '- Flu, 2026-10-29', '- Hib, 2026-10-30', ...closing].join('\n'))
+  })
+
+  it('writes visits with recorded dates, without them and with nothing listed', () => {
+    const listedForAge = [
+      { visit: 'Birth', items: [] },
+      { visit: '2 months', items: [{ text: 'DTaP', recorded: ['2026-10-01', '2026-10-28'] }, { text: 'Hib', recorded: [] }] },
+    ]
+    expect(describeVaccines({ ...visits, recorded: [], listedForAge }, 'EJ')).toBe(
+      ['No vaccines have been recorded for EJ.', 'The CDC schedule lists, by visit:', '- Birth: none', '- 2 months: DTaP (2026-10-01, 2026-10-28); Hib', ...closing].join('\n'),
+    )
+  })
+
+  it('writes the feeds with and without millilitres, and naps in the plural', () => {
+    const rest = ['- Diapers: 3 (2 wet, 1 dirty)']
+    expect(describeDay(day, 'EJ')).toBe(['EJ today:', '- Feeds: 3', '- Sleep: 95 minutes in 1 nap', ...rest].join('\n'))
+    expect(describeDay({ ...day, feedMl: 360.6, naps: 2 }, 'EJ')).toBe(['EJ today:', '- Feeds: 3 (361 ml)', '- Sleep: 95 minutes in 2 naps', ...rest].join('\n'))
+    expect(describeDay({ ...day, naps: 0 }, 'EJ')).toContain('in 0 naps')
+  })
+})
+
 describe('the growth tools', () => {
   it('log a checked measurement and refuse a bad one without touching the log', async () => {
     const ctx = fakeContext()

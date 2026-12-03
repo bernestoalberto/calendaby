@@ -82,6 +82,11 @@ describe('napView', () => {
     expect(at({ forecast: { wakeWindowMin: 120, nextNapAt: EVENING } })).toEqual({ kind: 'learning' })
   })
 
+  it('says there is no estimate when the set window was dropped', () => {
+    expect(at({ napDropped: true })).toEqual({ kind: 'held' })
+    expect(at({ napDropped: false })).toEqual({ kind: 'learning' })
+  })
+
   it('asks to check the logs more than an hour past the estimate', () => {
     expect(at({ forecast: { wakeWindowMin: 60, awakeSince: ago(300), nextNapAt: ago(61) } }).kind).toBe('overdue')
     expect(at({ forecast: { wakeWindowMin: 60, awakeSince: ago(300), nextNapAt: ago(60) } }).kind).toBe('predicted')

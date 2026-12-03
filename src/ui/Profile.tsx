@@ -1,10 +1,11 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FeatureRow } from '../domain/features'
-import { parseClockMin, parseSchedule, type WakeWindows } from '../domain/schedule'
-import { changedNapLength, changedWakeWindows } from './scheduleDrafts'
+import { parseSchedule, type WakeWindows } from '../domain/schedule'
+import { blurName, changedNapLength, changedWakeWindows, hoursError, hoursMessage, syncDraft } from './scheduleDrafts'
 import type { Theme } from '../domain/theme'
 import type { NotificationAccess } from '../notifications'
 import { Account } from './Account'
+import { AddWidgetSection } from './AddWidgetSection'
 import { Appearance } from './Appearance'
 import { Customize } from './Customize'
 import { DeleteData } from './DeleteData'
@@ -79,6 +80,24 @@ export function Profile(p: Readonly<Props>) {
   const age = p.birth ? babyAge(p.birth, p.now) : undefined
   const alerts = p.features.filter((f) => f.group === 'Notifications')
   const screens = p.features.filter((f) => f.group !== 'Notifications')
+  const [nameState, setNameState] = useState(() => ({ base: p.baby, draft: p.baby }))
+  const name = syncDraft(nameState, p.baby)
+  if (name !== nameState) setNameState(name)
+  // Not controlled: writing .value while a date is half typed from the keyboard could wipe it.
+  const birthRef = useRef<HTMLInputElement>(null)
+  // Frozen: a changing defaultValue would let React rewrite the field while it has focus.
+  const [initialBirth] = useState(p.birth)
+  useEffect(() => {
+    const input = birthRef.current
+    if (input && input !== document.activeElement && input.value !== p.birth) input.value = p.birth
+  }, [p.birth])
+
+  function commitName() {
+    const { state, save } = blurName(p.baby, name.draft)
+    setNameState(state)
+    if (save !== undefined) p.onSetting('baby', save)
+  }
+
   return (
     <div className="stack">
       <div className="page-head">
@@ -97,11 +116,20 @@ export function Profile(p: Readonly<Props>) {
         </div>
         <label className="field">
           <span className="field-label">Name</span>
-          <input defaultValue={p.baby} onBlur={(e) => e.target.value.trim() && p.onSetting('baby', e.target.value.trim())} />
+          <input value={name.draft} onChange={(e) => setNameState({ base: p.baby, draft: e.target.value })} onBlur={commitName} />
         </label>
         <label className="field">
           <span className="field-label">Birth date</span>
-          <input type="date" defaultValue={p.birth} max={localDay(p.now)} onChange={(e) => p.onSetting('birth', e.target.value)} />
+          <input
+            ref={birthRef}
+            type="date"
+            defaultValue={initialBirth}
+            max={localDay(p.now)}
+            onChange={(e) => p.onSetting('birth', e.target.value)}
+            onBlur={(e) => {
+              e.target.value = p.birth
+            }}
+          />
         </label>
         <label className="field">
           <span className="field-label">Sex (for growth charts, optional)</span>
@@ -240,6 +268,8 @@ export function Profile(p: Readonly<Props>) {
         </div>
       </section>
 
+      <AddWidgetSection />
+
       <section className="card">
         <div className="card-head">
           <h3>Data</h3>
@@ -255,19 +285,25 @@ export function Profile(p: Readonly<Props>) {
   )
 }
 
-function FeatureGroup(p: { rows: FeatureRow[]; onToggle: (id: string, enabled: boolean) => void }) {
+function FeatureGroup(p: Readonly<{ rows: FeatureRow[]; onToggle: (id: string, enabled: boolean) => void }>) {
   return (
     <fieldset className="feature-group">
       <legend className="field-label">{p.rows[0]?.group}</legend>
-      {p.rows.map((f) => (
-        <label key={f.id} className="feature-row">
-          <span>
+      {p.rows.map((f) => {
+        // Held in a variable so the label rule (S6853) can see the text; it only looks two levels deep.
+        const text = (
+          <>
             <b>{f.label}</b>
             <small className="muted">{f.hint}</small>
-          </span>
-          <input type="checkbox" role="switch" checked={f.enabled} onChange={() => p.onToggle(f.id, !f.enabled)} />
-        </label>
-      ))}
+          </>
+        )
+        return (
+          <label key={f.id} className="feature-row">
+            <span>{text}</span>
+            <input type="checkbox" role="switch" checked={f.enabled} onChange={() => p.onToggle(f.id, !f.enabled)} />
+          </label>
+        )
+      })}
     </fieldset>
   )
 }
@@ -320,7 +356,8 @@ function ScheduleFields({ dayStart, nightStart, wakeWindows, napLength, onSettin
   }))
   const dayDraft = hoursState.base === hoursBase ? hoursState.day : dayStart
   const nightDraft = hoursState.base === hoursBase ? hoursState.night : nightStart
-  const hoursErr = hoursState.base === hoursBase ? hoursState.err : undefined
+  const draftErr = hoursState.base === hoursBase ? hoursState.err : undefined
+  const hoursErr = hoursMessage(draftErr, dayStart, nightStart)
 
   const [wakeState, setWakeState] = useState<{ base: string; draft: [string, string, string, string]; err?: { index: number; message: string } }>(() => ({
     base: wakeWindows,
@@ -337,14 +374,9 @@ function ScheduleFields({ dayStart, nightStart, wakeWindows, napLength, onSettin
   const napErr = napState.base === napLength ? napState.err : undefined
 
   function updateHours(nextDay: string, nextNight: string) {
-    const dMin = parseClockMin(nextDay)
-    const nMin = parseClockMin(nextNight)
-    if (dMin === undefined || nMin === undefined) {
-      setHoursState({ base: hoursBase, day: nextDay, night: nextNight, err: 'Enter both a day start time and a night start time.' })
-      return
-    }
-    if (dMin >= nMin) {
-      setHoursState({ base: hoursBase, day: nextDay, night: nextNight, err: 'Day start must be earlier than night start.' })
+    const err = hoursError(nextDay, nextNight)
+    if (err) {
+      setHoursState({ base: hoursBase, day: nextDay, night: nextNight, err })
       return
     }
     setHoursState({ base: hoursBase, day: nextDay, night: nextNight })
@@ -426,9 +458,10 @@ function ScheduleFields({ dayStart, nightStart, wakeWindows, napLength, onSettin
           onChange={(e) => updateHours(dayDraft, e.target.value)}
         />
       </div>
+      {/* Keyed so a typing error mounts as a new alert, not an old node gaining the role. */}
       {hoursErr && (
-        <p id={hoursErrId} role="alert" className="warning">
-          {hoursErr}
+        <p key={hoursErr.typed ? 'typed' : 'saved'} id={hoursErrId} role={hoursErr.typed ? 'alert' : undefined} className="warning">
+          {hoursErr.text}
         </p>
       )}
 

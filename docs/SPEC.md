@@ -10,6 +10,7 @@ Calendaby helps a parent, especially a dad mid-shift, keep the baby's day straig
 - Give the incoming caregiver a 30-second handoff: sleep status, last feed and diaper, totals, medicine, notes.
 - Answer questions about the baby's day from the log ("how much has she eaten today?").
 - Work offline for logging; the assistant is optional.
+- In the Android app, offer to add the home-screen widget while none is placed, and let the parent dismiss the offer.
 
 ## Rules
 

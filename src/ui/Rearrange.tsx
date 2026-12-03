@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { placeCard, stepCard, type CardId } from '../domain/cardOrder'
+import type { Drag, RearrangeProps } from './rearrange.model'
 import { ChevronDownIcon, ChevronUpIcon, GripIcon } from './icons'
 
 const NAMES: Record<CardId, string> = {
   sayIt: 'Say-it box',
   logGap: 'Log reminder',
+  addWidget: 'Widget offer',
   feed: 'Last feed',
   diaper: 'Last diaper',
   sleep: 'Last sleep',
@@ -25,27 +27,8 @@ const EDGE_TOP = 90
 const EDGE_BOTTOM = 130
 const SCROLL_STEP = 8
 
-interface Drag {
-  id: CardId
-  pointerId: number
-  startY: number
-  startScroll: number
-  y: number
-  offset: number
-  /** The card the dragged one would land before; null is the end, undefined is where it already is. */
-  before?: CardId | null
-}
-
-interface Props {
-  order: CardId[]
-  visible: ReadonlySet<CardId>
-  onChange: (order: CardId[]) => void
-  onReset: () => void
-  onDone: () => void
-}
-
 /** Today's cards as a plain list to reorder: drag the handle, or use the arrows. */
-export function Rearrange({ order, visible, onChange, onReset, onDone }: Readonly<Props>) {
+export function Rearrange({ order, visible, onChange, onReset, onDone }: Readonly<RearrangeProps>) {
   const shown = order.filter((id) => visible.has(id))
   const list = useRef<HTMLUListElement>(null)
   const doneButton = useRef<HTMLButtonElement>(null)
