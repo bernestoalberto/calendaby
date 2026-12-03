@@ -9,6 +9,8 @@ import { deleteMyData } from './deleteMyData'
 import { Appointment as AppointmentSchema, type Appointment } from './domain/appointments'
 import { buildAgenda, type CalendarEvent } from './domain/calendar'
 import { dailyStats, napOutlook } from './domain/analytics'
+import { findCoParentDuplicates } from './domain/duplicateEvents'
+import { parseTimingConfig } from './domain/timingConfig'
 import { goalNote, needFor, smartSleepGoal, type SleepNeed } from './domain/sleepGoal'
 import { SLEEP_NOTIFIED_KEY, sleepAnnouncement } from './domain/sleepAnnounce'
 import { sleepIssues } from './domain/sleepIssues'
@@ -325,6 +327,12 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     [sleepAuto, sleepGoalHours, sleepNeeds, weeks, events, now, schedule],
   )
   const sleepProblems = useMemo(() => sleepIssues(events, now, sleepLimitH, schedule), [events, now, sleepLimitH, schedule])
+  const timing = useMemo(() => parseTimingConfig((key) => store.setting(key)), [store])
+  const coParentDuplicates = useMemo(
+    () => findCoParentDuplicates(events, timing.duplicateWindowSec * 1000),
+    [events, timing.duplicateWindowSec],
+  )
+  const seenDuplicates = useRef(new Set(coParentDuplicates.map((d) => d.key)))
   /** Problems already announced, so a notification is sent once per problem and not every time the app opens. */
   const announcedSleep = useRef<Set<string>>(new Set(JSON.parse(store.setting(SLEEP_NOTIFIED_KEY) ?? '[]') as string[]))
   const quiet = useMemo(() => logGap(events, logGapSetting, now, schedule), [events, logGapSetting, now, schedule])
@@ -529,6 +537,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   }
 
   function onSynced() {
+    const nextEvents = store.list()
+    const nextDups = findCoParentDuplicates(nextEvents, timing.duplicateWindowSec * 1000)
+    const freshDup = nextDups.find((d) => !seenDuplicates.current.has(d.key))
+    seenDuplicates.current = new Set(nextDups.map((d) => d.key))
+    if (freshDup) {
+      setToast({ text: `${freshDup.caregivers[0]} and ${freshDup.caregivers[1]} both logged a ${freshDup.kind} — check Timeline` })
+    }
     reload()
     void loadShared()
     void loadSharedChoices()
@@ -965,6 +980,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             sleepGoalHours={sleepGoal.hours}
             sleepGoalNote={goalNote(sleepGoal)}
             sleepIssues={sleepProblems}
+            duplicateWarnings={coParentDuplicates}
             onReviewSleep={() => setTab('timeline')}
             current={current}
             asleep={asleep}
@@ -1029,7 +1045,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
           />
         )}
         {tab === 'timeline' && on('timeline') && (
-          <Timeline events={events} now={now} schedule={schedule} unit={unit} baby={baby} activityTypes={activityTypes} on={on} issues={sleepProblems} onDelete={(list) => void remove(list)} onEdit={setEditing} />
+          <Timeline events={events} now={now} schedule={schedule} unit={unit} baby={baby} activityTypes={activityTypes} on={on} issues={[...sleepProblems, ...coParentDuplicates]} onDelete={(list) => void remove(list)} onEdit={setEditing} />
         )}
         {tab === 'activity' && on('activities') && (
           <Activity

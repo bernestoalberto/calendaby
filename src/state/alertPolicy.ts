@@ -1,9 +1,9 @@
 import type { NapAlert } from '../domain/notifications'
 import { isDaytime, type Schedule } from '../domain/schedule'
 
-export type AlertKind = 'routine' | 'visit-day-before' | 'visit-soon' | 'visit-leave'
+type AlertKind = 'routine' | 'visit-day-before' | 'visit-soon' | 'visit-leave'
 
-export type AlertScheduleDiff = {
+type AlertScheduleDiff = {
   readonly unchanged: boolean
   readonly toCancel: readonly number[]
   readonly toSchedule: readonly NapAlert[]
@@ -12,14 +12,14 @@ export type AlertScheduleDiff = {
 // Per owner decision: night hours silence routine alerts, except visit "in 2 hours" and "time to leave".
 const QUIET_HOURS_BYPASS: ReadonlySet<AlertKind> = new Set(['visit-soon', 'visit-leave'])
 
-export function classifyAlertKind(alert: NapAlert): AlertKind {
+function classifyAlertKind(alert: NapAlert): AlertKind {
   if (alert.title.startsWith('Time to leave:')) return 'visit-leave'
   if (alert.title.startsWith('In 2 hours:')) return 'visit-soon'
   if (alert.title.startsWith('Tomorrow:')) return 'visit-day-before'
   return 'routine'
 }
 
-export function allowedByQuietHours(alert: NapAlert, schedule: Schedule): boolean {
+function allowedByQuietHours(alert: NapAlert, schedule: Schedule): boolean {
   if (QUIET_HOURS_BYPASS.has(classifyAlertKind(alert))) return true
   return isDaytime(alert.at, schedule)
 }

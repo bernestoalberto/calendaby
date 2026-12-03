@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import type { CardId } from '../domain/cardOrder'
 import { AddWidget } from './AddWidget'
 import { ComingUpCard } from './ComingUpCard'
-import { GrowthSummaryCard, SleepIssuesCard, VaccineSummaryCard } from './HealthCards'
+import { DuplicateWarningsCard, GrowthSummaryCard, SleepIssuesCard, VaccineSummaryCard } from './HealthCards'
 import { InsightCards } from './InsightCards'
 import { LastDiaperCard, LastFeedCard, LastMedCard, LastSleepCard } from './LastCards'
 import { NapCard } from './NapCard'
@@ -59,6 +59,11 @@ export function Today(p: Readonly<TodayProps>) {
   // The cards are moved in the page itself, not with CSS, so Tab and TalkBack follow what is seen.
   return (
     <div className="today-grid">
+      {p.duplicateWarnings && p.duplicateWarnings.length > 0 && (
+        <div className="slot">
+          <DuplicateWarningsCard duplicateWarnings={p.duplicateWarnings} onReview={p.onReviewSleep} />
+        </div>
+      )}
       {p.order.map(
         (id) =>
           visible.has(id) && (

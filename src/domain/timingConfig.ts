@@ -1,6 +1,6 @@
 import type { TimingConfig } from './timingConfig.model'
 
-export const DEFAULT_TIMING_CONFIG: TimingConfig = {
+const DEFAULT_TIMING_CONFIG: TimingConfig = {
   duplicateWindowSec: 120,
   napWindDownMin: 15,
   visitLeaveLeadMin: 30,

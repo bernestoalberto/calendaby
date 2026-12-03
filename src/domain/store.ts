@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { SqlDriver } from '../db/driver'
+import { findDuplicate } from './duplicateEvents'
 import { BabyEvent, type DraftEvent } from './events'
 import { activityId, type ActivityType } from './activities'
 import type { AgeNorm } from './ageNorms'
@@ -31,31 +32,11 @@ const MIGRATION_7_SHARED_KEYS = ['baby', 'birth', 'tummyGoal', 'babySex', 'daySt
 export class DuplicateEventError extends Error {
   readonly existing: BabyEvent
 
-  constructor(existing: BabyEvent) {
-    super(`Looks like a duplicate of the ${existing.kind} logged at ${new Date(existing.at).toLocaleTimeString()}`)
+  constructor(existing: BabyEvent, loggedBy?: string) {
+    const by = loggedBy && existing.loggedBy !== loggedBy ? `${existing.loggedBy} ` : ''
+    super(`Looks like a duplicate of the ${existing.kind} ${by}logged at ${new Date(existing.at).toLocaleTimeString()}`)
     this.existing = existing
   }
-}
-
-/** What is being recorded within a kind (phase, activity, milestone, dose). Empty where the kind alone says it. */
-function subjectOf(e: BabyEvent | DraftEvent): string {
-  switch (e.kind) {
-    case 'sleep':
-      return e.phase
-    case 'activity':
-      return e.type
-    case 'milestone':
-      return JSON.stringify([e.milestoneId, e.state])
-    case 'vaccine':
-      return JSON.stringify([e.vaccineId, e.dose])
-    default:
-      return ''
-  }
-}
-
-function findDuplicate(events: BabyEvent[], draft: DraftEvent, windowMs: number): BabyEvent | undefined {
-  const subject = subjectOf(draft)
-  return events.find((e) => e.kind === draft.kind && Math.abs(e.at - draft.at) < windowMs && subjectOf(e) === subject)
 }
 
 // crypto.randomUUID exists only on https or localhost; getRandomValues works everywhere.
@@ -521,7 +502,7 @@ export class SqliteEventStore implements EventStore {
     const problem = vaccineProblem(draft, Date.now())
     if (problem) throw new Error(problem)
     const dup = findDuplicate(this.events, draft, this.duplicateWindowMs())
-    if (dup) throw new DuplicateEventError(dup)
+    if (dup) throw new DuplicateEventError(dup, loggedBy)
     const event = BabyEvent.parse({ ...draft, id: this.newId(), loggedBy })
     await this.insert(event)
     this.events = [...this.events, event].sort((a, b) => a.at - b.at)

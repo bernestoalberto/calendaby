@@ -7,6 +7,7 @@ import type { GrowthTile } from '../domain/growth'
 import type { LogGap } from '../domain/logReminder'
 import type { Outlook } from '../domain/outlook.model'
 import type { Schedule } from '../domain/schedule'
+import type { CoParentDuplicate } from '../domain/duplicateEvents.model'
 import type { SleepIssue } from '../domain/sleepIssues'
 import type { StoredInsight } from '../domain/store'
 import type { TodayCardRow } from '../domain/todayCards.model'
@@ -29,6 +30,8 @@ export interface TodayProps {
   sleepGoalNote?: string
   /** Problems found in the sleep log. */
   sleepIssues: SleepIssue[]
+  /** Matching entries logged by two different caregivers within the duplicate window. */
+  duplicateWarnings?: readonly CoParentDuplicate[]
   onReviewSleep: () => void
   current?: SleepSession
   asleep: boolean

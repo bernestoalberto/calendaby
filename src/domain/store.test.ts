@@ -192,7 +192,7 @@ describe('SqliteEventStore', () => {
     const store = await SqliteEventStore.open(new NodeSqlDriver())
     await store.append({ kind: 'feed', at: 1_000_000, method: 'bottle', amountMl: 120 }, 'dad')
     await expect(store.append({ kind: 'feed', at: 1_060_000, method: 'bottle', amountMl: 120 }, 'mom')).rejects.toThrow(
-      DuplicateEventError,
+      /dad logged/i,
     )
   })
 

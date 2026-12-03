@@ -1,3 +1,4 @@
+import type { CoParentDuplicate } from '../domain/duplicateEvents.model'
 import { MoonIcon, PillIcon, RulerIcon } from './icons'
 import type { GrowthCardProps, SleepIssuesProps, VaccineCardProps } from './today.model'
 import { shortDate } from './todayRules'
@@ -13,6 +14,24 @@ export function SleepIssuesCard({ sleepIssues, onReviewSleep }: Readonly<SleepIs
           </p>
         ))}
         {sleepIssues.length > 3 && <p className="muted small">and {sleepIssues.length - 3} more</p>}
+      </div>
+    </TodayCard>
+  )
+}
+
+export function DuplicateWarningsCard({
+  duplicateWarnings,
+  onReview,
+}: Readonly<{ duplicateWarnings: readonly CoParentDuplicate[]; onReview: () => void }>) {
+  return (
+    <TodayCard role="alert" tone="oat" icon={<MoonIcon />} title="Possible duplicate entries" actions={[{ label: 'Review', onClick: onReview }]}>
+      <div>
+        {duplicateWarnings.slice(0, 3).map((d) => (
+          <p key={d.key} className="warning">
+            {d.message}
+          </p>
+        ))}
+        {duplicateWarnings.length > 3 && <p className="muted small">and {duplicateWarnings.length - 3} more</p>}
       </div>
     </TodayCard>
   )

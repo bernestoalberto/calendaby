@@ -13,8 +13,7 @@ const validRegex = (pattern: string): boolean => {
   }
 }
 
-export const UrgencySchema = z.enum(['emergency', 'call-now', 'call-soon'])
-export type Urgency = z.infer<typeof UrgencySchema>
+const UrgencySchema = z.enum(['emergency', 'call-now', 'call-soon'])
 
 export const RedFlagSchema = z.object({
   id: z.string().min(1),

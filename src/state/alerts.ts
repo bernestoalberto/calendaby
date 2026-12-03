@@ -7,7 +7,7 @@ import type { Schedule } from '../domain/schedule'
 import type { NotificationAccess } from '../notifications.model'
 import { filterScheduledAlerts } from './alertPolicy'
 
-export type ScheduledAlertsInput = {
+type ScheduledAlertsInput = {
   readonly reminders: boolean
   readonly notifAccess: NotificationAccess
   readonly baby: string

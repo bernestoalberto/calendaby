@@ -3,6 +3,7 @@ import { addDays, startOfDay } from '../domain/analytics'
 import type { BabyEvent } from '../domain/events'
 import { isDaytime, type Schedule } from '../domain/schedule'
 import { formatMinutes, sleepSessions, summarizeDay } from '../domain/summary'
+import type { CoParentDuplicate } from '../domain/duplicateEvents.model'
 import type { SleepIssue } from '../domain/sleepIssues'
 import { Badge, Segmented } from './controls'
 import { BottleIcon, BreastIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, DiaperIcon, FaceIcon, MoonIcon, NoteIcon, PencilIcon, PillIcon, PumpIcon, RulerIcon, SunIcon, TrashIcon } from './icons'
@@ -25,8 +26,8 @@ interface Props {
   baby: string
   activityTypes: ActivityType[]
   on: (feature: string) => boolean
-  /** Problems found in the sleep log; the entries they point to are marked. */
-  issues: SleepIssue[]
+  /** Problems found in the sleep log or co-parent duplicates; the entries they point to are marked. */
+  issues: readonly (SleepIssue | CoParentDuplicate)[]
   onDelete: (events: BabyEvent[]) => void
   onEdit: (events: BabyEvent[]) => void
 }
