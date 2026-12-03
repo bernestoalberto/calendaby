@@ -2293,3 +2293,7 @@ main:focus {
   font-variant-numeric: tabular-nums;
 }
 
+
+.sleep-warning {
+  display: block;
+}

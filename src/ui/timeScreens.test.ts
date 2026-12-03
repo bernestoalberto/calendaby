@@ -31,12 +31,13 @@ const logger: ComponentProps<typeof Logger> = {
   onTimer: nothing,
   onSave: nothing,
   onToggleSleep: nothing,
+  limitH: 13,
 }
 const log = (over: Partial<ComponentProps<typeof Logger>>) => renderToStaticMarkup(createElement(Logger, { ...logger, ...over }))
 
 const event = (e: Record<string, unknown>) => ({ id: 'a', at: NOW - 3_600_000, loggedBy: 'dad', ...e }) as BabyEvent
 const edit = (...events: BabyEvent[]) =>
-  renderToStaticMarkup(createElement(EditSheet, { events, now: NOW, unit: 'ml', types: logger.activityTypes, onSave: none, onClose: nothing }))
+  renderToStaticMarkup(createElement(EditSheet, { events, now: NOW, unit: 'ml', types: logger.activityTypes, limitH: 13, onSave: none, onClose: nothing }))
 
 describe('the Log screen', () => {
   const marks: Record<LogTab, string> = {
@@ -94,10 +95,20 @@ describe('the edit sheet', () => {
 describe('the sleep prompt', () => {
   it('leaves out the choices from before the sleep began', () => {
     const html = renderToStaticMarkup(
-      createElement(SleepWhen, { phase: 'end', baby: 'Ada', now: NOW, startedAt: NOW - 12 * 60_000, agoChoices: [5, 30], onPick: nothing, onClose: nothing }),
+      createElement(SleepWhen, { phase: 'end', baby: 'Ada', now: NOW, startedAt: NOW - 12 * 60_000, agoChoices: [5, 30], limitH: 13, onPick: nothing, onClose: nothing }),
     )
     expect(html).toContain('5m ago')
     expect(html).not.toContain('30m ago')
     expect(html).toContain('Save woke up at')
+  })
+})
+
+describe('the sleep sheet', () => {
+  it('asks the question with the plain verb', () => {
+    const ask = (phase: 'start' | 'end') =>
+      renderToStaticMarkup(createElement(SleepWhen, { phase, baby: 'Ada', now: NOW, agoChoices: [], limitH: 13, onPick: nothing, onClose: nothing })).replaceAll('<!-- -->', '')
+    expect(ask('end')).toContain('When did Ada wake up?')
+    expect(ask('start')).toContain('When did Ada fall asleep?')
+    expect(ask('end')).not.toContain('When did Ada woke up')
   })
 })

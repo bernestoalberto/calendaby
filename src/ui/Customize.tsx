@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { LOG_GAP_CHOICES, parseLogGap, type LogGapSetting } from '../domain/logReminder'
 import { OPTION_LISTS, parseSwatch, type ListId } from '../domain/options'
+import { parseSleepLimit } from '../domain/sleepWhen'
 
 interface Props {
   lists: Record<ListId, string[]>
   sleepGoalHours: number
   onSleepGoal: (hours: number) => void
+  sleepLimitH: number
+  onSleepLimit: (hours: number) => void
   /** The goal follows the baby's age and recent log instead of the number below. */
   sleepAuto: boolean
   onSleepAuto: (auto: boolean) => void
@@ -89,6 +92,22 @@ export function Customize(p: Readonly<Props>) {
           onBlur={(e) => {
             const hours = Number(e.target.value)
             if (hours >= 1 && hours <= 24) p.onSleepGoal(hours)
+          }}
+        />
+      </label>
+      <label className="field">
+        <span className="field-label">Longest sleep before a warning (hours)</span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={24}
+          step={1}
+          defaultValue={p.sleepLimitH}
+          onBlur={(e) => {
+            const hours = parseSleepLimit(e.target.value)
+            if (hours === undefined) e.target.value = String(p.sleepLimitH)
+            else p.onSleepLimit(hours)
           }}
         />
       </label>

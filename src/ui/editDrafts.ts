@@ -1,6 +1,8 @@
 import { DraftEventSchema, type BabyEvent, type DraftEvent } from '../domain/events'
 import { bodyUnits, EMPTY_MEASURE_TEXT, measureDraft, measureInputText, type MeasureText } from '../domain/growth'
 import { sleepTimeProblem } from '../domain/sleepWhen'
+import { sleepPairs } from '../domain/summary'
+import type { SleepContext, SleepPartner, SleepSpan } from './editDrafts.model'
 import { OZ, type Unit } from './time'
 
 export interface EventEdit {
@@ -141,13 +143,44 @@ function pairProblem(edits: EventEdit[], now: number): string | undefined {
   return sleepTimeProblem('end', endAt, now, startAt)
 }
 
+/** One half edited alone still has to fit the half that is not on the sheet. */
+function halfProblem(edits: EventEdit[], now: number, partner: SleepPartner | undefined): string | undefined {
+  const [only, other] = edits
+  if (other || only?.draft.kind !== 'sleep') return undefined
+  const { phase, at } = only.draft
+  const startedAt = partner?.phase === 'start' ? partner.at : undefined
+  const own = sleepTimeProblem(phase, at, now, startedAt)
+  if (own || partner?.phase !== 'end') return own
+  return sleepTimeProblem('end', partner.at, now, at)
+}
+
+/** Where the edited sleep begins and ends; a sleep still running ends now. */
+export function editedSleep(events: BabyEvent[], times: (number | undefined)[], now: number, partner?: SleepPartner, running?: boolean): SleepSpan {
+  const timeOf = (phase: SleepPartner['phase']) => {
+    const i = events.findIndex((e) => e.kind === 'sleep' && e.phase === phase)
+    if (i >= 0) return times[i]
+    return partner?.phase === phase ? partner.at : undefined
+  }
+  return { start: timeOf('start'), end: timeOf('end') ?? (running ? now : undefined) }
+}
+
 /** What to write for one entry, or the start and end of a sleep; a string says what is wrong. */
-export function editDrafts(events: BabyEvent[], times: (number | undefined)[], form: EditForm, unit: Unit, now: number): EventEdit[] | string {
+export function editDrafts(events: BabyEvent[], times: (number | undefined)[], form: EditForm, unit: Unit, now: number, partner?: SleepPartner): EventEdit[] | string {
   const edits: EventEdit[] = []
   for (const [i, e] of events.entries()) {
     const edit = editOne(e, times[i], i === 0 ? form : undefined, unit)
     if (typeof edit === 'string') return edit
     edits.push(edit)
   }
-  return pairProblem(edits, now) ?? edits
+  return halfProblem(edits, now, partner) ?? pairProblem(edits, now) ?? edits
+}
+
+/** The other half of this very entry's sleep, if it was logged, and whether that sleep is still running. */
+export function sleepContext(events: BabyEvent[], entry: BabyEvent | undefined): SleepContext {
+  const pairs = sleepPairs(events)
+  const pair = pairs.find((p) => p.start.id === entry?.id || p.end?.id === entry?.id)
+  if (!pair) return { partner: undefined, running: false }
+  if (pair.end?.id === entry?.id) return { partner: { phase: 'start', at: pair.start.at }, running: false }
+  if (pair.end) return { partner: { phase: 'end', at: pair.end.at }, running: false }
+  return { partner: undefined, running: pair === pairs.at(-1) }
 }

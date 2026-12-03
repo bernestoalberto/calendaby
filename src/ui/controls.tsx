@@ -65,3 +65,8 @@ export function TagChips(props: { options: string[]; value: string[]; onChange: 
 export function Badge(props: { tone?: 'lilac' | 'sage' | 'oat'; children: ReactNode }) {
   return <span className={`badge ${props.tone ?? 'oat'}`}>{props.children}</span>
 }
+
+/** Always mounted, so a screen reader hears the text when it appears. */
+export function SleepWarning({ text }: Readonly<{ text: string | undefined }>) {
+  return <output className={text ? 'sleep-warning warning' : 'sleep-warning'}>{text}</output>
+}

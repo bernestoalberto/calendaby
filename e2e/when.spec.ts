@@ -109,12 +109,14 @@ test('an edit that puts the wake-up before the sleep is refused', async ({ page 
 })
 
 test('the sleep sheet says when a picked time was yesterday', async ({ page }) => {
+  // Mid-morning, so a sleep since last night is still under the long-sleep limit.
+  await page.clock.setFixedTime(at(20, 10))
   await page.goto('/')
   await logTab(page, 'Sleep')
   await page.getByRole('button', { name: 'Fell asleep', exact: true }).click()
   const sheet = page.getByRole('dialog')
   await sheet.getByLabel('Or pick the time', { exact: true }).fill('23:00')
   await expect(sheet.getByRole('button', { name: /Save fell asleep yesterday at/ })).toBeEnabled()
-  await page.screenshot({ path: 'test-results/when-sheet.png' })
+  await page.screenshot({ path: 'test-results/when-sheet.png', animations: 'disabled' })
   expect(await tooWide(page, '.sheet')).toEqual([])
 })

@@ -2,6 +2,7 @@ import { DEFAULT_ACTIVITY_TYPES } from './activities'
 import { DEFAULT_AGE_NORMS } from './ageNorms'
 import { DEFAULT_FEATURES, FEATURES_V2 } from './features'
 import { DEFAULT_SLEEP_NEEDS } from './sleepGoal'
+import { DEFAULT_SLEEP_LIMIT_HOURS } from './sleepWhen'
 import { DEFAULT_VACCINE_TYPES } from './vaccines'
 import { DEFAULT_MILESTONES } from '../knowledge/milestones'
 import { WHO_GROWTH_REFERENCE } from './growthReference'
@@ -126,6 +127,11 @@ export const SEEDS: Seed[] = [
     id: 'sleepAgo-v1',
     since: Infinity,
     statements: DEFAULT_LISTS.sleepAgo.map((v, i) => `INSERT OR IGNORE INTO option_list (list, value, sort) VALUES ('sleepAgo', ${sqlText(v)}, ${i})`),
+  },
+  {
+    id: 'sleepLimit-v1',
+    since: Infinity,
+    statements: [`INSERT OR IGNORE INTO settings (key, value) VALUES ('longestSleepHours', ${sqlText(DEFAULT_SLEEP_LIMIT_HOURS)})`],
   },
   {
     id: 'activityTypes-v1',

@@ -26,6 +26,7 @@ import { EMPTY_TIMER, type NursingTimer } from './domain/nursing'
 import { diaperForecast, feedForecast, sleepForecast } from './domain/predictions'
 import { DuplicateEventError, SqliteEventStore } from './domain/store'
 import { sleepSessions, summarizeDay } from './domain/summary'
+import { sleepContext } from './ui/editDrafts'
 import { parseCardOrder, type CardId } from './domain/cardOrder'
 import { DEFAULT_THEME, parseTheme, type Theme } from './domain/theme'
 import {
@@ -43,7 +44,7 @@ import { Listen } from './ui/Listen'
 import { Sheet } from './ui/controls'
 import { EditSheet, type EventEdit } from './ui/EditSheet'
 import { SleepWhen } from './ui/SleepWhen'
-import type { SleepPhase } from './domain/sleepWhen'
+import { DEFAULT_SLEEP_LIMIT_HOURS, type SleepPhase } from './domain/sleepWhen'
 import { ClockIcon, FaceIcon, ListIcon, LogoIcon, PlusIcon, ShareIcon, SparkIcon, TodayIcon } from './ui/icons'
 import { eventTitle } from './ui/kinds'
 import type { GrowthRef, Sex } from './domain/growthReference'
@@ -132,6 +133,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [unit, setUnit] = useState<Unit>(() => (store.setting('unit') === 'ml' ? 'ml' : 'oz'))
   const [lists, setLists] = useState(() => store.allOptions())
   const [sleepGoalHours, setSleepGoalHours] = useState(() => numberSetting(store.setting('sleepGoalHours'), DEFAULT_SETTINGS.sleepGoalHours, 1))
+  const [sleepLimitH, setSleepLimitH] = useState(() => numberSetting(store.setting('longestSleepHours'), DEFAULT_SLEEP_LIMIT_HOURS, 1))
   const [featureRows, setFeatureRows] = useState<FeatureRow[]>([])
   const [activityTypes, setActivityTypes] = useState<ActivityType[]>([])
   const [vaccineTypes, setVaccineTypes] = useState<VaccineType[]>([])
@@ -258,6 +260,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const pending = useMemo(() => appointments.filter((a) => a.status === 'proposed' || a.status === 'review'), [appointments])
   const current = sessions.at(-1)
   const asleep = current !== undefined && current.end === undefined
+  // Editing one half of a sleep: the other half, and whether it is the one still running.
+  const editContext = sleepContext(events, editing?.length === 1 ? editing[0] : undefined)
   const lastDone = [...sessions].reverse().find((s) => s.end !== undefined)
   const lastOf = (kind: BabyEvent['kind']) => [...events].reverse().find((e) => e.kind === kind)
   const age = birth ? babyAge(birth, now) : undefined
@@ -271,7 +275,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       }),
     [sleepAuto, sleepGoalHours, sleepNeeds, weeks, events, now],
   )
-  const sleepProblems = useMemo(() => sleepIssues(events, now), [events, now])
+  const sleepProblems = useMemo(() => sleepIssues(events, now, sleepLimitH), [events, now, sleepLimitH])
   /** Problems already announced, so a notification is sent once per problem and not every time the app opens. */
   const announcedSleep = useRef<Set<string>>(new Set(JSON.parse(store.setting('sleepIssuesNotified') ?? '[]') as string[]))
   const quiet = useMemo(() => logGap(events, logGapSetting, now), [events, logGapSetting, now])
@@ -785,6 +789,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.setSetting('sleepGoalHours', String(hours))
   }
 
+  function changeSleepLimit(hours: number) {
+    setSleepLimitH(hours)
+    void store.setSetting('longestSleepHours', String(hours))
+  }
+
   /** Returns why a value was refused, or nothing when it was added. */
   async function addOption(list: ListId, value: string): Promise<string | undefined> {
     try {
@@ -906,6 +915,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         )}
         {tab === 'log' && (
           <Logger
+            limitH={sleepLimitH}
             baby={baby}
             now={now}
             unit={unit}
@@ -1012,6 +1022,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             lists={lists}
             sleepGoalHours={sleepGoalHours}
             onSleepGoal={changeSleepGoal}
+            sleepLimitH={sleepLimitH}
+            onSleepLimit={changeSleepLimit}
             sleepAuto={sleepAuto}
             onSleepAuto={changeSleepAuto}
             logGap={logGapSetting}
@@ -1093,12 +1105,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
           now={now}
           startedAt={current?.start}
           agoChoices={lists.sleepAgo.map(Number)}
+          limitH={sleepLimitH}
           onPick={saveSleepTime}
           onClose={() => setSleepPrompt(null)}
         />
       )}
 
-      {editing && <EditSheet events={editing} now={now} unit={unit} types={activityTypes} onSave={saveEdit} onClose={() => setEditing(null)} />}
+      {editing && <EditSheet events={editing} now={now} unit={unit} types={activityTypes} partner={editContext.partner} running={editContext.running} limitH={sleepLimitH} onSave={saveEdit} onClose={() => setEditing(null)} />}
 
       {sheet === 'handoff' && (
         <Sheet

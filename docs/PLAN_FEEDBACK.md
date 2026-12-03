@@ -81,7 +81,8 @@ Where this section and the text above differ, the difference is listed under "Op
 | Decision 8: appointments | Done, in `7890622`. |
 | Phase 2 | Built 2026-12-02: Say-it on top, status pill gone, rearranging, and (through `PLAN_QUICK_TIME.md` commit 2) the quick row removed, `lastCards` retired (schema v16), new screenshots. Cards are not buttons: their own buttons log, which replaces "tap a card to log", and Last Feed has Bottle and Breast, which replaces decision 7. Unit tests and the build pass; the full browser run has not been confirmed yet. Not committed yet; not tried on a phone or with TalkBack. |
 | Phase 1 | Done, in `721cc1a`. Not tried on a phone. |
-| Phases 3 to 5 | Not started |
+| Phase 3 | Built 2026-12-02: the over-limit warning with "Save anyway", the `longestSleepHours` setting and its field, and the same limit in the data checks. The time-up-front part and the paired-edit refusal were already done by the quick-time work. Not committed yet; not tried on a phone. |
+| Phases 4 and 5 | Not started |
 
 ## Baseline
 - `npx vitest run` passed before any change (56 files, 431 tests) when run from `C:\store_work\calenbaby`. The "reading 'config'" failure STATUS mentions reproduced from a Git Bash `cd /c/store_work/calenbaby` and not from PowerShell, so it looks tied to how the folder path is entered. Correct the STATUS line in phase 1.

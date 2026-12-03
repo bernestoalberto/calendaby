@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BabyEvent } from '../domain/events'
-import { editDrafts, editForm } from './editDrafts'
+import { editDrafts, editedSleep, editForm, sleepContext } from './editDrafts'
 
 const NOW = 2_000_000_000
 const ev = (e: Record<string, unknown>) => ({ id: 'a', at: 1000, loggedBy: 'dad', ...e }) as BabyEvent
@@ -42,5 +42,69 @@ describe('editDrafts', () => {
     const form = editForm(pair[0], 'ml')
     expect(editDrafts(pair, [5000, 5000], form, 'ml', NOW)).toBe('The wake-up has to be after falling asleep')
     expect(editDrafts(pair, [1000, 5000], form, 'ml', NOW)).toHaveLength(2)
+  })
+})
+
+describe('editDrafts on one half of a sleep', () => {
+  const half = (phase: 'start' | 'end', at: number) => ev({ kind: 'sleep', phase, at })
+  const save = (e: BabyEvent, at: number, partner?: Parameters<typeof editDrafts>[5]) => editDrafts([e], [at], editForm(e, 'ml'), 'ml', NOW, partner)
+
+  it('refuses a wake-up at or before the start of its sleep', () => {
+    const e = half('end', 5000)
+    const partner = { phase: 'start', at: 3000 } as const
+    expect(save(e, 3000, partner)).toBe('The wake-up has to be after falling asleep')
+    expect(save(e, 4000, partner)).toHaveLength(1)
+  })
+
+  it('refuses a start at or after the end of its sleep, or in the future', () => {
+    const e = half('start', 1000)
+    const partner = { phase: 'end', at: 5000 } as const
+    expect(save(e, 5000, partner)).toBe('The wake-up has to be after falling asleep')
+    expect(save(e, NOW + 3_600_000, partner)).toBe('That time is in the future')
+    expect(save(e, 4000, partner)).toHaveLength(1)
+  })
+
+  it('refuses a lone sleep entry in the future', () => {
+    expect(save(half('start', 1000), NOW + 3_600_000)).toBe('That time is in the future')
+    expect(save(half('end', 1000), NOW + 3_600_000)).toBe('That time is in the future')
+  })
+})
+
+describe('sleepContext', () => {
+  const half = (id: string, phase: 'start' | 'end', at: number) => ev({ id, kind: 'sleep', phase, at })
+
+  it('matches the entry being edited, not another one at the same time', () => {
+    const events = [half('s1', 'start', 1000), half('s2', 'start', 1000), half('e1', 'end', 5000), half('e2', 'end', 5000)]
+    expect(sleepContext(events, events[0])).toEqual({ partner: undefined, running: false })
+    expect(sleepContext(events, events[1])).toEqual({ partner: { phase: 'end', at: 5000 }, running: false })
+    expect(sleepContext(events, events[2])).toEqual({ partner: { phase: 'start', at: 1000 }, running: false })
+    expect(sleepContext(events, events[3])).toEqual({ partner: undefined, running: false })
+  })
+
+  it('marks only the last open start as running', () => {
+    const events = [half('s1', 'start', 1000), half('s2', 'start', 1000)]
+    expect(sleepContext(events, events[0]).running).toBe(false)
+    expect(sleepContext(events, events[1]).running).toBe(true)
+  })
+})
+
+describe('editedSleep', () => {
+  const half = (phase: 'start' | 'end') => ev({ kind: 'sleep', phase })
+
+  it('takes both ends from the sheet when it holds the pair', () => {
+    expect(editedSleep([half('start'), half('end')], [2000, 3000], NOW)).toEqual({ start: 2000, end: 3000 })
+  })
+
+  it('takes the half that is not on the sheet from the partner', () => {
+    expect(editedSleep([half('start')], [2000], NOW, { phase: 'end', at: 5000 })).toEqual({ start: 2000, end: 5000 })
+    expect(editedSleep([half('end')], [5000], NOW, { phase: 'start', at: 2000 })).toEqual({ start: 2000, end: 5000 })
+  })
+
+  it('ends a running sleep now', () => {
+    expect(editedSleep([half('start')], [2000], NOW, undefined, true)).toEqual({ start: 2000, end: NOW })
+  })
+
+  it('leaves the end open for a superseded start', () => {
+    expect(editedSleep([half('start')], [2000], NOW)).toEqual({ start: 2000, end: undefined })
   })
 })

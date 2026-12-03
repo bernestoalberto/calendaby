@@ -1,3 +1,4 @@
+import type { SleepPair } from './summary.model.js'
 import type { BabyEvent } from './events.js'
 
 export interface DaySummary {
@@ -71,18 +72,23 @@ export interface SleepSession {
 }
 
 /** Pairs sleep starts with the next end. An end with no start before it is ignored. */
-export function sleepSessions(events: BabyEvent[]): SleepSession[] {
-  const out: SleepSession[] = []
-  let open: SleepSession | undefined
+export function sleepPairs(events: BabyEvent[]): SleepPair[] {
+  const out: SleepPair[] = []
+  let open: SleepPair | undefined
   for (const e of [...events].sort((a, b) => a.at - b.at)) {
     if (e.kind !== 'sleep') continue
     if (e.phase === 'start') {
-      open = { start: e.at }
+      open = { start: e }
       out.push(open)
     } else if (open) {
-      open.end = e.at
+      open.end = e
       open = undefined
     }
   }
   return out
+}
+
+/** The same pairs as times only; a session with no end is still open. */
+export function sleepSessions(events: BabyEvent[]): SleepSession[] {
+  return sleepPairs(events).map(({ start, end }) => (end ? { start: start.at, end: end.at } : { start: start.at }))
 }

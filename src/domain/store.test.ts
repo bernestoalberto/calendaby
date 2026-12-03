@@ -63,6 +63,14 @@ describe('SqliteEventStore', () => {
     expect(await (await SqliteEventStore.open(db)).listGrowthReference()).toHaveLength(150)
   })
 
+  it('starts with a 13 hour sleep limit and keeps a stored one across a reopen', async () => {
+    const db = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(db)
+    expect(store.setting('longestSleepHours')).toBe('13')
+    await store.setSetting('longestSleepHours', '11')
+    expect((await SqliteEventStore.open(db)).setting('longestSleepHours')).toBe('11')
+  })
+
   it('shares the baby sex with the family', async () => {
     const store = await SqliteEventStore.open(new NodeSqlDriver())
     await store.setSetting('babySex', 'girl')

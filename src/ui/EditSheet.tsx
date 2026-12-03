@@ -2,8 +2,10 @@ import { useState } from 'react'
 import type { ActivityType } from '../domain/activities'
 import type { BabyEvent } from '../domain/events'
 import { resolveWhen, type When } from '../domain/when'
-import { Sheet } from './controls'
-import { editDrafts, editForm, type EditForm, type EventEdit } from './editDrafts'
+import { sleepLengthWarning } from '../domain/sleepWhen'
+import { Sheet, SleepWarning } from './controls'
+import { editDrafts, editedSleep, editForm, type EditForm, type EventEdit } from './editDrafts'
+import type { SaveButtonProps, SleepPartner, SleepSpan } from './editDrafts.model'
 import { EditFields } from './EditFields'
 import { eventHeading } from './kinds'
 import type { Unit } from './time'
@@ -17,6 +19,11 @@ interface Props {
   now: number
   unit: Unit
   types: ActivityType[]
+  /** The other half of the sleep, when only one half is being edited. */
+  partner?: SleepPartner
+  /** The one entry is the start of the sleep running now. */
+  running?: boolean
+  limitH: number
   onSave: (edits: EventEdit[]) => Promise<string | undefined>
   onClose: () => void
 }
@@ -24,6 +31,25 @@ interface Props {
 function timeLabel(e: BabyEvent, both: boolean): string {
   if (e.kind !== 'sleep') return 'Time'
   return both && e.phase === 'end' ? 'Woke up' : 'Fell asleep'
+}
+
+function editSubject(events: BabyEvent[], types: ActivityType[]): string {
+  const [first] = events
+  return events.length > 1 || first.kind === 'sleep' ? 'sleep' : eventHeading(first, types).toLowerCase()
+}
+
+/** No length warning while something else blocks the save. */
+function editWarning(checked: EventEdit[] | string, span: SleepSpan, limitH: number): string | undefined {
+  return typeof checked === 'string' ? undefined : sleepLengthWarning(span.start, span.end, limitH)
+}
+
+function SaveButton({ saving, blocked, warned, onSave }: Readonly<SaveButtonProps>) {
+  const label = warned ? 'Save anyway' : 'Save changes'
+  return (
+    <button type="button" className="pill primary wide tall" disabled={saving || blocked} onClick={onSave}>
+      {saving ? 'Saving…' : label}
+    </button>
+  )
 }
 
 /** One time field for the entry, or one for each half of a sleep. */
@@ -42,7 +68,7 @@ function EditTimes({ events, whens, times, now, onChange }: Readonly<{ events: B
   ))
 }
 
-export function EditSheet({ events, now, unit, types, onSave, onClose }: Readonly<Props>) {
+export function EditSheet({ events, now, unit, types, partner, running, limitH, onSave, onClose }: Readonly<Props>) {
   const [first] = events
   // An untouched time keeps the exact moment, seconds and all.
   const [whens, setWhens] = useState<When[]>(() => events.map((e) => ({ at: e.at })))
@@ -51,10 +77,12 @@ export function EditSheet({ events, now, unit, types, onSave, onClose }: Readonl
   const [saving, setSaving] = useState(false)
   const times = events.map((e, i) => resolveWhen(whens[i], now, { day: e.at }))
   const set = (patch: Partial<EditForm>) => setForm((current) => ({ ...current, ...patch }))
-  const subject = events.length > 1 || first.kind === 'sleep' ? 'sleep' : eventHeading(first, types).toLowerCase()
+
+  const checked = editDrafts(events, times, form, unit, now, partner)
+  const warning = editWarning(checked, editedSleep(events, times, now, partner, running), limitH)
 
   async function save() {
-    const edits = editDrafts(events, times, form, unit, now)
+    const edits = editDrafts(events, times, form, unit, now, partner)
     if (typeof edits === 'string') return setError(edits)
     setSaving(true)
     const problem = await onSave(edits)
@@ -64,13 +92,9 @@ export function EditSheet({ events, now, unit, types, onSave, onClose }: Readonl
 
   return (
     <Sheet
-      title={`Edit ${subject}`}
+      title={`Edit ${editSubject(events, types)}`}
       onClose={onClose}
-      footer={
-        <button type="button" className="pill primary wide tall" disabled={saving || times.includes(undefined)} onClick={() => void save()}>
-          {saving ? 'Saving…' : 'Save changes'}
-        </button>
-      }
+      footer={<SaveButton saving={saving} blocked={times.includes(undefined)} warned={warning !== undefined} onSave={() => void save()} />}
     >
       <div className="stack">
         <EditTimes events={events} whens={whens} times={times} now={now} onChange={(i, value) => setWhens(whens.map((w, j) => (j === i ? value : w)))} />
@@ -79,6 +103,7 @@ export function EditSheet({ events, now, unit, types, onSave, onClose }: Readonl
           <span className="field-label">{first.kind === 'note' ? 'Note' : 'Note (optional)'}</span>
           <textarea value={form.note} rows={3} onChange={(e) => set({ note: e.target.value })} />
         </label>
+        <SleepWarning text={warning} />
         {error && (
           <p className="warning" role="alert">
             {error}

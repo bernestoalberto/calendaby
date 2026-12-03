@@ -4,9 +4,10 @@ import { bodyUnits } from '../domain/growth'
 import { elapsed, lastSide, switchSide, toggle, EMPTY_TIMER, type NursingTimer, type Side } from '../domain/nursing'
 import type { ListId } from '../domain/options'
 import type { SleepSession } from '../domain/summary'
+import { sleepLengthWarning } from '../domain/sleepWhen'
 import type { VaccineType } from '../domain/vaccines'
 import type { When } from '../domain/when'
-import { Badge, Segmented, TagChips } from './controls'
+import { Badge, Segmented, SleepWarning, TagChips } from './controls'
 import { BottleIcon, BreastIcon, ClockIcon, DiaperIcon, FaceIcon, MinusIcon, PauseIcon, PillIcon, PlayIcon, PlusIcon, PumpIcon, RulerIcon, StopIcon, SwapIcon } from './icons'
 import { clock } from './kinds'
 import { sleepRangeOk, type LogForm, type LogTab } from './logDrafts'
@@ -40,6 +41,8 @@ export interface LogCardProps {
   current?: SleepSession
   awakeSince?: number
   onToggleSleep: () => void
+  /** The longest sleep, in hours, saved without a warning. */
+  limitH: number
   pastSleep: {
     fell: When | null
     woke: When | null
@@ -285,13 +288,19 @@ function SleepNow({ baby, now, asleep, current, awakeSince, onToggleSleep }: Rea
 }
 
 /** What the two times add up to, or why they cannot be saved. */
-function PastSleepLength({ fellAt, wokeAt, now }: Readonly<{ fellAt: number | undefined; wokeAt: number | undefined; now: number }>) {
-  if (fellAt === undefined || wokeAt === undefined) return null
-  if (sleepRangeOk(fellAt, wokeAt, now)) return <p className="muted">{duration(wokeAt - fellAt)} of sleep</p>
+function PastSleepLength({ fellAt, wokeAt, now, limitH }: Readonly<{ fellAt: number | undefined; wokeAt: number | undefined; now: number; limitH: number }>) {
+  const entered = fellAt !== undefined && wokeAt !== undefined
+  const ok = entered && sleepRangeOk(fellAt, wokeAt, now)
   return (
-    <p className="field-error" role="alert">
-      Wake-up has to be after falling asleep, and not in the future.
-    </p>
+    <>
+      {ok && <p className="muted">{duration(wokeAt! - fellAt!)} of sleep</p>}
+      {entered && !ok && (
+        <p className="field-error" role="alert">
+          Wake-up has to be after falling asleep, and not in the future.
+        </p>
+      )}
+      <SleepWarning text={ok ? sleepLengthWarning(fellAt, wokeAt, limitH) : undefined} />
+    </>
   )
 }
 
@@ -308,7 +317,7 @@ function SleepCards(p: Readonly<LogCardProps>) {
         </div>
         <WhenField key={`fell-${round}`} label="Fell asleep" value={fell} at={fellAt} now={p.now} onChange={onFell} />
         <WhenField key={`woke-${round}`} label="Woke up" value={woke} at={wokeAt} now={p.now} onChange={onWoke} ago={agoChoices} anyDay />
-        <PastSleepLength fellAt={fellAt} wokeAt={wokeAt} now={p.now} />
+        <PastSleepLength fellAt={fellAt} wokeAt={wokeAt} now={p.now} limitH={p.limitH} />
       </section>
     </>
   )

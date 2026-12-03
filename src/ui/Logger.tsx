@@ -4,12 +4,13 @@ import type { DraftEvent } from '../domain/events'
 import { nursingDraft, EMPTY_TIMER, type NursingTimer } from '../domain/nursing'
 import type { ListId } from '../domain/options'
 import type { SleepSession } from '../domain/summary'
+import { sleepLengthWarning } from '../domain/sleepWhen'
 import type { VaccineType } from '../domain/vaccines'
 import type { When } from '../domain/when'
 import { Badge, Segmented } from './controls'
 import { BottleIcon, BreastIcon, CheckIcon, DiaperIcon, FaceIcon, MoonIcon, NoteIcon, PillIcon, PumpIcon, RulerIcon } from './icons'
 import { LogCards, type LogCardProps } from './LogCards'
-import { clearedForm, emptyForm, logDrafts, logTimes, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
+import { clearedForm, emptyForm, logDrafts, logTimes, sleepRangeOk, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
 import { duration, type Unit } from './time'
 import { WhenField } from './WhenField'
 
@@ -41,6 +42,8 @@ interface Props {
   onTimer: (t: NursingTimer) => void
   onSave: (drafts: DraftEvent[]) => void
   onToggleSleep: () => void
+  /** The longest sleep, in hours, saved without a warning. */
+  limitH: number
 }
 
 const SAVE_LABELS: Record<LogTab, string> = {
@@ -122,6 +125,8 @@ function LoggerHead({ baby, now, asleep, current, awakeSince }: Readonly<Pick<Pr
 export function Logger(p: Readonly<Props>) {
   const entry = useLogEntry(p)
   const agoChoices = p.lists.sleepAgo.map(Number)
+  const { fellAt, wokeAt } = entry.shown
+  const longSleep = p.tab === 'sleep' && sleepRangeOk(fellAt, wokeAt, p.now) && sleepLengthWarning(fellAt, wokeAt, p.limitH) !== undefined
 
   function switchTab(t: LogTab) {
     entry.reset()
@@ -193,7 +198,7 @@ export function Logger(p: Readonly<Props>) {
 
       <div className="save-bar">
         <button type="button" className="pill primary wide tall" disabled={entry.drafts(p.now).length === 0} onClick={save}>
-          <CheckIcon width={20} height={20} /> {SAVE_LABELS[p.tab]}
+          <CheckIcon width={20} height={20} /> {longSleep ? 'Save anyway' : SAVE_LABELS[p.tab]}
         </button>
       </div>
     </div>

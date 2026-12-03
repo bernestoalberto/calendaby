@@ -31,6 +31,8 @@ interface Props {
   sleepAuto: boolean
   onSleepAuto: (auto: boolean) => void
   onSleepGoal: (hours: number) => void
+  sleepLimitH: number
+  onSleepLimit: (hours: number) => void
   logGap: LogGapSetting
   onLogGap: (next: LogGapSetting) => void
   onAddOption: (list: ListId, value: string) => Promise<string | undefined>
@@ -195,6 +197,8 @@ export function Profile(p: Readonly<Props>) {
         lists={p.lists}
         sleepGoalHours={p.sleepGoalHours}
         onSleepGoal={p.onSleepGoal}
+        sleepLimitH={p.sleepLimitH}
+        onSleepLimit={p.onSleepLimit}
         sleepAuto={p.sleepAuto}
         onSleepAuto={p.onSleepAuto}
         logGap={p.logGap}
