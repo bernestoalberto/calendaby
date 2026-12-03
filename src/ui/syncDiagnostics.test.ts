@@ -4,7 +4,7 @@ import { failedStatus, succeededStatus, syncDiagnosticsText } from './syncDiagno
 
 const BUILD = { sha: 'abc1234', date: '2026-12-03 13:40 UTC' }
 const clock = (ms: number) => `t${ms}`
-const RESULT: SyncResult = { pushed: 2, pulled: 5, fromOthers: 3, settingsChanged: false, waiting: 1, seq: 42, household: 'abcdef123456' }
+const RESULT: SyncResult = { pushed: 2, pulled: 5, fromOthers: 3, settingsChanged: false, heldBack: 0, skipped: 0, waiting: 1, seq: 42, household: 'abcdef123456' }
 const QUIET: SyncResult = { ...RESULT, pushed: 0, pulled: 0, fromOthers: 0 }
 
 describe('succeededStatus', () => {
@@ -14,7 +14,7 @@ describe('succeededStatus', () => {
       state: 'idle',
       lastAt: 100,
       position: { waiting: 1, seq: 42, household: 'abcdef123456' },
-      lastRun: { sent: 2, received: 3, pulled: 5, at: 100 },
+      lastRun: { sent: 2, received: 3, pulled: 5, heldBack: 0, skipped: 0, at: 100 },
       lastSent: { count: 2, at: 100 },
       lastReceived: { count: 3, at: 100 },
     })
@@ -24,7 +24,7 @@ describe('succeededStatus', () => {
     const s = succeededStatus(succeededStatus({ state: 'idle' }, RESULT, 100), QUIET, 200)
     expect(s.lastSent).toEqual({ count: 2, at: 100 })
     expect(s.lastReceived).toEqual({ count: 3, at: 100 })
-    expect(s.lastRun).toEqual({ sent: 0, received: 0, pulled: 0, at: 200 })
+    expect(s.lastRun).toEqual({ sent: 0, received: 0, pulled: 0, heldBack: 0, skipped: 0, at: 200 })
   })
 })
 
@@ -44,7 +44,7 @@ describe('failedStatus', () => {
 describe('syncDiagnosticsText', () => {
   it('shows position, this run, history and build after a good sync', () => {
     expect(syncDiagnosticsText(succeededStatus({ state: 'idle' }, RESULT, 100), BUILD, clock)).toBe(
-      'Waiting 1 · seq 42 · local abcdef · sent 2 · received 3 new of 5 · last sent 2 at t100 · last received 3 at t100 · build abc1234 2026-12-03 13:40 UTC',
+      'Waiting 1 · seq 42 · local abcdef · sent 2 · received 3 new of 5 · held back 0 · skipped 0 · last sent 2 at t100 · last received 3 at t100 · build abc1234 2026-12-03 13:40 UTC',
     )
   })
 
@@ -63,5 +63,11 @@ describe('syncDiagnosticsText', () => {
 
   it('shows only the build before anything is known', () => {
     expect(syncDiagnosticsText({ state: 'idle' }, BUILD, clock)).toBe('No sync yet · build abc1234 2026-12-03 13:40 UTC')
+  })
+
+
+  it('shows held-back and skipped counts so the parent sees entries are not reaching the other phone', () => {
+    const s = succeededStatus({ state: 'idle' }, { ...RESULT, heldBack: 2, skipped: 1 }, 100)
+    expect(syncDiagnosticsText(s, BUILD, clock)).toContain('held back 2 · skipped 1')
   })
 })

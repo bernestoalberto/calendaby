@@ -52,10 +52,25 @@ describe('household routes', () => {
     expect(res.status).toBe(503)
   })
 
+  it('stores the valid events of a push and names the rejected ones instead of failing the batch', async () => {
+    const res = await call<{ stored: number; rejected: string[] }>('tok_mom', 'pushChanges?partial=1', {
+      events: [feed('ok1', 10), { id: 'x', kind: 'rocket' }],
+      deleted: [],
+    })
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ stored: 1, rejected: ['x'] })
+    expect((await pull('tok_mom')).body.changes.map((c) => c.event.id)).toEqual(['ok1'])
+  })
+
+  it('fails the whole push with 400 for an app that has not opted in to partial acceptance', async () => {
+    const res = await call('tok_mom', 'pushChanges', { events: [feed('ok1', 10), { id: 'x', kind: 'rocket' }], deleted: [] })
+    expect(res.status).toBe(400)
+    expect((await pull('tok_mom')).body.changes).toEqual([])
+  })
+
   it('rejects input it does not know', async () => {
     expect((await call('tok_mom', 'pushChanges', { events: [], deleted: [], householdId: 'other' })).status).toBe(400)
     expect((await call('tok_mom', 'pullChanges', { since: -1 })).status).toBe(400)
-    expect((await call('tok_mom', 'pushChanges', { events: [{ id: 'x' }], deleted: [] })).status).toBe(400)
     expect((await call('tok_mom', 'syncSettings', { changes: [], keys: [''] })).status).toBe(400)
     expect((await call('tok_mom', 'syncSettings', { changes: [], keys: ['a'.repeat(41)] })).status).toBe(400)
     expect((await call('tok_mom', 'syncSettings', { changes: [], keys: Array.from({ length: 51 }, (_, i) => `k${i}`) })).status).toBe(400)

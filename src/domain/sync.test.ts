@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { NodeSqlDriver } from '../db/node-driver.test-util'
 import { SHARED_KEYS } from './sharedSettings'
 import { SqliteEventStore } from './store'
-import { type Call, readSyncPosition, syncOnce } from './sync'
+import { type Call, hasSyncChanges, newSyncProgress, readSyncPosition, syncOnce } from './sync'
 
 describe('syncOnce diagnostics', () => {
   it('returns what it sent, received, what came from others, what still waits, the position and the household', async () => {
@@ -39,6 +39,105 @@ describe('syncOnce diagnostics', () => {
   it('reads no position rather than throwing when the database fails', async () => {
     const broken = { pendingCount: () => Promise.reject(new Error('db')), syncState: () => Promise.reject(new Error('db')) }
     expect(await readSyncPosition(broken)).toBeUndefined()
+  })
+})
+
+describe('syncOnce with bad data', () => {
+  const ok = (op: string, extra: Record<string, unknown> = {}) => {
+    if (op === 'pushChanges') return { household: 'h1', stored: 1, removed: 0, ...extra }
+    if (op === 'pullChanges') return { household: 'h1', changes: [], seq: 3, more: false }
+    if (op === 'syncSettings') return { household: 'h1', settings: [] }
+    throw new Error(`unexpected ${op}`)
+  }
+
+  it('applies the good pulled changes, skips an unknown one and still advances', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const good = { id: 'r1', kind: 'diaper', at: 200_000, contents: 'dirty', loggedBy: 'mum' }
+    const call: Call = async (op) =>
+      op === 'pullChanges'
+        ? {
+            household: 'h1',
+            changes: [
+              { event: { id: 'u1', kind: 'rocket', at: 1 }, seq: 8, updatedAt: 1, deleted: false },
+              { event: good, seq: 9, updatedAt: 1, deleted: false },
+            ],
+            seq: 9,
+            more: false,
+          }
+        : ok(op)
+
+    const res = await syncOnce(store, call)
+    expect(res).toMatchObject({ pulled: 1, seq: 9 })
+    expect(store.list().map((e) => e.id)).toEqual(['r1'])
+  })
+
+  it('asks which household it is in before uploading anything', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.setSyncState('h1', 3)
+    await store.append({ kind: 'diaper', at: 100_000, contents: 'wet' }, 'dad')
+    const calls: { op: string; body: unknown }[] = []
+    const call: Call = async (op, body) => {
+      calls.push({ op, body })
+      return ok(op)
+    }
+
+    await syncOnce(store, call)
+    expect(calls[0]).toEqual({ op: 'pullChanges', body: { since: Number.MAX_SAFE_INTEGER } })
+    expect(calls.findIndex((c) => c.op === 'pushChanges')).toBeGreaterThan(0)
+  })
+
+  it('keeps events the server rejected queued, counts them held back and does not resend them in the same run', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const bad = await store.append({ kind: 'diaper', at: 100_000, contents: 'wet' }, 'dad')
+    await store.append({ kind: 'diaper', at: 3_700_000, contents: 'dirty' }, 'dad')
+    let pushes = 0
+    const call: Call = async (op) => {
+      if (op === 'pushChanges') pushes += 1
+      return ok(op, { rejected: [bad.id] })
+    }
+
+    const res = await syncOnce(store, call)
+    expect(pushes).toBe(1)
+    expect(res).toMatchObject({ pushed: 1, heldBack: 1, waiting: 1 })
+  })
+
+  it('still works with an old server that does not report rejected ids', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.append({ kind: 'diaper', at: 100_000, contents: 'wet' }, 'dad')
+    const res = await syncOnce(store, async (op) => ok(op))
+    expect(res).toMatchObject({ pushed: 1, heldBack: 0, waiting: 0 })
+  })
+})
+
+describe('syncOnce progress', () => {
+  it('reports pulled changes even when syncSettings fails afterwards', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const remote = { id: 'r1', kind: 'diaper', at: 200_000, contents: 'dirty', loggedBy: 'mum' }
+    const call: Call = async (op) => {
+      if (op === 'pullChanges') return { household: 'h1', changes: [{ event: remote, seq: 1, updatedAt: 1, deleted: false }], seq: 1, more: false }
+      throw new Error('settings down')
+    }
+    const progress = newSyncProgress()
+
+    await expect(syncOnce(store, call, progress)).rejects.toThrow('settings down')
+    expect(progress.pulled).toBe(1)
+    expect(hasSyncChanges(progress)).toBe(true)
+  })
+
+  it('reports a household move even when the rerun brings nothing', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.setSyncState('old', 5)
+    const call: Call = async (op) => {
+      if (op === 'pullChanges') return { household: 'new', changes: [], seq: 0, more: false }
+      if (op === 'syncSettings') return { household: 'new', settings: [] }
+      throw new Error(`unexpected ${op}`)
+    }
+    const progress = newSyncProgress()
+
+    const res = await syncOnce(store, call, progress)
+    expect(res.pulled).toBe(0)
+    expect(progress.householdMoved).toBe(true)
+    expect(hasSyncChanges(progress)).toBe(true)
   })
 })
 
@@ -101,5 +200,70 @@ describe('syncOnce settings compatibility', () => {
     // Neither the valid sibling setting nor the outgoing pending change was mutated.
     expect(store.setting('nightStart')).toBe('19:00')
     expect((await store.pendingSettings()).changes).toEqual([{ key: 'baby', value: 'Lily', onlyIfMissing: false }])
+  })
+})
+
+describe('syncOnce re-pull after skipped changes', () => {
+  type Change = { event: Record<string, unknown>; seq: number; updatedAt: number; deleted: boolean }
+  const fakeServer = (log: Change[], opts: { rejected?: string[]; skipped?: number } = {}) => {
+    const sinces: number[] = []
+    const call: Call = async (op, body) => {
+      if (op === 'pushChanges') return { household: 'h1', stored: 0, removed: 0, rejected: opts.rejected ?? [] }
+      if (op === 'pullChanges') {
+        const since = (body as { since: number }).since
+        if (since !== Number.MAX_SAFE_INTEGER) sinces.push(since)
+        const changes = log.filter((c) => c.seq > since)
+        const seq = Math.max(since === Number.MAX_SAFE_INTEGER ? 0 : since, ...log.map((c) => c.seq))
+        return { household: 'h1', changes, seq, more: false, skipped: since === 0 ? (opts.skipped ?? 0) : 0 }
+      }
+      if (op === 'syncSettings') return { household: 'h1', settings: [] }
+      throw new Error(`unexpected ${op}`)
+    }
+    return { call, sinces }
+  }
+
+  it('fetches a skipped entry again once the app runs a different build', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const log: Change[] = [{ event: { id: 'r1', kind: 'rocket', at: 1 }, seq: 5, updatedAt: 1, deleted: false }]
+    const { call, sinces } = fakeServer(log)
+    expect(await syncOnce(store, call, newSyncProgress(), 'v1')).toMatchObject({ pulled: 0, skipped: 1, seq: 5 })
+    await syncOnce(store, call, newSyncProgress(), 'v1')
+    expect(sinces).toEqual([0, 5])
+    // The new build can read the entry the old one skipped.
+    log[0] = { ...log[0], event: { id: 'r1', kind: 'diaper', at: 200_000, contents: 'wet', loggedBy: 'mum' } }
+    expect(await syncOnce(store, call, newSyncProgress(), 'v2')).toMatchObject({ pulled: 1, seq: 5 })
+    expect(store.list().map((e) => e.id)).toEqual(['r1'])
+    await syncOnce(store, call, newSyncProgress(), 'v2')
+    expect(sinces).toEqual([0, 5, 0, 5])
+  })
+
+  it('re-pulls from the start on a new build when the server skipped rows', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const { call, sinces } = fakeServer([{ event: { id: 'r1', kind: 'diaper', at: 200_000, contents: 'wet', loggedBy: 'mum' }, seq: 5, updatedAt: 1, deleted: false }], { skipped: 2 })
+    expect(await syncOnce(store, call, newSyncProgress(), 'v1')).toMatchObject({ skipped: 2 })
+    await syncOnce(store, call, newSyncProgress(), 'v2')
+    expect(sinces).toEqual([0, 0])
+  })
+
+  it('applies a remote delete of a held-back entry once its row clears', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const mine = await store.append({ kind: 'diaper', at: 100_000, contents: 'wet' }, 'dad')
+    const log: Change[] = [{ event: { ...mine }, seq: 4, updatedAt: 1, deleted: true }]
+    const first = fakeServer(log, { rejected: [mine.id] })
+    expect(await syncOnce(store, first.call, newSyncProgress(), 'v1')).toMatchObject({ heldBack: 1, seq: 4 })
+    expect(store.list().map((e) => e.id)).toEqual([mine.id])
+    // The server takes the row this time, so it is no longer held back.
+    const second = fakeServer(log)
+    await syncOnce(store, second.call, newSyncProgress(), 'v1')
+    expect(second.sinces).toEqual([0])
+    expect(store.list()).toEqual([])
+  })
+
+  it('keeps the cursor when nothing was skipped', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const { call, sinces } = fakeServer([{ event: { id: 'r1', kind: 'diaper', at: 200_000, contents: 'wet', loggedBy: 'mum' }, seq: 5, updatedAt: 1, deleted: false }])
+    await syncOnce(store, call, newSyncProgress(), 'v1')
+    await syncOnce(store, call, newSyncProgress(), 'v2')
+    expect(sinces).toEqual([0, 5])
   })
 })

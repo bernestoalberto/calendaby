@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { NodeSqlDriver } from '../db/node-driver.test-util'
 import { DEFAULT_LISTS } from './options'
 import { SEEDS, type Seed } from './seeds'
@@ -327,6 +327,28 @@ describe('sync outbox', () => {
     expect(batch.deleted).toEqual([a.id])
   })
 
+  it('keeps unreadable rows queued and lets readable ones past even when they outnumber the limit', async () => {
+    const db = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(db)
+    const a = await store.append(feed, 'dad')
+    const b = await store.append({ ...feed, at: feed.at + 3_600_000 }, 'dad')
+    const good = await store.append({ ...feed, at: feed.at + 7_200_000 }, 'dad')
+    await db.exec("UPDATE events SET body = 'not-json' WHERE id IN (?, ?)", [a.id, b.id])
+
+    const batch = await store.pending(1)
+    expect(batch.events.map((e) => e.id)).toEqual([good.id])
+    expect(batch.unreadable).toBe(2)
+    await store.markSynced(batch.sent)
+    expect(await store.pendingCount()).toBe(2)
+  })
+
+  it('skips ids it is told to hold back', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const a = await store.append(feed, 'dad')
+    const b = await store.append({ ...feed, at: feed.at + 3_600_000 }, 'dad')
+    expect((await store.pending(1, new Set([a.id]))).events.map((e) => e.id)).toEqual([b.id])
+  })
+
   it('keeps a change made while a sync was in flight', async () => {
     const store = await SqliteEventStore.open(new NodeSqlDriver())
     const a = await store.append(feed, 'dad')
@@ -359,6 +381,43 @@ describe('sync outbox', () => {
     await store.resetSync('another-family')
     expect(store.list().map((e) => e.id)).toEqual([mine.id])
     expect((await store.pending(200)).events.map((e) => e.id)).toEqual([mine.id])
+  })
+
+  it('keeps the old household recorded when leaving fails midway, so the retry starts clean', async () => {
+    const driver = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(driver)
+    const mine = await store.append(feed, 'dad')
+    await store.markSynced((await store.pending(200)).sent)
+    await store.setSyncState('old-family', 9)
+    await store.applyRemote([{ event: { ...feed, id: 'r1', at: feed.at + 3_600_000, loggedBy: 'mom' }, deleted: false }])
+    const realExec = driver.exec.bind(driver)
+    let calls = 0
+    const spy = vi.spyOn(driver, 'exec').mockImplementation(async (sql, params) => {
+      calls += 1
+      if (calls === 2) throw new Error('crash')
+      return realExec(sql, params)
+    })
+    await expect(store.resetSync('another-family')).rejects.toThrow('crash')
+    spy.mockRestore()
+    expect(await store.syncState()).toEqual({ household: 'old-family', seq: 9 })
+
+    await store.resetSync('another-family')
+    expect(await store.syncState()).toEqual({ household: 'another-family', seq: 0 })
+    expect((await store.pending(200)).events.map((e) => e.id)).toEqual([mine.id])
+  })
+
+  it('writes the new household last, so a crash on that write never pairs it with the old cursor', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.setSyncState('old-family', 9)
+    const realSet = store.setSetting.bind(store)
+    const spy = vi.spyOn(store, 'setSetting').mockImplementation(async (key, value) => {
+      if (key === 'syncHousehold') throw new Error('crash')
+      return realSet(key, value)
+    })
+    await expect(store.resetSync('another-family')).rejects.toThrow('crash')
+    spy.mockRestore()
+    // The old household stays recorded, so the next sync sees the move again and redoes the reset.
+    expect(await store.syncState()).toEqual({ household: 'old-family', seq: 0 })
   })
 
   it('upgrades a phone that has events from before the origin was recorded', async () => {
@@ -609,7 +668,7 @@ describe('seeding', () => {
 
     const fresh = await SqliteEventStore.open(driver)
     expect(fresh.list()).toEqual([])
-    expect(await fresh.pending(10)).toEqual({ events: [], deleted: [], sent: [] })
+    expect(await fresh.pending(10)).toEqual({ events: [], deleted: [], sent: [], unreadable: 0, unreadableIds: [] })
     expect(fresh.setting('baby')).toBe((await SqliteEventStore.open(new NodeSqlDriver())).setting('baby'))
     expect((await fresh.listFeatures()).find((f) => f.id === 'timeline')?.enabled).toBe(true)
     expect(fresh.options('meds')).toEqual(DEFAULT_LISTS.meds)

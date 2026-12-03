@@ -3,6 +3,7 @@ import type { SqlDriver } from '../db/driver'
 import { BabyEvent, type DraftEvent } from './events'
 import { activityId, type ActivityType } from './activities'
 import type { AgeNorm } from './ageNorms'
+import type { PendingBatch, RepullMarker } from './store.model'
 import type { FeatureRow } from './features'
 import type { GrowthRef } from './growthReference'
 import { InsightCard } from './insights'
@@ -76,7 +77,8 @@ const LIST_OPTIONS_SQL = 'SELECT list, value FROM option_list ORDER BY sort, val
 const ADD_OPTION_SQL = 'INSERT OR IGNORE INTO option_list (list, value, sort) VALUES (?, ?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM option_list WHERE list = ?))'
 const REMOVE_OPTION_SQL = 'DELETE FROM option_list WHERE list = ? AND value = ?'
 const UPDATE_EVENT_SQL = 'UPDATE events SET kind = ?, at = ?, body = ? WHERE id = ?'
-const LIST_PENDING_SQL = `SELECT p.n, p.id, p.op, e.body FROM sync_pending p LEFT JOIN events e ON e.id = p.id ORDER BY p.n LIMIT ?`
+// No LIMIT: unreadable rows are skipped in code, so the batch limit applies to readable rows only.
+const LIST_PENDING_SQL = `SELECT p.n, p.id, p.op, e.body FROM sync_pending p LEFT JOIN events e ON e.id = p.id ORDER BY p.n`
 const OFFER_SETTINGS_SQL = 'UPDATE shared_setting SET fill = 1 WHERE version > synced'
 const QUEUE_ALL_EVENTS_SQL = "INSERT OR REPLACE INTO sync_pending (id, op) SELECT id, 'put' FROM events ORDER BY at"
 const RESEND_SETTINGS_SQL = 'UPDATE shared_setting SET version = version + 1, fill = 1'
@@ -101,6 +103,8 @@ const MARK_SEED_APPLIED_SQL = 'INSERT OR IGNORE INTO seed_applied (id, applied_a
 const RESTORE_OPTION_SQL = 'INSERT OR IGNORE INTO option_list (list, value, sort) VALUES (?, ?, ?)'
 const DELETE_SENT_SQL = 'DELETE FROM sync_pending WHERE n = ? AND id = ?'
 const GET_PENDING_FOR_EVENT_SQL = 'SELECT n FROM sync_pending WHERE id = ?'
+const REPULL_BUILD_KEY = 'syncRepullBuild'
+const REPULL_IDS_KEY = 'syncRepullIds'
 const COUNT_PENDING_SQL = 'SELECT COUNT(*) AS waiting FROM sync_pending'
 const DELETE_EVENT_SQL = 'DELETE FROM events WHERE id = ?'
 const MARK_SETTING_SYNCED_SQL = 'UPDATE shared_setting SET synced = ? WHERE key = ? AND version = ?'
@@ -297,11 +301,14 @@ const LIST_MILESTONES_SQL = 'SELECT id, age_months AS ageMonths, area, text, sor
 const LIST_GROWTH_REFERENCE_SQL = 'SELECT sex, kind, month, l, m, s FROM growth_reference ORDER BY sex, kind, month'
 const LIST_RED_FLAGS_SQL = 'SELECT id, urgency, from_weeks AS fromWeeks, to_weeks AS toWeeks, patterns, say, source, sort FROM red_flag ORDER BY sort, id'
 
-/** What a phone has to send: events to upload, ids to delete, and the outbox rows these came from. */
-interface PendingBatch {
-  events: BabyEvent[]
-  deleted: string[]
-  sent: { n: number; id: string }[]
+/** A stored event body, or undefined when it is not JSON or not a known event. */
+function parseEventBody(body: string): BabyEvent | undefined {
+  try {
+    const parsed = BabyEvent.safeParse(JSON.parse(body))
+    return parsed.success ? parsed.data : undefined
+  } catch {
+    return undefined
+  }
 }
 
 interface RemoteChange {
@@ -417,10 +424,7 @@ export class SqliteEventStore implements EventStore {
 
   private async reloadEvents(): Promise<void> {
     const rows = await this.db.query<{ body: string }>(LIST_EVENT_BODIES_SQL)
-    this.events = rows.flatMap((r) => {
-      const parsed = BabyEvent.safeParse(JSON.parse(r.body))
-      return parsed.success ? [parsed.data] : []
-    })
+    this.events = rows.flatMap((r) => parseEventBody(r.body) ?? [])
   }
 
   private async insert(e: BabyEvent, verb: 'INSERT' | 'INSERT OR IGNORE' = 'INSERT'): Promise<void> {
@@ -506,19 +510,22 @@ export class SqliteEventStore implements EventStore {
   }
 
   /** Up to `limit` unsent changes, oldest first. */
-  async pending(limit: number): Promise<PendingBatch> {
-    const rows = await this.db.query<{ n: number; id: string; op: string; body: string | null }>(
-      LIST_PENDING_SQL,
-      [limit],
-    )
-    const batch: PendingBatch = { events: [], deleted: [], sent: [] }
+  async pending(limit: number, holdBack: ReadonlySet<string> = new Set()): Promise<PendingBatch> {
+    const rows = await this.db.query<{ n: number; id: string; op: string; body: string | null }>(LIST_PENDING_SQL)
+    const batch: PendingBatch = { events: [], deleted: [], sent: [], unreadable: 0, unreadableIds: [] }
     for (const r of rows) {
+      if (batch.sent.length >= limit) break
+      if (holdBack.has(r.id)) continue
+      // A put whose event row is gone has nothing to send and can be cleared; an unreadable body stays queued.
+      const event = r.op === 'delete' || r.body === null ? null : parseEventBody(r.body)
+      if (event === undefined) {
+        batch.unreadable += 1
+        batch.unreadableIds.push(r.id)
+        continue
+      }
       batch.sent.push({ n: r.n, id: r.id })
       if (r.op === 'delete') batch.deleted.push(r.id)
-      else {
-        const parsed = r.body === null ? undefined : BabyEvent.safeParse(JSON.parse(r.body))
-        if (parsed?.success) batch.events.push(parsed.data)
-      }
+      else if (event) batch.events.push(event)
     }
     return batch
   }
@@ -566,9 +573,30 @@ export class SqliteEventStore implements EventStore {
     return { household: await this.getSetting('syncHousehold'), seq: Number.isInteger(seq) && seq > 0 ? seq : 0 }
   }
 
+  /** The household is written last: a reset that crashes before it keeps the old one, so the move is seen and redone. */
   async setSyncState(household: string, seq: number): Promise<void> {
-    await this.setSetting('syncHousehold', household)
     await this.setSetting('syncSeq', String(seq))
+    await this.setSetting('syncHousehold', household)
+  }
+
+  /** What a later sync must fetch again; empty when nothing was skipped. */
+  async repullMarker(): Promise<RepullMarker> {
+    const build = (await this.getSetting(REPULL_BUILD_KEY)) || undefined
+    const raw = await this.getSetting(REPULL_IDS_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    const ids = Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
+    return { build, ids }
+  }
+
+  async setRepullMarker({ build, ids }: RepullMarker): Promise<void> {
+    await this.setSetting(REPULL_BUILD_KEY, build ?? '')
+    await this.setSetting(REPULL_IDS_KEY, JSON.stringify(ids))
+  }
+
+  /** True while the event has a change queued for upload. */
+  async isPending(id: string): Promise<boolean> {
+    const [row] = await this.db.query<{ n: number }>(GET_PENDING_FOR_EVENT_SQL, [id])
+    return row !== undefined
   }
 
   /** The first household this phone ever meets: offer its unsent settings without overriding what the family already has. */
@@ -578,15 +606,17 @@ export class SqliteEventStore implements EventStore {
 
   /**
    * A different household: forget the position, drop what other caregivers logged in the one left (it belongs to that
-   * family, not this one), and send what this phone logged itself.
+   * family, not this one), and send what this phone logged itself. The new household is written last: until then the
+   * old one stays recorded, so a crash midway makes the next sync see the move again and redo every step, which is safe
+   * to repeat. Nothing is pushed in between, because the household answer comes before any outbox is sent.
    */
   async resetSync(household: string): Promise<void> {
-    await this.setSyncState(household, 0)
     await this.db.exec(DROP_REMOTE_PENDING_SQL)
     await this.db.exec(DROP_REMOTE_EVENTS_SQL)
     await this.reloadEvents()
     await this.db.exec(QUEUE_ALL_EVENTS_SQL)
     await this.db.exec(RESEND_SETTINGS_SQL)
+    await this.setSyncState(household, 0)
   }
 
   /** Saves fresh cards, newest first when listed. */

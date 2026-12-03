@@ -4,11 +4,16 @@ import { BabyEvent } from '../src/domain/events.js'
 import { EntitlementState, type Entitlement } from './entitlementTypes.js'
 import { SettingChange, type SharedSetting } from '../src/domain/sharedSettings.js'
 
-/**
- * Storage that keeps a household's data in step across its caregivers' phones (docs/PLAN_SHARING.md). Each caregiver
- * signs in with their own account; the server maps the verified user to a household and passes that id to the event
- * methods, never one taken from the request body.
- */
+/** A stored event body, or undefined when it is not valid JSON or no longer a known event. */
+function parseStoredEvent(body: string): BabyEvent | undefined {
+  try {
+    const parsed = BabyEvent.safeParse(JSON.parse(body))
+    return parsed.success ? parsed.data : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** A text column as a string. A database value of any other type means the schema drifted, so fail loudly. */
 function text(value: unknown): string {
   if (typeof value === 'string') return value
@@ -41,6 +46,11 @@ export class HouseholdError extends Error {
   }
 }
 
+/**
+ * Storage that keeps a household's data in step across its caregivers' phones (docs/PLAN_SHARING.md). Each caregiver
+ * signs in with their own account; the server maps the verified user to a household and passes that id to the event
+ * methods, never one taken from the request body.
+ */
 export interface SharedStore {
   /** The caller's household, created the first time it is needed. A user belongs to one household. */
   ensureHousehold(userId: string, name?: string): Promise<string>
@@ -77,7 +87,7 @@ export interface SharedStore {
    * Changes after `since` (0 for everything), oldest first, with the number to ask from next time. At most `limit` come
    * back; `more` says to ask again from `seq`.
    */
-  changesSince(householdId: string, since: number, limit?: number): Promise<{ changes: SharedChange[]; seq: number; more: boolean }>
+  changesSince(householdId: string, since: number, limit?: number): Promise<{ changes: SharedChange[]; seq: number; more: boolean; skipped: number }>
   /** Saves what Play says about a buyer's subscription. 'token_in_use' when that purchase token already belongs to someone else. */
   putEntitlement(entitlement: Entitlement, purchaseToken: string): Promise<'saved' | 'token_in_use'>
   /** The user's own subscription and those of their household's members, without any token. */
@@ -415,13 +425,14 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
         sql: 'SELECT body, seq, updated_at, deleted_at FROM event WHERE household_id = ? AND seq > ? ORDER BY seq LIMIT ?',
         args: [householdId, since, limit + 1],
       })
-      const changes = rows.slice(0, limit).map((r) => ({
-        event: BabyEvent.parse(JSON.parse(text(r.body))),
-        seq: Number(r.seq),
-        updatedAt: Number(r.updated_at),
-        deleted: r.deleted_at !== null,
-      }))
-      return { changes, seq: changes.at(-1)?.seq ?? since, more: rows.length > limit }
+      const page = rows.slice(0, limit)
+      // A bad stored row is skipped, but the cursor still moves past it so it cannot stall every phone.
+      const changes = page.flatMap((r) => {
+        const event = parseStoredEvent(text(r.body))
+        return event ? [{ event, seq: Number(r.seq), updatedAt: Number(r.updated_at), deleted: r.deleted_at !== null }] : []
+      })
+      const lastSeq = page.at(-1)?.seq
+      return { changes, seq: lastSeq === undefined ? since : Number(lastSeq), more: rows.length > limit, skipped: page.length - changes.length }
     },
 
     async putEntitlement(e, purchaseToken) {

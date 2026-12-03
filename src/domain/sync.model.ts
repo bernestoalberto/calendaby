@@ -17,6 +17,19 @@ export interface SyncResult extends SyncPosition {
   fromOthers: number
   /** The family changed the baby's name, birth date or goal: the screen needs to read them again. */
   settingsChanged: boolean
+  /** Queued changes not sent this run: rejected by the server or unreadable on the phone. They stay queued. */
+  heldBack: number
+  /** Pulled changes this phone or the server could not read; fetched again after an app update. */
+  skipped: number
+}
+
+/** Owned by the caller and filled as a run goes, so a run that fails halfway still says what it changed on the phone. */
+export interface SyncProgress {
+  /** Remote changes applied so far, across the retry after a household move. */
+  pulled: number
+  settingsChanged: boolean
+  /** The phone was moved to another household and its local copy was reset. */
+  householdMoved: boolean
 }
 
 /** A count with the time it happened. */
@@ -32,6 +45,10 @@ export interface SyncRunCounts {
   received: number
   /** Everything the server sent back, echoes included. */
   pulled: number
+  /** Local changes not reaching the other phone: rejected or unreadable, still queued. */
+  heldBack: number
+  /** Changes from the other phone this one could not read. */
+  skipped: number
   at: number
 }
 

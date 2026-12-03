@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { callBackend } from '../agents/remote'
 import type { SqliteEventStore } from '../domain/store'
-import { readSyncPosition, syncOnce } from '../domain/sync'
+import { hasSyncChanges, newSyncProgress, readSyncPosition, syncOnce } from '../domain/sync'
 import type { SyncStatus } from '../domain/sync.model'
 import { failedStatus, succeededStatus } from './syncDiagnostics'
 
@@ -27,9 +27,9 @@ export function useSync(store: SqliteEventStore, enabled: boolean, onChanged: ()
     }
     running.current = true
     setStatus((s) => ({ ...s, state: 'syncing' }))
+    const progress = newSyncProgress()
     try {
-      const result = await syncOnce(store, (op, body) => callBackend(op, body))
-      if (result.pulled > 0 || result.settingsChanged) onChanged()
+      const result = await syncOnce(store, (op, body) => callBackend(op, body), progress)
       const now = Date.now()
       setStatus((s) => succeededStatus(s, result, now))
     } catch (err) {
@@ -38,10 +38,15 @@ export function useSync(store: SqliteEventStore, enabled: boolean, onChanged: ()
       const position = await readSyncPosition(store)
       setStatus((s) => failedStatus(s, message, position))
     } finally {
+      // Released before the callback, so a throwing onChanged cannot stop every later sync.
       running.current = false
-      if (again.current) {
-        again.current = false
-        void run()
+      const rerun = again.current
+      again.current = false
+      try {
+        // Also after a failure: whatever was already written to the phone must reach the screen.
+        if (hasSyncChanges(progress)) onChanged()
+      } finally {
+        if (rerun) void run()
       }
     }
   }

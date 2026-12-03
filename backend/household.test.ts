@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createClient } from '@libsql/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BabyEvent } from '../src/domain/events.js'
 import { openShared, type SharedStore } from './household.js'
@@ -21,7 +25,7 @@ const ids = async (household: string, since = 0) => (await store.changesSince(ho
 
 describe('shared events', () => {
   it('starts empty for a household that has never uploaded', async () => {
-    expect(await store.changesSince(A, 0)).toEqual({ changes: [], seq: 0, more: false })
+    expect(await store.changesSince(A, 0)).toEqual({ changes: [], seq: 0, more: false, skipped: 0 })
   })
 
   it('never shows one household the events of another', async () => {
@@ -90,6 +94,23 @@ describe('shared events', () => {
     await store.putEvents(A, [feed('e1', 10, { amountMl: 200 })])
     const [only] = (await store.changesSince(A, 0)).changes
     expect(only.deleted).toBe(true)
+  })
+
+  it('skips a corrupt stored row, reports it and still moves the cursor past it', async () => {
+    const url = `file:${join(tmpdir(), `household-${randomUUID()}.db`)}`
+    const fileStore = await openShared({ url, now: () => clock++ })
+    const H = await fileStore.ensureHousehold('user_c')
+    await fileStore.putEvents(H, [feed('e1', 10), feed('e2', 20), feed('e3', 30)])
+    const raw = createClient({ url })
+    await raw.execute({ sql: "UPDATE event SET body = '{\"kind\":\"rocket\"}' WHERE id IN ('e1', 'e2')", args: [] })
+
+    const firstPage = await fileStore.changesSince(H, 0, 2)
+    expect(firstPage).toMatchObject({ changes: [], skipped: 2, more: true })
+    expect(firstPage.seq).toBeGreaterThan(0)
+    const rest = await fileStore.changesSince(H, firstPage.seq, 2)
+    expect(rest.changes.map((c) => c.event.id)).toEqual(['e3'])
+    expect(rest).toMatchObject({ skipped: 0, more: false })
+    raw.close()
   })
 
   it('rejects an event that is not valid instead of storing anything from that batch', async () => {

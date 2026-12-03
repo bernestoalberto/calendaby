@@ -16,7 +16,7 @@ export function succeededStatus(prev: SyncStatus, result: SyncResult, now: numbe
     state: 'idle',
     lastAt: now,
     position: { waiting, seq, household },
-    lastRun: { sent: result.pushed, received: result.fromOthers, pulled: result.pulled, at: now },
+    lastRun: { sent: result.pushed, received: result.fromOthers, pulled: result.pulled, heldBack: result.heldBack, skipped: result.skipped, at: now },
     lastSent: stamp(result.pushed, now, prev.lastSent),
     lastReceived: stamp(result.fromOthers, now, prev.lastReceived),
   }
@@ -41,7 +41,7 @@ function outcomeText(status: SyncStatus, clock: (ms: number) => string): string 
     return `error: ${status.error ?? ''}${SEPARATOR}${lastOk}`
   }
   if (!run) return undefined
-  return `${runText(run)} new of ${run.pulled}`
+  return `${runText(run)} new of ${run.pulled}${SEPARATOR}held back ${run.heldBack}${SEPARATOR}skipped ${run.skipped}`
 }
 
 const stampText = (label: string, s: SyncStamp | undefined, clock: (ms: number) => string) => s && `${label} ${s.count} at ${clock(s.at)}`

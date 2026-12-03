@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { BabyEvent } from '../src/domain/events.js'
 import { LEGACY_SHARED_KEYS, SettingChange } from '../src/domain/sharedSettings.js'
 import { HouseholdError, type SharedStore } from './household.js'
+import type { RouteContext } from './sharing.model.js'
 
 export type Env = { Variables: { userId: string | null } }
 
@@ -10,6 +11,32 @@ export type Env = { Variables: { userId: string | null } }
 export type SharedProvider = () => Promise<SharedStore>
 
 const MAX_BATCH = 200
+const PARTIAL_QUERY = 'partial'
+const PARTIAL_ON = '1'
+const INVALID_BATCH_MESSAGE = 'The batch has an event this server does not accept'
+const EventId = z.object({ id: z.string().min(1) })
+
+/** A push from an app that did not opt in to partial acceptance, with an event that is not valid: refused whole. */
+class InvalidBatch extends Error {
+  constructor() {
+    super(INVALID_BATCH_MESSAGE)
+  }
+}
+
+/** Valid events to store, and the ids of the ones that are not (an entry with no id has nothing to hold back). */
+function splitEvents(raw: unknown[]): { valid: BabyEvent[]; rejected: string[] } {
+  const valid: BabyEvent[] = []
+  const rejected: string[] = []
+  for (const item of raw) {
+    const parsed = BabyEvent.safeParse(item)
+    if (parsed.success) valid.push(parsed.data)
+    else {
+      const named = EventId.safeParse(item)
+      if (named.success) rejected.push(named.data.id)
+    }
+  }
+  return { valid, rejected }
+}
 const Name = z.string().trim().min(1).max(40)
 const Code = z.string().trim().min(4).max(12)
 const None = z.strictObject({})
@@ -39,6 +66,7 @@ function statusFor(problem: HouseholdError['problem']) {
 }
 
 function failure(c: Context<Env>, err: unknown) {
+  if (err instanceof InvalidBatch) return c.json({ error: err.message }, 400)
   if (err instanceof HouseholdError) {
     return c.json({ error: err.message, problem: err.problem }, statusFor(err.problem))
   }
@@ -51,7 +79,7 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
   function route<S extends z.ZodType>(
     id: string,
     input: S,
-    run: (ctx: { store: SharedStore; userId: string; householdId: string }, body: z.infer<S>) => Promise<unknown>,
+    run: (ctx: RouteContext, body: z.infer<S>) => Promise<unknown>,
     nameOf?: (body: z.infer<S>) => string | undefined,
   ) {
     app.post(`/${id}`, async (c) => {
@@ -60,7 +88,8 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
       const m = await member(c, provider, nameOf?.(body.data))
       if (m.error) return m.error
       try {
-        return c.json(await run({ store: m.store, userId: m.userId, householdId: m.householdId }, body.data))
+        const partial = c.req.query(PARTIAL_QUERY) === PARTIAL_ON
+        return c.json(await run({ store: m.store, userId: m.userId, householdId: m.householdId, partial }, body.data))
       } catch (err) {
         return failure(c, err)
       }
@@ -113,11 +142,15 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
 
   route(
     'pushChanges',
-    z.strictObject({ events: z.array(BabyEvent).max(MAX_BATCH), deleted: z.array(z.string().min(1)).max(MAX_BATCH) }),
-    async ({ store, householdId }, { events, deleted }) => {
-      const stored = await store.putEvents(householdId, events)
-      const removed = await store.deleteEvents(householdId, deleted)
-      return { household: householdId, stored, removed }
+    // Events are checked one by one. Only an app that opted in (?partial=1) reads `rejected`; an older one clears its
+    // whole outbox on success, so for it any invalid event still fails the batch, as before.
+    z.strictObject({ events: z.array(z.unknown()).max(MAX_BATCH), deleted: z.array(z.string().min(1)).max(MAX_BATCH) }),
+    async ({ store, householdId, partial }, body) => {
+      const { valid, rejected } = splitEvents(body.events)
+      if (!partial && valid.length < body.events.length) throw new InvalidBatch()
+      const stored = await store.putEvents(householdId, valid)
+      const removed = await store.deleteEvents(householdId, body.deleted)
+      return { household: householdId, stored, removed, rejected }
     },
   )
 
