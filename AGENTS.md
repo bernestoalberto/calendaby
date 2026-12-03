@@ -14,7 +14,7 @@ For any HTML, CSS or browser-side JavaScript work (forms, dialogs, dates, access
 
 Never run `git commit` or `git push`. Give the owner the exact commands and he runs them himself, after testing locally. Staging with `git add` is also his call unless he asks. Commit messages carry no `Co-Authored-By` line.
 
-**Goals run through orchestration.** For any goal that changes the app, Claude Code acts as master control (`/orchestrate`, `.claude/skills/orchestrate/SKILL.md`): one agent per task from `.claude/agents/`, each agent is specialised by the skills its task needs and has a counterpart that evaluates its work, nobody reviews their own plan or code, any task over 5 minutes is aborted, and master control cleans up agents and temporary files after each step.
+**Goals run through orchestration.** The single source of truth for agent orchestration is `packs/calendaby-dev/pack.json`, compiled by `tools/orchestration/` (`node tools/orchestration/cli.ts compile`) to both Claude Code (`.claude/skills/orchestrate/SKILL.md`, `.claude/agents/`) and Antigravity (`.agents/skills/orchestrate/SKILL.md`, `.agents/agents/`), with `check-drift` verifying parity. Each specialist agent has an independent evaluator (including `quality-reviewer` for Fallow/SonarQube and `hardcoded-data-migrator` for rule 9), nobody reviews their own plan or code, fixed recurring findings are stored as cross-goal `lesson` entries in shared memory, tasks over 5 minutes are aborted, and master control cleans up after each step.
 
 ## Cursor Cloud specific instructions
 

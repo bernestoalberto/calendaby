@@ -1,7 +1,7 @@
 ---
 name: browser-tester
 description: Verifies live rendered UI behaviour in the browser.
-tools: Read, Grep, Glob, PowerShell
+tools: Read, Grep, Glob, PowerShell, ToolSearch, mcp__playwright__browser_navigate, mcp__playwright__browser_snapshot, mcp__playwright__browser_click, mcp__playwright__browser_type, mcp__playwright__browser_fill_form, mcp__playwright__browser_select_option, mcp__playwright__browser_press_key, mcp__playwright__browser_wait_for, mcp__playwright__browser_resize, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_console_messages, mcp__playwright__browser_close
 model: sonnet
 ---
 
