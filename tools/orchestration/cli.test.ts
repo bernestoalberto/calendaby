@@ -41,4 +41,22 @@ describe('cli validate', () => {
     const unknown = await runCli(['nope'], { readFile: async () => VALID_JSON })
     assert.equal(unknown.code, 2)
   })
+
+  it('generates Postgres SQL via sql-gen to stdout or --out', async () => {
+    const stdout = await runCli(['sql-gen', '--pack', 'pack.json'], { readFile: async () => VALID_JSON })
+    assert.equal(stdout.code, 0)
+    assert.match(stdout.output, /CREATE DATABASE mini_ops_memory/)
+    assert.match(stdout.output, /CREATE POLICY coord_insert/)
+
+    const written = new Map<string, string>()
+    const toDir = await runCli(['sql-gen', '--pack', 'pack.json', '--out', 'sql-out'], {
+      readFile: async () => VALID_JSON,
+      writeFile: async (p, content) => {
+        written.set(p.replaceAll('\\', '/'), content)
+      },
+    })
+    assert.equal(toDir.code, 0)
+    assert.equal(written.has('sql-out/01-database.sql'), true)
+    assert.equal(written.has('sql-out/02-schema.sql'), true)
+  })
 })

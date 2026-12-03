@@ -1,0 +1,220 @@
+import type { ArtifactKind, DomainPack, RoleDefinition } from '../core/pack.model.ts'
+import type { GeneratedSchema } from './memory.model.ts'
+
+const sqlList = (items: readonly string[]): string => items.map((s) => `'${s}'`).join(', ')
+
+type LoginGroupSummary = {
+  group: string
+  login: string
+  agents: string[]
+  reads: string[]
+  writes: string[]
+  roleWrites: { agents: string[]; writes: string[] }[]
+  canExpire: boolean
+}
+
+function summarizeLoginGroups(pack: DomainPack): LoginGroupSummary[] {
+  const byGroup = new Map<string, RoleDefinition[]>()
+  for (const role of pack.roles) {
+    const list = byGroup.get(role.loginGroup) ?? []
+    list.push(role)
+    byGroup.set(role.loginGroup, list)
+  }
+
+  const summaries: LoginGroupSummary[] = []
+  for (const [group, roles] of byGroup) {
+    const roleIds = new Set(roles.map((r) => r.id))
+    const agents = pack.agents.filter((a) => roleIds.has(a.role)).map((a) => a.id)
+    const reads = [...new Set(roles.flatMap((r) => r.reads))]
+    const writes = [...new Set(roles.flatMap((r) => r.writes))]
+    const roleWrites = roles.map((r) => ({
+      agents: pack.agents.filter((a) => a.role === r.id).map((a) => a.id),
+      writes: [...r.writes],
+    }))
+    summaries.push({
+      group,
+      login: `${pack.namespace}_${group}`,
+      agents,
+      reads,
+      writes,
+      roleWrites,
+      canExpire: roles.some((r) => r.canExpireMemory),
+    })
+  }
+  return summaries
+}
+
+function ttlCheckSql(writableKinds: readonly string[], artifacts: Map<string, ArtifactKind>): string {
+  const timed = writableKinds
+    .map((k) => artifacts.get(k))
+    .filter((a): a is ArtifactKind => a !== undefined && a.ttlHours !== null)
+  if (timed.length === 0) return 'expires_at IS NULL'
+  const branches = timed.map((a) => `WHEN '${a.id}' THEN expires_at IS NOT NULL AND expires_at <= now() + interval '${a.ttlHours} hours'`)
+  return `CASE kind\n    ${branches.join('\n    ')}\n    ELSE expires_at IS NULL\n  END`
+}
+
+function insertPolicySql(group: LoginGroupSummary, artifacts: Map<string, ArtifactKind>): string {
+  const conditions = [`agent = memory_agent()`]
+  if (group.writes.length === 0) {
+    conditions.push('false')
+  } else {
+    conditions.push(`kind IN (${sqlList(group.writes)})`, ...restrictedWriteClauses(group), ttlCheckSql(group.writes, artifacts))
+  }
+  return [
+    `DROP POLICY IF EXISTS ${group.group}_insert ON memory_entries;`,
+    `CREATE POLICY ${group.group}_insert ON memory_entries FOR INSERT TO ${group.login} WITH CHECK (`,
+    `  ${conditions.join('\n  AND ')}`,
+    `);`,
+  ].join('\n')
+}
+
+function restrictedWriteClauses(group: LoginGroupSummary): string[] {
+  if (group.roleWrites.length <= 1) return []
+  const clauses: string[] = []
+  for (const kind of group.writes) {
+    const allowedAgents = group.roleWrites.filter((rw) => rw.writes.includes(kind)).flatMap((rw) => rw.agents)
+    if (allowedAgents.length > 0 && allowedAgents.length < group.agents.length) {
+      clauses.push(`(kind <> '${kind}' OR memory_agent() IN (${sqlList(allowedAgents)}))`)
+    }
+  }
+  return clauses
+}
+
+function selectPolicySql(group: LoginGroupSummary, addressed: readonly string[], privates: readonly string[]): string {
+  const sharedReads = group.reads.filter((k) => !addressed.includes(k) && !privates.includes(k))
+  const addressedReads = group.reads.filter((k) => addressed.includes(k))
+  const privateReads = group.reads.filter((k) => privates.includes(k))
+  const branches: string[] = []
+  if (sharedReads.length > 0) branches.push(`kind IN (${sqlList(sharedReads)})`)
+  if (addressedReads.length > 0) branches.push(`(kind IN (${sqlList(addressedReads)}) AND to_agent = memory_agent())`)
+  if (privateReads.length > 0) branches.push(`(kind IN (${sqlList(privateReads)}) AND agent = memory_agent())`)
+  const visibility = branches.length > 0 ? `(${branches.join('\n    OR ')})` : 'false'
+  return [
+    `DROP POLICY IF EXISTS ${group.group}_select ON memory_entries;`,
+    `CREATE POLICY ${group.group}_select ON memory_entries FOR SELECT TO ${group.login} USING (`,
+    `  (expires_at IS NULL OR expires_at > now())`,
+    `  AND memory_agent() IS NOT NULL`,
+    `  AND ${visibility}`,
+    `);`,
+  ].join('\n')
+}
+
+function generateDatabaseSql(ns: string, groups: readonly LoginGroupSummary[]): string {
+  const expirer = `${ns}_expirer`
+  const dbName = `${ns}_memory`
+  const roleLines = groups.map(
+    (g) => `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${g.login}') THEN CREATE ROLE ${g.login} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS; END IF; END $$;`,
+  )
+  roleLines.push(
+    `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${expirer}') THEN CREATE ROLE ${expirer} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS; END IF; END $$;`,
+  )
+  const logins = groups.map((g) => g.login).join(', ')
+  return [
+    `-- Generated by agent-orchestration for namespace "${ns}".`,
+    String.raw`SELECT 'CREATE DATABASE ${dbName}' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${dbName}')\gexec`,
+    ...roleLines,
+    `GRANT CONNECT ON DATABASE ${dbName} TO ${logins};`,
+    '',
+  ].join('\n')
+}
+
+/** Generates deterministic Postgres database + RLS schema SQL for any validated DomainPack. */
+export function generatePostgresSchema(pack: DomainPack): GeneratedSchema {
+  const ns = pack.namespace
+  const dbName = `${ns}_memory`
+  const expirer = `${ns}_expirer`
+  const groups = summarizeLoginGroups(pack)
+  const artifacts = new Map(pack.artifacts.map((a) => [a.id, a]))
+  const allKinds = pack.artifacts.map((a) => a.id)
+  const allAgents = pack.agents.map((a) => a.id)
+  const addressed = pack.artifacts.filter((a) => a.addressed).map((a) => a.id)
+  const privates = pack.artifacts.filter((a) => a.privateToAuthor).map((a) => a.id)
+  const maxBodyLength = Math.max(...pack.artifacts.map((a) => a.maxLength))
+  const logins = groups.map((g) => g.login).join(', ')
+  const expirerGrant = groups.filter((g) => g.canExpire).map((g) => g.login).join(', ')
+
+  const addressedCheck =
+    addressed.length > 0
+      ? `CHECK ((kind IN (${sqlList(addressed)})) = (to_agent IS NOT NULL))`
+      : 'CHECK (to_agent IS NULL)'
+
+  const tighterCaps = pack.artifacts
+    .filter((a) => a.maxLength < maxBodyLength)
+    .map(
+      (a) =>
+        `ALTER TABLE memory_entries DROP CONSTRAINT IF EXISTS memory_entries_${a.id.replaceAll('-', '_')}_length;\n` +
+        `ALTER TABLE memory_entries ADD CONSTRAINT memory_entries_${a.id.replaceAll('-', '_')}_length CHECK (kind <> '${a.id}' OR length(body) <= ${a.maxLength});`,
+    )
+
+  const agentCases = groups
+    .filter((g) => g.agents.length > 0)
+    .map((g) => `    WHEN '${g.login}' THEN name IN (${sqlList(g.agents)})`)
+
+  const expireCondition =
+    privates.length > 0 ? `(kind IN (${sqlList(privates)}) AND goal = $1) OR expires_at <= now()` : 'expires_at <= now()'
+
+  const schemaSql = [
+    `-- Generated by agent-orchestration for pack "${pack.id}" v${pack.version}.`,
+    String.raw`\set ON_ERROR_STOP on`,
+    `DO $$ BEGIN`,
+    `  IF current_database() <> '${dbName}' THEN`,
+    `    RAISE EXCEPTION 'run this file in the ${dbName} database';`,
+    `  END IF;`,
+    `END $$;`,
+    `CREATE EXTENSION IF NOT EXISTS vector;`,
+    `CREATE TABLE IF NOT EXISTS memory_entries (`,
+    `  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,`,
+    `  goal text NOT NULL,`,
+    `  task text,`,
+    `  kind text NOT NULL CHECK (kind IN (${sqlList(allKinds)})),`,
+    `  agent text NOT NULL,`,
+    `  to_agent text,`,
+    `  body text NOT NULL CHECK (length(body) <= ${maxBodyLength}),`,
+    `  embedding vector(768),`,
+    `  created_at timestamptz NOT NULL DEFAULT now(),`,
+    `  expires_at timestamptz,`,
+    `  ${addressedCheck}`,
+    `);`,
+    `ALTER TABLE memory_entries DROP CONSTRAINT IF EXISTS memory_entries_to_agent_known;`,
+    `ALTER TABLE memory_entries ADD CONSTRAINT memory_entries_to_agent_known CHECK (to_agent IN (${sqlList(allAgents)}));`,
+    ...tighterCaps,
+    `ALTER TABLE memory_entries ENABLE ROW LEVEL SECURITY;`,
+    ``,
+    `REVOKE ALL ON TABLE memory_entries FROM PUBLIC, ${logins};`,
+    `GRANT USAGE ON SCHEMA public TO ${logins}, ${expirer};`,
+    `GRANT SELECT ON TABLE memory_entries TO ${logins};`,
+    `GRANT INSERT (goal, task, kind, agent, to_agent, body, embedding, expires_at) ON TABLE memory_entries TO ${logins};`,
+    ``,
+    `CREATE OR REPLACE FUNCTION public.memory_agent() RETURNS text`,
+    `LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$`,
+    `  SELECT name`,
+    `  FROM (SELECT current_setting('${ns}.agent', true) AS name) AS setting`,
+    `  WHERE CASE current_user`,
+    ...agentCases,
+    `  END`,
+    `$$;`,
+    ``,
+    ...groups.map((g) => insertPolicySql(g, artifacts)),
+    ``,
+    ...groups.map((g) => selectPolicySql(g, addressed, privates)),
+    ``,
+    `CREATE OR REPLACE FUNCTION public.memory_expire(goal_id text) RETURNS bigint`,
+    `LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$`,
+    `  WITH gone AS (`,
+    `    DELETE FROM public.memory_entries`,
+    `    WHERE ${expireCondition}`,
+    `    RETURNING 1`,
+    `  )`,
+    `  SELECT count(*) FROM gone`,
+    `$$;`,
+    `GRANT SELECT, DELETE ON TABLE public.memory_entries TO ${expirer};`,
+    `GRANT CREATE ON SCHEMA public TO ${expirer};`,
+    `ALTER FUNCTION public.memory_expire(text) OWNER TO ${expirer};`,
+    `REVOKE CREATE ON SCHEMA public FROM ${expirer};`,
+    `REVOKE ALL ON FUNCTION public.memory_expire(text) FROM PUBLIC;`,
+    ...(expirerGrant ? [`GRANT EXECUTE ON FUNCTION public.memory_expire(text) TO ${expirerGrant};`] : []),
+    '',
+  ].join('\n')
+
+  return { databaseSql: generateDatabaseSql(ns, groups), schemaSql }
+}

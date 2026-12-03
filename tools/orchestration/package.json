@@ -8,10 +8,13 @@
   },
   "exports": {
     "./core": "./core/validate.ts",
-    "./core/model": "./core/pack.model.ts"
+    "./core/model": "./core/pack.model.ts",
+    "./memory": "./memory/in-memory-store.ts",
+    "./memory/access": "./memory/access.ts",
+    "./memory/schema-gen": "./memory/schema-gen.ts"
   },
   "scripts": {
-    "test": "node --test \"*.test.ts\" \"core/*.test.ts\"",
+    "test": "node --test \"*.test.ts\" \"core/*.test.ts\" \"memory/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json",
     "check": "npm run typecheck && npm test"
   },

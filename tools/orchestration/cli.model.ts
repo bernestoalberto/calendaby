@@ -1,5 +1,6 @@
 export type CliIo = {
   readFile: (path: string) => Promise<string>
+  writeFile?: (path: string, content: string) => Promise<void>
 }
 
 export type CliResult = {
