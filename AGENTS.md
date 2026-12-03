@@ -14,6 +14,8 @@ For any HTML, CSS or browser-side JavaScript work (forms, dialogs, dates, access
 
 Never run `git commit` or `git push`. Give the owner the exact commands and he runs them himself, after testing locally. Staging with `git add` is also his call unless he asks. Commit messages carry no `Co-Authored-By` line.
 
+**Goals run through orchestration.** For any goal that changes the app, Claude Code acts as master control (`/orchestrate`, `.claude/skills/orchestrate/SKILL.md`): one agent per task from `.claude/agents/`, each agent is specialised by the skills its task needs and has a counterpart that evaluates its work, nobody reviews their own plan or code, any task over 5 minutes is aborted, and master control cleans up agents and temporary files after each step.
+
 ## Cursor Cloud specific instructions
 
 The app is one Node 22 process. `npm ci` installs it (Husky's `prepare` script runs). The dev server is `npx vite --host 0.0.0.0 --port 5173 --strictPort`; that same process serves the PWA, `/api/backend`, and `/api/agent`. `npm run dev` does not pass `--host`.
