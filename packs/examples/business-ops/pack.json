@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "id": "business-ops-proposal",
+  "name": "Client Proposal & Compliance Review",
+  "version": "1.0.0",
+  "namespace": "proposal_ops",
+  "description": "Non-development business workflow for drafting, independently reviewing, self-correcting, and approving client proposals.",
+  "coordinator": "ops-lead",
+  "roles": [
+    {
+      "id": "coordinator",
+      "description": "Tracks workflow stages, records owner decisions and cross-goal lessons.",
+      "loginGroup": "coord",
+      "reads": ["brief", "draft", "decision", "lesson", "finding", "handoff"],
+      "writes": ["brief", "decision", "lesson"],
+      "canExpireMemory": true
+    },
+    {
+      "id": "author",
+      "description": "Drafts and revises commercial proposals.",
+      "loginGroup": "author",
+      "reads": ["brief", "draft", "decision", "lesson", "finding", "handoff", "note"],
+      "writes": ["draft", "handoff", "note"]
+    },
+    {
+      "id": "evaluator",
+      "description": "Independently audits legal terms and financial margins.",
+      "loginGroup": "reviewer",
+      "reads": ["brief", "draft", "decision", "lesson", "finding", "handoff", "note"],
+      "writes": ["finding", "handoff", "note"]
+    }
+  ],
+  "artifacts": [
+    { "id": "brief", "description": "Client goals, scope, and deliverables." },
+    { "id": "draft", "description": "Current proposal text." },
+    { "id": "decision", "description": "Executive approvals and pricing rules.", "crossGoal": true },
+    { "id": "lesson", "description": "Recurring review findings fixed in past deals so future proposals avoid them.", "crossGoal": true },
+    { "id": "finding", "description": "Structured legal or finance audit finding." },
+    { "id": "handoff", "description": "Compact status handoff between agents.", "maxLength": 2000, "ttlHours": 720, "addressed": true, "untrustedHeadingForRoles": ["evaluator"] },
+    { "id": "note", "description": "Short-lived private working note.", "ttlHours": 24, "privateToAuthor": true }
+  ],
+  "agents": [
+    {
+      "id": "ops-lead",
+      "role": "coordinator",
+      "description": "Coordinates stages, enforces timeouts, records lessons, and escalates owner gates.",
+      "instructions": "Coordinate the proposal workflow without drafting or reviewing proposals yourself."
+    },
+    {
+      "id": "proposal-drafter",
+      "role": "author",
+      "description": "Writes and revises the commercial proposal.",
+      "instructions": "Draft a clear, accurate client proposal from the brief and apply any recalled lessons from past reviews.",
+      "capabilities": ["docs.read", "docs.write"],
+      "mutates": true,
+      "resources": ["proposal-doc"],
+      "modelTier": "reasoning"
+    },
+    {
+      "id": "legal-reviewer",
+      "role": "evaluator",
+      "description": "Reviews contract liability, IP ownership, and jurisdiction terms.",
+      "instructions": "Review the proposal for missing liability caps, IP ambiguity, or non-standard warranties. Return JSON verdict.",
+      "capabilities": ["docs.read"],
+      "modelTier": "balanced"
+    },
+    {
+      "id": "finance-reviewer",
+      "role": "evaluator",
+      "description": "Reviews pricing tables, payment terms, and gross margin.",
+      "instructions": "Verify pricing math, net-30 payment terms, and minimum 30% margin. Return JSON verdict.",
+      "capabilities": ["docs.read", "sheets.read"],
+      "modelTier": "fast"
+    }
+  ],
+  "pairs": [
+    {
+      "id": "proposal-audit",
+      "workers": ["proposal-drafter"],
+      "evaluators": ["legal-reviewer", "finance-reviewer"],
+      "maxRounds": 2
+    }
+  ],
+  "policies": [
+    {
+      "id": "executive-signoff",
+      "description": "Owner must approve any proposal above $25,000 or with non-standard terms before sending to the client.",
+      "requireOwnerApproval": true
+    }
+  ],
+  "guardRules": [
+    { "label": "a tax ID", "pattern": "\\b\\d{2}-\\d{7}\\b", "flags": "g" }
+  ],
+  "cleanup": [
+    {
+      "id": "scratch-exports",
+      "description": "Remove temporary proposal export files after the run.",
+      "scratchPatterns": ["tmp-proposal-*.md", "tmp-proposal-*.pdf"]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "client-proposal",
+      "description": "Draft, independently review with self-correction and lesson capture, fan out regional compliance, and require executive sign-off.",
+      "stages": [
+        { "id": "drafting", "kind": "single", "agent": "proposal-drafter" },
+        { "id": "audit-and-fix", "kind": "evaluate", "pair": "proposal-audit", "onFail": "drafting" },
+        { "id": "regional-check", "kind": "fanout", "agent": "legal-reviewer", "items": ["US", "EU"] },
+        { "id": "exec-approval", "kind": "gate", "policy": "executive-signoff" }
+      ]
+    }
+  ]
+}

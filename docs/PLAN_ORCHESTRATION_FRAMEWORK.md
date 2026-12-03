@@ -62,7 +62,7 @@ Key types (all in `*.model.ts` per `docs/CODE_STANDARDS.md`):
   - `loginGroup`: optional DB/broker privilege group
   - `canExpireMemory`: boolean (default `false`; `true` for coordinator)
 - **`ArtifactKind`** (replaces hardcoded `spec | plan | decision | finding | handoff | note`):
-  - `id` (slug), `maxLength`, `ttlHours` (`number | null`), `addressed` (requires recipient agent, e.g. `handoff`), `privateToAuthor` (e.g. `note`), `crossGoal` (recalled across goals, e.g. `decision`), `untrustedHeadingForRoles` (e.g. marks author handoffs as `UNVERIFIED CLAIMS` when shown to evaluators).
+  - `id` (slug), `maxLength`, `ttlHours` (`number | null`), `addressed` (requires recipient agent, e.g. `handoff`), `privateToAuthor` (e.g. `note`), `crossGoal` (recalled across goals, e.g. `decision` and **`lesson`** — fixes from past code/quality/compliance reviews stored in RAG memory so agents do not repeat the same mistakes), `untrustedHeadingForRoles` (e.g. marks author handoffs as `UNVERIFIED CLAIMS` when shown to evaluators).
 - **`AgentDefinition`**:
   - `id`, `role`, `description`, `instructions` (inline or relative markdown file), `skills` (named refs)
   - `capabilities`: abstract tool intents — e.g. `files.read`, `files.write`, `shell.exec`, `web.search`, `browser.drive`, `memory.use`, `diagnostics.read`, or custom domain capabilities like `crm.read`, `erp.write`

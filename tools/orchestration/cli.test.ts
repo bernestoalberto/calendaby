@@ -59,4 +59,30 @@ describe('cli validate', () => {
     assert.equal(written.has('sql-out/01-database.sql'), true)
     assert.equal(written.has('sql-out/02-schema.sql'), true)
   })
+
+  it('compiles a pack and verifies check-drift via CLI', async () => {
+    const files = new Map<string, string>([['pack.json', VALID_JSON]])
+    const io = {
+      readFile: async (p: string) => {
+        const hit = files.get(p.replaceAll('\\', '/'))
+        if (hit === undefined) throw new Error(`missing ${p}`)
+        return hit
+      },
+      writeFile: async (p: string, content: string) => {
+        files.set(p.replaceAll('\\', '/'), content)
+      },
+    }
+
+    const compiled = await runCli(['compile', '--pack', 'pack.json', '--target', 'generic-markdown', '--out', 'out'], io)
+    assert.equal(compiled.code, 0)
+    assert.equal(files.has('out/ORCHESTRATION.md'), true)
+
+    const clean = await runCli(['check-drift', '--pack', 'pack.json', '--target', 'generic-markdown', '--out', 'out'], io)
+    assert.equal(clean.code, 0)
+
+    files.set('out/ORCHESTRATION.md', 'tampered')
+    const dirty = await runCli(['check-drift', '--pack', 'pack.json', '--target', 'generic-markdown', '--out', 'out'], io)
+    assert.equal(dirty.code, 1)
+    assert.match(dirty.output, /Drift detected/)
+  })
 })

@@ -1,0 +1,280 @@
+{
+  "schemaVersion": 1,
+  "id": "calendaby-dev",
+  "name": "Calendaby Software Delivery",
+  "version": "1.0.0",
+  "namespace": "calendaby",
+  "description": "Calendaby feature delivery pipeline with separation of duties, Fallow/SonarQube quality review, hardcoded-data DB migration, and cross-goal lesson memory.",
+  "coordinator": "master",
+  "roles": [
+    {
+      "id": "master",
+      "description": "Master control: briefs agents, tracks stages, records owner decisions and cross-goal lessons, expires notes.",
+      "loginGroup": "master",
+      "reads": ["spec", "plan", "decision", "lesson", "finding", "handoff"],
+      "writes": ["spec", "decision", "lesson"],
+      "canExpireMemory": true
+    },
+    {
+      "id": "planner",
+      "description": "Writes implementation plans and slices; never edits code.",
+      "loginGroup": "author",
+      "reads": ["spec", "plan", "decision", "lesson", "finding", "handoff", "note"],
+      "writes": ["plan", "handoff", "note"]
+    },
+    {
+      "id": "implementer",
+      "description": "Builds slices, simplifies code, removes dead code, and migrates hardcoded data into the database.",
+      "loginGroup": "author",
+      "reads": ["spec", "plan", "decision", "lesson", "finding", "handoff", "note"],
+      "writes": ["handoff", "note"]
+    },
+    {
+      "id": "reviewer",
+      "description": "Independently reviews plans, code, standards, quality (Fallow/SonarQube), and audits check/test evidence.",
+      "loginGroup": "reviewer",
+      "reads": ["spec", "plan", "decision", "lesson", "finding", "handoff", "note"],
+      "writes": ["finding", "handoff", "note"]
+    },
+    {
+      "id": "tester",
+      "description": "Runs lint, typecheck, fallow, unit, E2E, regression, and browser checks.",
+      "loginGroup": "tester",
+      "reads": ["spec", "plan", "lesson", "finding", "handoff", "note"],
+      "writes": ["finding", "handoff", "note"]
+    }
+  ],
+  "artifacts": [
+    { "id": "spec", "description": "Product and feature specification." },
+    { "id": "plan", "description": "Reviewed implementation plan and slice list." },
+    { "id": "decision", "description": "Owner architectural or product decisions.", "crossGoal": true },
+    { "id": "lesson", "description": "Recurring review, SonarQube, Fallow, or hardcoded-data findings fixed in past goals so agents do not repeat them.", "crossGoal": true },
+    { "id": "finding", "description": "Numbered review, quality, or audit finding." },
+    { "id": "handoff", "description": "Compact status handoff between agents (results only, no reasoning).", "maxLength": 2000, "ttlHours": 720, "addressed": true, "untrustedHeadingForRoles": ["reviewer"] },
+    { "id": "note", "description": "Short-lived private working note.", "ttlHours": 24, "privateToAuthor": true }
+  ],
+  "agents": [
+    {
+      "id": "master",
+      "role": "master",
+      "description": "Master control coordinator for Calendaby goals.",
+      "instructions": "Brief specialist agents, enforce timeouts and separation of duties, record owner decisions and fixed cross-goal lessons, run cleanup, and report progress. Never plan, edit code, review, or test yourself."
+    },
+    {
+      "id": "planner",
+      "role": "planner",
+      "description": "Writes the plan for one goal or slice. Does not edit code.",
+      "instructions": "Read docs/SPEC.md, docs/CODE_STANDARDS.md, and touched code. Check every assumption against the code. List exact files, tests to write first, DB/seed changes, docs to update, and owner decisions. Cut slices to fit under 4 minutes.",
+      "capabilities": ["files.read", "shell.exec", "skills.use"],
+      "skills": ["mattpocock-skills:codebase-design", "mattpocock-skills:domain-modeling"]
+    },
+    {
+      "id": "plan-reviewer",
+      "role": "reviewer",
+      "description": "Reviews a plan written by another agent. Never reviews its own plan.",
+      "instructions": "Check the plan against docs/SPEC.md, docs/CODE_STANDARDS.md, and actual code. Give verdict first (approve, approve with changes, reject) followed by numbered blocking/non-blocking points.",
+      "capabilities": ["files.read", "shell.exec", "skills.use"],
+      "skills": ["modern-web-guidance"]
+    },
+    {
+      "id": "implementer",
+      "role": "implementer",
+      "description": "Builds one approved slice tests-first and fixes review/quality findings.",
+      "instructions": "Build only the assigned slice. Write failing tests first. Put types in *.model.ts, named constants at top, SQL in named constants, and configurable data in SQLite with a new seed. Apply recalled cross-goal lessons so past SonarQube/Fallow/data findings never repeat.",
+      "capabilities": ["files.read", "files.write", "shell.exec", "skills.use"],
+      "skills": ["modern-web-guidance", "mattpocock-skills:tdd"],
+      "mutates": true,
+      "resources": ["repo-worktree"],
+      "modelTier": "reasoning"
+    },
+    {
+      "id": "simplifier",
+      "role": "implementer",
+      "description": "Simplifies only the files touched by the current slice without changing behaviour.",
+      "instructions": "Reduce cognitive complexity to <= 15 and regex complexity to <= 20, remove duplication, and keep every existing test green.",
+      "capabilities": ["files.read", "files.write", "shell.exec", "skills.use", "diagnostics.read"],
+      "mutates": true,
+      "resources": ["repo-worktree"]
+    },
+    {
+      "id": "dead-code-remover",
+      "role": "implementer",
+      "description": "Removes unused exports, dead branches, and orphaned helpers.",
+      "instructions": "Run fallow/unused checks and remove confirmed dead code without altering runtime behaviour.",
+      "capabilities": ["files.read", "files.write", "shell.exec", "skills.use", "diagnostics.read"],
+      "mutates": true,
+      "resources": ["repo-worktree"]
+    },
+    {
+      "id": "hardcoded-data-migrator",
+      "role": "implementer",
+      "description": "Finds hardcoded lists, labels, defaults, thresholds, or reference data violating working rule 9 and moves them into the database with a versioned seed.",
+      "instructions": "Scan the changed files (or target area) for hardcoded lists, labels, options, defaults, thresholds, or reference tables that belong in SQLite or backend DB (working rule 9). Keep only schema, a *.seed.ts seed (INSERT OR IGNORE, never editing shipped seeds), Zod validation, and pure logic in code. Add unit tests proving DB reads, edit preservation, and corrupted-row handling, then run npm run check.",
+      "capabilities": ["files.read", "files.write", "shell.exec", "skills.use"],
+      "skills": ["mattpocock-skills:tdd"],
+      "mutates": true,
+      "resources": ["repo-worktree"],
+      "modelTier": "reasoning"
+    },
+    {
+      "id": "quality-reviewer",
+      "role": "reviewer",
+      "description": "Reviews changed code for Fallow dead-code issues and SonarQube maintainability/complexity findings, and supplies reusable lessons for memory.",
+      "instructions": "Read-only. Inspect git diff HEAD and untracked files for Fallow issues (unused files, exports, imports, dependencies) and SonarQube rules: cognitive complexity <= 15, regex complexity <= 20, no async without await, no reduce without initial value, no object-literal default parameters, String.raw only when backslash is present, optional chaining, merged Array#push calls, and working rule 9 hardcoded data. Return JSON verdict {approved, findings: [{id, blocking, summary, lesson}]} so fixed items are stored as cross-goal lessons.",
+      "capabilities": ["files.read", "shell.exec", "diagnostics.read"],
+      "modelTier": "balanced"
+    },
+    {
+      "id": "code-reviewer",
+      "role": "reviewer",
+      "description": "Reviews code written by another agent for real bugs, migrations, sync, accessibility, and rule breaks.",
+      "instructions": "Read-only. Review git diff --ignore-space-at-eol HEAD and untracked files. Real bugs first (data migration, sync, stored settings, accessibility, contrast), then rule breaks. At most 8 numbered findings with file:line, concrete failure, and reusable lesson.",
+      "capabilities": ["files.read", "shell.exec", "skills.use"],
+      "skills": ["modern-web-guidance"]
+    },
+    {
+      "id": "standards-reviewer",
+      "role": "reviewer",
+      "description": "Reviews code against one named coding-standards point (fanned out across all 8 points).",
+      "instructions": "Read-only. Check git diff HEAD against the single coding-standards point named in your brief (design patterns, clean/loosely coupled, scalability/DB-driven, performance, security, ES2026, strict TS 7 readiness, or robustness). Number blocking findings with file:line and lesson.",
+      "capabilities": ["files.read", "shell.exec", "skills.use", "diagnostics.read"],
+      "skills": ["modern-web-guidance"]
+    },
+    {
+      "id": "lint-checker",
+      "role": "tester",
+      "description": "Runs oxlint and IDE diagnostics.",
+      "instructions": "Read-only. Run npm run lint from PowerShell and report exact output.",
+      "capabilities": ["files.read", "shell.exec", "diagnostics.read"],
+      "modelTier": "fast"
+    },
+    {
+      "id": "type-checker",
+      "role": "tester",
+      "description": "Runs TypeScript build and typecheck.",
+      "instructions": "Read-only. Run npm run build from PowerShell and report exact output.",
+      "capabilities": ["files.read", "shell.exec"],
+      "modelTier": "fast"
+    },
+    {
+      "id": "fallow-checker",
+      "role": "tester",
+      "description": "Checks for unused files, exports, and dead code with Fallow.",
+      "instructions": "Read-only. Run the repository fallow check from PowerShell and report exact findings.",
+      "capabilities": ["files.read", "shell.exec"],
+      "modelTier": "fast"
+    },
+    {
+      "id": "unit-tester",
+      "role": "tester",
+      "description": "Runs Vitest unit test suite.",
+      "instructions": "Read-only. Run npm test from PowerShell and report exact counts and failures.",
+      "capabilities": ["files.read", "shell.exec"],
+      "modelTier": "fast"
+    },
+    {
+      "id": "check-auditor",
+      "role": "reviewer",
+      "description": "Audits lint, type, fallow, and unit test reports for skipped or weakened checks.",
+      "instructions": "Read-only. Verify every checker ran on current code, nothing was skipped or loosened, and inherited claims are real.",
+      "capabilities": ["files.read", "shell.exec"],
+      "modelTier": "balanced"
+    },
+    {
+      "id": "e2e-tester",
+      "role": "tester",
+      "description": "Runs Playwright E2E tests for the changed feature.",
+      "instructions": "Run targeted Playwright specs against a single browser test port and report exact results.",
+      "capabilities": ["files.read", "shell.exec"],
+      "resources": ["browser-port"]
+    },
+    {
+      "id": "browser-tester",
+      "role": "tester",
+      "description": "Verifies live rendered UI behaviour in the browser.",
+      "instructions": "Inspect the live rendered app on the browser test port and report observed UI state and console errors.",
+      "capabilities": ["files.read", "shell.exec", "browser.drive"],
+      "resources": ["browser-port"]
+    },
+    {
+      "id": "regression-tester",
+      "role": "tester",
+      "description": "Runs regression Playwright specs after feature tests pass.",
+      "instructions": "Run the regression E2E specs on the browser test port and report any regressions.",
+      "capabilities": ["files.read", "shell.exec"],
+      "resources": ["browser-port"]
+    },
+    {
+      "id": "test-auditor",
+      "role": "reviewer",
+      "description": "Audits E2E, browser, and regression test evidence.",
+      "instructions": "Read-only. Verify E2E and browser tests covered the real user flow without weakened assertions or skipped cases.",
+      "capabilities": ["files.read", "shell.exec"],
+      "modelTier": "balanced"
+    }
+  ],
+  "pairs": [
+    { "id": "plan-loop", "workers": ["planner"], "evaluators": ["plan-reviewer"], "maxRounds": 2 },
+    { "id": "code-loop", "workers": ["implementer"], "evaluators": ["code-reviewer", "quality-reviewer"], "maxRounds": 2 },
+    { "id": "simplify-loop", "workers": ["simplifier"], "evaluators": ["code-reviewer"], "maxRounds": 2 },
+    { "id": "dead-code-loop", "workers": ["dead-code-remover"], "evaluators": ["code-reviewer", "quality-reviewer"], "maxRounds": 2 },
+    { "id": "db-migration-loop", "workers": ["hardcoded-data-migrator"], "evaluators": ["code-reviewer", "quality-reviewer"], "maxRounds": 2 },
+    { "id": "check-audit", "workers": ["lint-checker", "type-checker", "fallow-checker", "unit-tester"], "evaluators": ["check-auditor"], "maxRounds": 2 },
+    { "id": "test-audit", "workers": ["e2e-tester", "browser-tester", "regression-tester"], "evaluators": ["test-auditor"], "maxRounds": 2 }
+  ],
+  "policies": [
+    { "id": "git-commit-push", "description": "Never run git commit or git push unless the owner explicitly asks; hand over exact commands with SKIP_ANDROID_INSTALL=1 and no Co-Authored-By.", "requireOwnerApproval": true },
+    { "id": "data-loss", "description": "Any irreversible data deletion or destructive schema/table change requires explicit owner approval.", "requireOwnerApproval": true },
+    { "id": "medical-and-privacy", "description": "Changes to pediatric medical wording, privacy posture, or publishing require explicit owner approval.", "requireOwnerApproval": true }
+  ],
+  "cleanup": [
+    { "id": "swarm-scratch", "description": "Stop finished timers/subagents, release browser port, and delete swarm-created scratch specs.", "scratchPatterns": ["zz-*.spec.ts", "playwright.scratch.*.ts"] }
+  ],
+  "workflows": [
+    {
+      "id": "feature-commit",
+      "description": "End-to-end feature delivery with plan review, implementation, hardcoded-data DB audit, quality (Fallow + SonarQube) self-correction with cross-goal lesson capture, 8-point standards fan-out, and E2E verification.",
+      "stages": [
+        { "id": "plan", "kind": "single", "agent": "planner" },
+        { "id": "review-plan", "kind": "evaluate", "pair": "plan-loop", "onFail": "plan" },
+        { "id": "implement", "kind": "single", "agent": "implementer" },
+        { "id": "migrate-hardcoded-data", "kind": "single", "agent": "hardcoded-data-migrator" },
+        { "id": "simplify", "kind": "single", "agent": "simplifier" },
+        { "id": "remove-dead-code", "kind": "single", "agent": "dead-code-remover" },
+        { "id": "static-checks", "kind": "parallel", "agents": ["lint-checker", "type-checker", "fallow-checker", "unit-tester"], "onFail": "implement" },
+        { "id": "audit-checks", "kind": "evaluate", "pair": "check-audit", "onFail": "implement" },
+        { "id": "review-code-and-quality", "kind": "evaluate", "pair": "code-loop", "onFail": "implement" },
+        {
+          "id": "standards-fanout",
+          "kind": "fanout",
+          "agent": "standards-reviewer",
+          "items": [
+            "1. Design patterns and principles",
+            "2. Clean, loosely coupled code",
+            "3. Scalability and DB-driven data",
+            "4. Performance",
+            "5. Security",
+            "6. ECMAScript 2026",
+            "7. TypeScript strictness and TS 7 readiness",
+            "8. Robustness"
+          ],
+          "onFail": "implement"
+        },
+        { "id": "e2e", "kind": "single", "agent": "e2e-tester", "onFail": "implement" },
+        { "id": "browser", "kind": "single", "agent": "browser-tester", "onFail": "implement" },
+        { "id": "regression", "kind": "single", "agent": "regression-tester", "onFail": "implement" },
+        { "id": "audit-tests", "kind": "evaluate", "pair": "test-audit", "onFail": "implement" },
+        { "id": "owner-handoff", "kind": "gate", "policy": "git-commit-push" }
+      ]
+    },
+    {
+      "id": "db-data-migration",
+      "description": "Focused workflow to scan for hardcoded data, migrate it into SQLite/backend DB with a versioned seed, and verify with code and quality reviewers.",
+      "stages": [
+        { "id": "migrate", "kind": "single", "agent": "hardcoded-data-migrator" },
+        { "id": "review-migration", "kind": "evaluate", "pair": "db-migration-loop", "onFail": "migrate" },
+        { "id": "verify", "kind": "parallel", "agents": ["lint-checker", "type-checker", "fallow-checker", "unit-tester"], "onFail": "migrate" }
+      ]
+    }
+  ]
+}
