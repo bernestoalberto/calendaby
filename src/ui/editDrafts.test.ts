@@ -8,7 +8,7 @@ const ev = (e: Record<string, unknown>) => ({ id: 'a', at: 1000, loggedBy: 'dad'
 /** Opening an entry and saving it untouched must write back what was there. */
 function roundTrip(e: BabyEvent, unit: 'oz' | 'ml' = 'ml') {
   const { id: _id, loggedBy: _by, ...draft } = e
-  expect(editDrafts([e], [e.at], editForm(e, unit), unit, NOW)).toEqual([{ id: 'a', draft }])
+  expect(editDrafts([e], [e.at], editForm(e, unit), NOW)).toEqual([{ id: 'a', draft }])
 }
 
 describe('editDrafts', () => {
@@ -24,30 +24,37 @@ describe('editDrafts', () => {
     roundTrip(ev({ kind: 'note', note: 'fussy' }))
   })
 
+  it('saves an amount in the unit the form was opened with, even if the household unit changed since', () => {
+    const e = ev({ kind: 'feed', method: 'bottle', milk: 'formula', amountMl: 120 })
+    const form = { ...editForm(e, 'oz'), amount: '4' }
+    const [edit] = editDrafts([e], [e.at], form, NOW) as { draft: { amountMl: number } }[]
+    expect(edit.draft.amountMl).toBeCloseTo(4 * 29.5735, 1)
+  })
+
   it('drops the amount from solids and the sides from a bottle', () => {
     const e = ev({ kind: 'feed', method: 'breast', side: 'left', leftMin: 5 })
-    const edits = editDrafts([e], [e.at], { ...editForm(e, 'ml'), method: 'solids', amount: '30' }, 'ml', NOW)
+    const edits = editDrafts([e], [e.at], { ...editForm(e, 'ml'), method: 'solids', amount: '30' }, NOW)
     expect(edits).toEqual([{ id: 'a', draft: { kind: 'feed', at: 1000, method: 'solids' } }])
   })
 
   it('says why it cannot save', () => {
     const e = ev({ kind: 'diaper', contents: 'wet' })
-    expect(editDrafts([e], [undefined], editForm(e, 'ml'), 'ml', NOW)).toBe('Enter a valid time')
+    expect(editDrafts([e], [undefined], editForm(e, 'ml'), NOW)).toBe('Enter a valid time')
     const med = ev({ kind: 'med', name: 'tylenol' })
-    expect(typeof editDrafts([med], [med.at], { ...editForm(med, 'ml'), name: ' ' }, 'ml', NOW)).toBe('string')
+    expect(typeof editDrafts([med], [med.at], { ...editForm(med, 'ml'), name: ' ' }, NOW)).toBe('string')
   })
 
   it('refuses a wake-up at or before its sleep', () => {
     const pair = [ev({ kind: 'sleep', phase: 'start' }), ev({ id: 'b', at: 5000, kind: 'sleep', phase: 'end' })]
     const form = editForm(pair[0], 'ml')
-    expect(editDrafts(pair, [5000, 5000], form, 'ml', NOW)).toBe('The wake-up has to be after falling asleep')
-    expect(editDrafts(pair, [1000, 5000], form, 'ml', NOW)).toHaveLength(2)
+    expect(editDrafts(pair, [5000, 5000], form, NOW)).toBe('The wake-up has to be after falling asleep')
+    expect(editDrafts(pair, [1000, 5000], form, NOW)).toHaveLength(2)
   })
 })
 
 describe('editDrafts on one half of a sleep', () => {
   const half = (phase: 'start' | 'end', at: number) => ev({ kind: 'sleep', phase, at })
-  const save = (e: BabyEvent, at: number, partner?: Parameters<typeof editDrafts>[5]) => editDrafts([e], [at], editForm(e, 'ml'), 'ml', NOW, partner)
+  const save = (e: BabyEvent, at: number, partner?: Parameters<typeof editDrafts>[4]) => editDrafts([e], [at], editForm(e, 'ml'), NOW, partner)
 
   it('refuses a wake-up at or before the start of its sleep', () => {
     const e = half('end', 5000)

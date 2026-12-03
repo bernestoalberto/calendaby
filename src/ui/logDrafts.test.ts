@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_MEASURE_TEXT } from '../domain/growth'
-import { clearedForm, emptyForm, logDrafts, logTimes, toMinutes, type LogContext, type LogForm, type LogTab } from './logDrafts'
+import { clearedForm, emptyForm, holdsAmount, logDrafts, logTimes, toMinutes, type LogContext, type LogForm, type LogTab } from './logDrafts'
 
 const NOW = 1_000_000_000
 const context: LogContext = {
@@ -69,5 +69,19 @@ describe('logDrafts', () => {
 
   it('reads whole positive minutes only', () => {
     expect([toMinutes(''), toMinutes('0'), toMinutes('abc'), toMinutes('4.6')]).toEqual([undefined, undefined, undefined, 5])
+  })
+})
+
+describe('holdsAmount', () => {
+  const blank = emptyForm('', '')
+  it('is false for an empty form, so it follows a synced unit change', () => {
+    expect(holdsAmount(blank)).toBe(false)
+    expect(holdsAmount({ ...blank, note: 'fussy' })).toBe(false)
+  })
+
+  it('is true once a bottle, pump or growth amount is in, so the form keeps its own unit', () => {
+    expect(holdsAmount({ ...blank, amount: 4 })).toBe(true)
+    expect(holdsAmount({ ...blank, pumpAmount: '4' })).toBe(true)
+    expect(holdsAmount({ ...blank, growth: { ...EMPTY_MEASURE_TEXT, weight: '12' } })).toBe(true)
   })
 })

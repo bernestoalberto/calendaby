@@ -164,11 +164,18 @@ async function run(store: SqliteEventStore, call: Call, progress: SyncProgress, 
   const pulled = await pull(store, call, state, build)
 
   const outgoing = await store.pendingSettings()
-  const settings = SettingsResponse.parse(await call('syncSettings', { changes: outgoing.changes, keys: [...SHARED_KEYS] }))
-  // Validate every known setting before mutating local state so a malformed server reply fails cleanly; ignore unknown keys.
-  const known = settings.settings.filter((s) => isSharedKey(s.key)).map((s) => SharedSetting.parse(s))
+  const settings = SettingsResponse.parse(
+    await call('syncSettings', { changes: outgoing.changes, keys: [...SHARED_KEYS], ...(state.household ? { household: state.household } : {}) }),
+  )
+  // Parse reply items one by one: a bad or unknown item is skipped, the rest still apply.
+  const known = settings.settings.flatMap((s) => {
+    const parsed = SharedSetting.safeParse(s)
+    return parsed.success && isSharedKey(parsed.data.key) ? [parsed.data] : []
+  })
   await adopt(store, state, settings.household)
-  await store.markSettingsSynced(outgoing.sent)
+  // A sent key the reply leaves out (a merged list over the cap) was not stored, so it stays dirty with its old base.
+  const answered = new Set<string>(known.map((s) => s.key))
+  await store.markSettingsSynced(outgoing.sent.filter((s) => answered.has(s.key)))
   const settingsChanged = await store.applyRemoteSettings(known)
   progress.settingsChanged ||= settingsChanged
   const waiting = await store.pendingCount()

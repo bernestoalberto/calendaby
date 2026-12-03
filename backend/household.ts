@@ -2,7 +2,8 @@ import { createHash, randomInt } from 'node:crypto'
 import { createClient, type Client } from '@libsql/client'
 import { BabyEvent } from '../src/domain/events.js'
 import { EntitlementState, type Entitlement } from './entitlementTypes.js'
-import { SettingChange, type SharedSetting } from '../src/domain/sharedSettings.js'
+import { mergeList } from '../src/domain/mergeList.js'
+import { isListKey, MAX_LIST_ITEMS, parseListValue, SettingChange, type SharedSetting } from '../src/domain/sharedSettings.js'
 
 /** A stored event body, or undefined when it is not valid JSON or no longer a known event. */
 function parseStoredEvent(body: string): BabyEvent | undefined {
@@ -112,7 +113,18 @@ const MARK_EVENT_DELETED_SQL = `UPDATE event SET deleted_at = ?, updated_at = ?,
 // Takes the change number only when the statement before it really deleted something.
 const ADVANCE_SEQ_IF_CHANGED_SQL = 'UPDATE household SET seq = seq + 1 WHERE id = ? AND changes() > 0'
 
-const TOKEN_OWNER_SQL = 'SELECT user_id FROM entitlement WHERE purchase_token = ?'
+// Concurrent list edits retry this many times before the request fails.
+const MAX_MERGE_ATTEMPTS = 5
+const EMPTY_LIST = '[]'
+const FILL_SETTING_SQL = 'INSERT OR IGNORE INTO household_setting (household_id, key, value, updated_at) VALUES (?, ?, ?, ?)'
+const PUT_SETTING_SQL = `INSERT INTO household_setting (household_id, key, value, updated_at) VALUES (?, ?, ?, ?)
+  ON CONFLICT (household_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+const GET_SETTING_SQL = 'SELECT value FROM household_setting WHERE household_id = ? AND key = ?'
+// Compare-and-swap: writes only while the stored value is still the one read.
+const SWAP_SETTING_SQL = 'UPDATE household_setting SET value = ?, updated_at = ? WHERE household_id = ? AND key = ? AND value = ?'
+const LIST_HOUSEHOLD_SETTINGS_SQL = 'SELECT key, value FROM household_setting WHERE household_id = ? ORDER BY key'
+
+const TOKEN_OWNER_SQL ='SELECT user_id FROM entitlement WHERE purchase_token = ?'
 const UPSERT_ENTITLEMENT_SQL = `INSERT INTO entitlement (user_id, product_id, purchase_token, state, expires_at, auto_renewing, updated_at)
   VALUES (?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT (user_id) DO UPDATE SET product_id = excluded.product_id, purchase_token = excluded.purchase_token,
@@ -295,6 +307,27 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
     return text(rows[0].household_id)
   }
 
+  /**
+   * Merges one list edit by compare-and-swap: the write lands only if the stored value is still the one read, else it
+   * reads again. False when the merged list would be too long (the key stays as it was).
+   */
+  async function mergeListSetting(householdId: string, c: SettingChange, at: number, attempt = 1): Promise<boolean> {
+    const { rows } = await db.execute({ sql: GET_SETTING_SQL, args: [householdId, c.key] })
+    const current = rows[0] ? text(rows[0].value) : undefined
+    const merged = mergeList(parseListValue(current ?? EMPTY_LIST) ?? [], parseListValue(c.base ?? EMPTY_LIST) ?? [], parseListValue(c.value) ?? [])
+    if (merged.length > MAX_LIST_ITEMS) return false
+    const next = JSON.stringify(merged)
+    if (next === current) return true
+    const write =
+      current === undefined
+        ? { sql: FILL_SETTING_SQL, args: [householdId, c.key, next, at] }
+        : { sql: SWAP_SETTING_SQL, args: [next, at, householdId, c.key, current] }
+    const [result] = await db.batch([write], 'write')
+    if (result.rowsAffected > 0) return true
+    if (attempt >= MAX_MERGE_ATTEMPTS) throw new Error(`Could not merge ${c.key}: too many concurrent writers`)
+    return mergeListSetting(householdId, c, at, attempt + 1)
+  }
+
   return {
     householdOf,
     members,
@@ -404,20 +437,21 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
     async syncSettings(householdId, changes) {
       const valid = changes.map((c) => SettingChange.parse(c))
       const at = now()
-      if (valid.length > 0) {
+      const scalars = valid.filter((c) => !isListKey(c.key))
+      if (scalars.length > 0) {
         await db.batch(
-          valid.map((c) => ({
-            sql: c.onlyIfMissing
-              ? 'INSERT OR IGNORE INTO household_setting (household_id, key, value, updated_at) VALUES (?, ?, ?, ?)'
-              : `INSERT INTO household_setting (household_id, key, value, updated_at) VALUES (?, ?, ?, ?)
-                ON CONFLICT (household_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-            args: [householdId, c.key, c.value, at],
-          })),
+          scalars.map((c) => ({ sql: c.onlyIfMissing ? FILL_SETTING_SQL : PUT_SETTING_SQL, args: [householdId, c.key, c.value, at] })),
           'write',
         )
       }
-      const { rows } = await db.execute({ sql: 'SELECT key, value FROM household_setting WHERE household_id = ? ORDER BY key', args: [householdId] })
-      return rows.map((r) => ({ key: text(r.key) as SharedSetting['key'], value: text(r.value) }))
+      // Different keys never conflict, so their merges run side by side.
+      const lists = valid.filter((c) => isListKey(c.key))
+      const merged = await Promise.all(lists.map((c) => mergeListSetting(householdId, c, at)))
+      const overLimit = new Set(lists.filter((_, i) => !merged[i]).map((c) => c.key))
+      const { rows } = await db.execute({ sql: LIST_HOUSEHOLD_SETTINGS_SQL, args: [householdId] })
+      return rows
+        .map((r) => ({ key: text(r.key) as SharedSetting['key'], value: text(r.value) }))
+        .filter((s) => !overLimit.has(s.key))
     },
 
     async changesSince(householdId, since, limit = 500) {

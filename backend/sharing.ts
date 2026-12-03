@@ -11,6 +11,8 @@ export type Env = { Variables: { userId: string | null } }
 export type SharedProvider = () => Promise<SharedStore>
 
 const MAX_BATCH = 200
+const MAX_SETTING_CHANGES = 50
+const MAX_HOUSEHOLD_ID_LENGTH = 64
 const PARTIAL_QUERY = 'partial'
 const PARTIAL_ON = '1'
 const INVALID_BATCH_MESSAGE = 'The batch has an event this server does not accept'
@@ -163,12 +165,15 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
   route(
     'syncSettings',
     z.strictObject({
-      changes: z.array(SettingChange).max(10),
+      changes: z.array(SettingChange).max(MAX_SETTING_CHANGES),
       keys: z.array(z.string().min(1).max(40)).max(50).optional(),
+      household: z.string().min(1).max(MAX_HOUSEHOLD_ID_LENGTH).optional(),
     }),
-    async ({ store, householdId }, { changes, keys }) => {
+    async ({ store, householdId }, { changes, keys, household }) => {
       const allowed = new Set<string>(keys ?? LEGACY_SHARED_KEYS)
-      const settings = await store.syncSettings(householdId, changes)
+      // Changes made for another family (the phone has not learned it moved yet) are not applied here.
+      const apply = household === undefined || household === householdId ? changes : []
+      const settings = await store.syncSettings(householdId, apply)
       return { household: householdId, settings: settings.filter((s) => allowed.has(s.key)) }
     },
   )

@@ -45,6 +45,10 @@ export const emptyForm = (med: string, activity: string): LogForm => ({
   lot: '',
 })
 
+/** A bottle, pump or growth amount is in, so the form must keep the unit it was typed in. */
+export const holdsAmount = (form: LogForm): boolean =>
+  form.amount !== null || form.pumpAmount.trim() !== '' || Object.values(form.growth).some((v) => v.trim() !== '')
+
 /** After a save or a change of tab. What a parent usually repeats (milk, medicine, activity) stays chosen. */
 export const clearedForm = (form: LogForm): LogForm => ({ ...emptyForm(form.med, form.activity), milk: form.milk })
 

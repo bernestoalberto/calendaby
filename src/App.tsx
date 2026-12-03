@@ -219,6 +219,18 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setWakeWindows(windows ?? '')
     setNapLength(nap ?? '')
   }, [store])
+  /** Unit, sleep goal and quick-pick lists are shared too, so a sync can change them. */
+  const loadSharedChoices = useCallback(async () => {
+    const [u, goalHours, auto] = await Promise.all([
+      store.getSetting('unit'),
+      store.getSetting('sleepGoalHours'),
+      store.getSetting('sleepGoalAuto'),
+    ])
+    setUnit(u === 'ml' ? 'ml' : 'oz')
+    setSleepGoalHours(numberSetting(goalHours, DEFAULT_SETTINGS.sleepGoalHours, 1))
+    setSleepAuto(auto === 'on')
+    setLists(store.allOptions())
+  }, [store])
 
   const sync = useSync(store, canSync({ deleting }, account.signedIn), onSynced)
   const widgetOffer = useWidgetPrompt(store)
@@ -519,6 +531,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   function onSynced() {
     reload()
     void loadShared()
+    void loadSharedChoices()
   }
 
   // Every local change goes up shortly after it is saved.
@@ -759,7 +772,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   function changeUnit(u: Unit) {
     setUnit(u)
-    void store.setSetting('unit', u)
+    void store.setSetting('unit', u).then(sync.soon)
   }
 
   async function toggleAnalytics() {
@@ -841,7 +854,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   function changeSleepAuto(auto: boolean) {
     setSleepAuto(auto)
-    void store.setSetting('sleepGoalAuto', auto ? 'on' : 'off')
+    void store.setSetting('sleepGoalAuto', auto ? 'on' : 'off').then(sync.soon)
   }
 
   function changeLogGap(next: LogGapSetting) {
@@ -851,7 +864,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   function changeSleepGoal(hours: number) {
     setSleepGoalHours(hours)
-    void store.setSetting('sleepGoalHours', String(hours))
+    void store.setSetting('sleepGoalHours', String(hours)).then(sync.soon)
   }
 
   function changeSleepLimit(hours: number) {
@@ -867,17 +880,20 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       return err instanceof Error ? err.message : "Couldn't add that"
     }
     setLists(store.allOptions())
+    sync.soon()
     return undefined
   }
 
   async function removeOption(list: ListId, value: string) {
     await store.removeOption(list, value)
     setLists(store.allOptions())
+    sync.soon()
   }
 
   async function restoreOptions(list: ListId) {
     await store.restoreOptions(list)
     setLists(store.allOptions())
+    sync.soon()
   }
 
   function changeTummyGoal(minutes: number) {

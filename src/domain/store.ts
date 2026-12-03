@@ -3,7 +3,7 @@ import type { SqlDriver } from '../db/driver'
 import { BabyEvent, type DraftEvent } from './events'
 import { activityId, type ActivityType } from './activities'
 import type { AgeNorm } from './ageNorms'
-import type { PendingBatch, RepullMarker } from './store.model'
+import type { OutgoingSetting, PendingBatch, PendingSettings, RepullMarker, SentSetting } from './store.model'
 import type { FeatureRow } from './features'
 import type { GrowthRef } from './growthReference'
 import { InsightCard } from './insights'
@@ -13,8 +13,9 @@ import type { Milestone } from '../knowledge/milestones'
 import { RedFlagSchema, type RedFlag, type RedFlagDbRow } from '../knowledge/red-flags.model'
 import { DEFAULT_LISTS, OPTION_LISTS, optionProblem, type ListId } from './options'
 import { SEEDS, type Seed } from './seeds'
+import { offerExistingChoices } from './sharedChoices'
 import { parseTodayCardRow, type TodayCardRow, type TodayCardDbRow } from './todayCards.model'
-import { isSharedKey, SHARED_KEYS, type SettingChange, type SharedSetting } from './sharedSettings'
+import { isListKey, isSharedKey, listIdOf, parseListValue, SettingChange, SHARED_LIST_IDS, type ListKey, type SharedListId, type SharedSetting } from './sharedSettings'
 
 interface EventStore {
   list(): BabyEvent[]
@@ -24,6 +25,8 @@ interface EventStore {
 
 /** Fallback duplicate window when the `duplicateWindowSec` setting is absent or unreadable. */
 const DEFAULT_DUPLICATE_WINDOW_MS = 2 * 60 * 1000
+// The shared keys as they were when migration 7 shipped. Frozen: a shipped migration must not change with SHARED_KEYS.
+const MIGRATION_7_SHARED_KEYS = ['baby', 'birth', 'tummyGoal', 'babySex', 'dayStart', 'nightStart', 'wakeWindows', 'napLength'] as const
 
 export class DuplicateEventError extends Error {
   readonly existing: BabyEvent
@@ -92,8 +95,15 @@ const GET_ACTIVITY_TYPE_SQL = 'SELECT id, label FROM activity_types WHERE id = ?
 const MARK_SETTING_EDITED_SQL = `INSERT INTO shared_setting (key, version, synced, fill) VALUES (?, 1, 0, 0)
   ON CONFLICT(key) DO UPDATE SET version = version + 1, fill = 0`
 const PUT_SETTING_SQL = 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
-const LIST_UNSENT_SETTINGS_SQL = `SELECT s.key, v.value, s.version, s.fill FROM shared_setting s JOIN settings v ON v.key = s.key
+// LEFT JOIN: a list key has no settings row (option_list is its only copy), so its value is null here.
+const LIST_UNSENT_SETTINGS_SQL = `SELECT s.key, v.value, s.version, s.fill FROM shared_setting s LEFT JOIN settings v ON v.key = s.key
   WHERE s.version > s.synced ORDER BY s.key`
+const UPSERT_OPTION_SQL = 'INSERT INTO option_list (list, value, sort) VALUES (?, ?, ?) ON CONFLICT(list, value) DO UPDATE SET sort = excluded.sort'
+const DELETE_BASES_SQL = "DELETE FROM settings WHERE key LIKE 'base.%'"
+const BASE_PREFIX = 'base.'
+const NO_BASE = '[]'
+/** Most items a parent may add to one list on this phone (the household cap is MAX_LIST_ITEMS). */
+const MAX_LOCAL_LIST_ITEMS = 50
 // The verb is one of two fixed strings, never input.
 const insertEventSql = (verb: 'INSERT' | 'INSERT OR IGNORE') =>
   `${verb} INTO events (id, kind, at, logged_by, body, created_at) VALUES (?, ?, ?, ?, ?, ?)`
@@ -190,7 +200,7 @@ const MIGRATIONS: Record<number, string[]> = {
       synced INTEGER NOT NULL DEFAULT 0,
       fill INTEGER NOT NULL DEFAULT 1
     )`,
-    `INSERT OR IGNORE INTO shared_setting (key) SELECT key FROM settings WHERE key IN (${SHARED_KEYS.map(sqlText).join(', ')})`,
+    `INSERT OR IGNORE INTO shared_setting (key) SELECT key FROM settings WHERE key IN (${MIGRATION_7_SHARED_KEYS.map(sqlText).join(', ')})`,
   ],
   // The lists a parent can edit. Their starting rows come from the seeds.
   8: [
@@ -347,6 +357,7 @@ export class SqliteEventStore implements EventStore {
     const store = new SqliteEventStore(db, newId)
     const from = await store.migrate()
     await store.plant(seeds, from)
+    await offerExistingChoices(db, from === 0)
     if (legacy) await store.importLegacy(legacy)
     await store.load()
     return store
@@ -455,19 +466,46 @@ export class SqliteEventStore implements EventStore {
   async addOption(list: ListId, raw: string): Promise<void> {
     const problem = optionProblem(list, raw)
     if (problem) throw new Error(problem)
+    if (this.options(list).length >= MAX_LOCAL_LIST_ITEMS) throw new Error(`A list holds at most ${MAX_LOCAL_LIST_ITEMS} items`)
     await this.db.exec(ADD_OPTION_SQL, [list, raw.trim(), list])
-    await this.loadLists()
+    await this.listEdited(list)
   }
 
   async removeOption(list: ListId, value: string): Promise<void> {
     await this.db.exec(REMOVE_OPTION_SQL, [list, value])
-    await this.loadLists()
+    await this.listEdited(list)
   }
 
   /** Puts back any of the original items that were removed; anything added stays. */
   async restoreOptions(list: ListId): Promise<void> {
     await inOrder(DEFAULT_LISTS[list].entries(), ([i, value]) => this.db.exec(RESTORE_OPTION_SQL, [list, value, i]))
+    await this.listEdited(list)
+  }
+
+  /** Rows first, then the dirty marker: a crash in between only loses the marker for an edit already on screen. */
+  private async listEdited(list: ListId): Promise<void> {
     await this.loadLists()
+    const key = `list.${list}`
+    if (isListKey(key)) await this.db.exec(MARK_SETTING_EDITED_SQL, [key])
+  }
+
+  /** A shared list as the JSON array the server stores. */
+  private listValue(key: ListKey): string {
+    return JSON.stringify(this.options(listIdOf(key)))
+  }
+
+  /** Upserts the incoming rows in order, then drops extras, then records the base: each step is safe to redo. */
+  private async applyRemoteList(key: ListKey, value: string): Promise<boolean> {
+    const items = parseListValue(value)
+    if (!items) return false
+    const list = listIdOf(key)
+    const changed = this.listValue(key) !== JSON.stringify(items)
+    await inOrder(items.entries(), ([i, item]) => this.db.exec(UPSERT_OPTION_SQL, [list, item, i]))
+    await inOrder(this.options(list).filter((v) => !items.includes(v)), (v) => this.db.exec(REMOVE_OPTION_SQL, [list, v]))
+    await this.putSetting(`${BASE_PREFIX}${key}`, value)
+    await this.db.exec(ADD_SYNCED_SETTING_SQL, [key])
+    await this.loadLists()
+    return changed
   }
 
   list(): BabyEvent[] {
@@ -615,6 +653,10 @@ export class SqliteEventStore implements EventStore {
     await this.db.exec(DROP_REMOTE_EVENTS_SQL)
     await this.reloadEvents()
     await this.db.exec(QUEUE_ALL_EVENTS_SQL)
+    // Bases belong to the old family: with none, the new family's merge is a union. The household id stays the last write.
+    await this.db.exec(DELETE_BASES_SQL)
+    for (const key of this.settings.keys()) if (key.startsWith(BASE_PREFIX)) this.settings.delete(key)
+    await inOrder(SHARED_LIST_IDS.filter((id) => this.isCustomized(id)), (id) => this.db.exec(ADD_SYNCED_SETTING_SQL, [`list.${id}`]))
     await this.db.exec(RESEND_SETTINGS_SQL)
     await this.setSyncState(household, 0)
   }
@@ -754,19 +796,35 @@ export class SqliteEventStore implements EventStore {
   }
 
   /** Shared settings with an edit not yet sent. */
-  async pendingSettings(): Promise<{ changes: SettingChange[]; sent: { key: string; version: number }[] }> {
-    const rows = await this.db.query<{ key: string; value: string; version: number; fill: number }>(
-      LIST_UNSENT_SETTINGS_SQL,
-    )
-    return {
-      changes: rows.flatMap((r) => (isSharedKey(r.key) ? [{ key: r.key, value: r.value, onlyIfMissing: r.fill === 1 }] : [])),
-      sent: rows.map((r) => ({ key: r.key, version: r.version })),
-    }
+  async pendingSettings(): Promise<PendingSettings> {
+    const rows = await this.db.query<{ key: string; value: string | null; version: number; fill: number }>(LIST_UNSENT_SETTINGS_SQL)
+    // A change that fails validation stays dirty and is left out of both the request and the sent set.
+    const valid = rows.flatMap((r) => {
+      const parsed = SettingChange.safeParse({ ...this.outgoingValue(r.key, r.value), onlyIfMissing: r.fill === 1 })
+      return isSharedKey(r.key) && parsed.success ? [{ change: parsed.data, sent: { key: r.key, version: r.version, value: parsed.data.value } }] : []
+    })
+    return { changes: valid.map((v) => v.change), sent: valid.map((v) => v.sent) }
   }
 
-  /** A setting edited again while it was being sent keeps its newer version, so it goes up next time. */
-  async markSettingsSynced(sent: { key: string; version: number }[]): Promise<void> {
-    await inOrder(sent, ({ key, version }) => this.db.exec(MARK_SETTING_SYNCED_SQL, [version, key, version]))
+  /** A list goes up from its rows with the base it last had from the family; any other key from settings. */
+  private outgoingValue(key: string, value: string | null): OutgoingSetting {
+    if (!isListKey(key)) return { key, value }
+    return { key, value: this.listValue(key), base: this.settings.get(`${BASE_PREFIX}${key}`) ?? NO_BASE }
+  }
+
+  /**
+   * A setting edited again while it was being sent keeps its newer version, so it goes up next time. A list's base
+   * becomes what was sent before it is marked synced, so a crash in between resends against the right base.
+   */
+  async markSettingsSynced(sent: SentSetting[]): Promise<void> {
+    await inOrder(sent, async ({ key, version, value }) => {
+      if (isListKey(key)) await this.putSetting(`${BASE_PREFIX}${key}`, value)
+      await this.db.exec(MARK_SETTING_SYNCED_SQL, [version, key, version])
+    })
+  }
+
+  private isCustomized(list: SharedListId): boolean {
+    return JSON.stringify(this.options(list)) !== JSON.stringify(DEFAULT_LISTS[list])
   }
 
   /** Takes the household's values, except for a setting with an unsent edit. True when anything on screen changes. */
@@ -782,6 +840,7 @@ export class SqliteEventStore implements EventStore {
   private async applyRemoteSetting({ key, value }: SharedSetting): Promise<boolean> {
     const [row] = await this.db.query<{ dirty: number }>(GET_SETTING_DIRTY_SQL, [key])
     if (row?.dirty === 1) return false
+    if (isListKey(key)) return this.applyRemoteList(key, value)
     if ((await this.getSetting(key)) === value) {
       await this.db.exec(ADD_SYNCED_SETTING_SQL, [key])
       return false

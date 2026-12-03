@@ -1,3 +1,4 @@
+import type { SettingChange } from './sharedSettings'
 import type { BabyEvent } from './events'
 
 /** One page of the sync outbox: what to upload and which queue rows to clear once the server has it. */
@@ -17,4 +18,24 @@ export interface RepullMarker {
   build: string | undefined
   /** Held-back ids whose remote change was skipped; re-pull once none of them is queued any more. */
   ids: string[]
+}
+
+/** One shared setting as it went up, so its version can be marked synced and a list's base set to what was sent. */
+export interface SentSetting {
+  key: string
+  version: number
+  value: string
+}
+
+/** Shared settings with an edit not yet sent, and what to mark synced once the server answers. */
+export interface PendingSettings {
+  changes: SettingChange[]
+  sent: SentSetting[]
+}
+
+/** A setting value prepared for upload, with the last-synced list base when applicable. */
+export interface OutgoingSetting {
+  key: string
+  value: string | null
+  base?: string
 }

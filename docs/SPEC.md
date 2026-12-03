@@ -21,3 +21,5 @@ Calendaby helps a parent, especially a dad mid-shift, keep the baby's day straig
 ## Next
 
 Google Calendar write-back of predicted naps, gap detection for missed logs, Gmail ingestion of daycare reports, sign-in and sync between both parents' phones.
+
+Both parents' phones share the entries, the baby's profile, the day and nap schedule, the feed unit, the sleep goal and the quick-pick lists; look and reminders stay on each phone.

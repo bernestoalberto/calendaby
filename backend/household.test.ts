@@ -302,3 +302,52 @@ describe('shared settings', () => {
   })
 })
 
+describe('shared lists', () => {
+  const KEY = 'list.meds' as const
+  const edit = (base: string[], value: string[], onlyIfMissing = false) => ({
+    key: KEY,
+    base: JSON.stringify(base),
+    value: JSON.stringify(value),
+    onlyIfMissing,
+  })
+  const meds = async () => JSON.parse((await store.syncSettings(A, [])).find((s) => s.key === KEY)?.value ?? 'null') as string[] | null
+
+  it('merges both sync orders to the same items', async () => {
+    await store.syncSettings(A, [edit([], ['Tylenol'])])
+    await store.syncSettings(A, [edit(['Tylenol'], ['Tylenol', 'Gas drops'])])
+    await store.syncSettings(A, [edit(['Tylenol'], ['Tylenol', 'Vitamin D'])])
+    expect(await meds()).toEqual(['Tylenol', 'Gas drops', 'Vitamin D'])
+  })
+
+  it('keeps an offline removal made before the other phone merged', async () => {
+    await store.syncSettings(A, [edit([], ['Tylenol', 'Ibuprofen'])])
+    await store.syncSettings(A, [edit(['Tylenol', 'Ibuprofen'], ['Tylenol', 'Ibuprofen', 'Gas drops'])])
+    await store.syncSettings(A, [edit(['Tylenol', 'Ibuprofen'], ['Tylenol'])])
+    expect(await meds()).toEqual(['Tylenol', 'Gas drops'])
+  })
+
+  it('is unchanged by a replayed request and ignores onlyIfMissing', async () => {
+    await store.syncSettings(A, [edit([], ['Tylenol'])])
+    await store.syncSettings(A, [edit(['Tylenol'], ['Tylenol', 'Gas drops'], true)])
+    await store.syncSettings(A, [edit(['Tylenol'], ['Tylenol', 'Gas drops'], true)])
+    expect(await meds()).toEqual(['Tylenol', 'Gas drops'])
+  })
+
+  it('loses no edit when writers run at the same time', async () => {
+    await Promise.all(['A1', 'B2', 'C3', 'D4'].map((m) => store.syncSettings(A, [edit([], [m])])))
+    expect((await meds())?.toSorted()).toEqual(['A1', 'B2', 'C3', 'D4'])
+  })
+
+  it('leaves a list unchanged and leaves it out of the reply when the merge passes the limit', async () => {
+    const full = Array.from({ length: 100 }, (_, i) => `m${i}`)
+    await store.syncSettings(A, [edit([], full)])
+    const reply = await store.syncSettings(A, [edit([], ['extra'])])
+    expect(reply.find((s) => s.key === KEY)).toBeUndefined()
+    expect(await meds()).toEqual(full)
+  })
+
+  it('refuses a list change without a base', async () => {
+    await expect(store.syncSettings(A, [{ key: KEY, value: '[]', onlyIfMissing: false }])).rejects.toThrow()
+  })
+})
+

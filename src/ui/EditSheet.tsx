@@ -78,11 +78,11 @@ export function EditSheet({ events, now, unit, types, partner, running, limitH, 
   const times = events.map((e, i) => resolveWhen(whens[i], now, { day: e.at }))
   const set = (patch: Partial<EditForm>) => setForm((current) => ({ ...current, ...patch }))
 
-  const checked = editDrafts(events, times, form, unit, now, partner)
+  const checked = editDrafts(events, times, form, now, partner)
   const warning = editWarning(checked, editedSleep(events, times, now, partner, running), limitH)
 
   async function save() {
-    const edits = editDrafts(events, times, form, unit, now, partner)
+    const edits = editDrafts(events, times, form, now, partner)
     if (typeof edits === 'string') return setError(edits)
     setSaving(true)
     const problem = await onSave(edits)
@@ -98,7 +98,7 @@ export function EditSheet({ events, now, unit, types, partner, running, limitH, 
     >
       <div className="stack">
         <EditTimes events={events} whens={whens} times={times} now={now} onChange={(i, value) => setWhens(whens.map((w, j) => (j === i ? value : w)))} />
-        <EditFields kind={first.kind} form={form} set={set} unit={unit} types={types} />
+        <EditFields kind={first.kind} form={form} set={set} unit={form.unit} types={types} />
         <label className="field">
           <span className="field-label">{first.kind === 'note' ? 'Note' : 'Note (optional)'}</span>
           <textarea value={form.note} rows={3} onChange={(e) => set({ note: e.target.value })} />

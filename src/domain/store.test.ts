@@ -470,10 +470,96 @@ describe('sync outbox', () => {
 describe('shared settings on the phone', () => {
   it('queues a change to a shared setting but not to a private one', async () => {
     const store = await SqliteEventStore.open(new NodeSqlDriver())
+    // unit is shared now (slice 1); theme stays on the phone.
+    await store.setSetting('theme', 'dark')
     await store.setSetting('unit', 'ml')
     await store.setSetting('baby', 'Lily')
     const { changes } = await store.pendingSettings()
-    expect(changes).toEqual([{ key: 'baby', value: 'Lily', onlyIfMissing: false }])
+    expect(changes).toEqual([
+      { key: 'baby', value: 'Lily', onlyIfMissing: false },
+      { key: 'unit', value: 'ml', onlyIfMissing: false },
+    ])
+  })
+
+  it('keeps an invalid pending change dirty and out of the request', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.setSetting('babySex', 'dragon')
+    const pending = await store.pendingSettings()
+    expect(pending.changes).toEqual([])
+    expect(pending.sent).toEqual([])
+  })
+})
+
+describe('shared lists on the phone', () => {
+  const amounts = (store: SqliteEventStore) => JSON.stringify(store.options('amountsOz'))
+
+  it('sends an edited list from its rows with a base of [] when it never had one', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.addOption('amountsOz', '9')
+    expect(await store.getSetting('list.amountsOz')).toBeUndefined()
+    expect((await store.pendingSettings()).changes).toEqual([{ key: 'list.amountsOz', value: amounts(store), base: '[]', onlyIfMissing: false }])
+  })
+
+  it('does not mark colour swatches dirty', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.removeOption('swatches', store.options('swatches')[0] ?? '')
+    await store.restoreOptions('swatches')
+    expect((await store.pendingSettings()).changes).toEqual([])
+  })
+
+  it('refuses more than 50 items', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const room = 50 - store.options('meds').length
+    for (let i = 0; i < room; i++) await store.addOption('meds', `Med ${i}`)
+    await expect(store.addOption('meds', 'One too many')).rejects.toThrow()
+  })
+
+  it('sets the base to what was sent, even if edited during the request', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.addOption('amountsOz', '9')
+    const first = await store.pendingSettings()
+    const sentValue = first.changes[0]?.value
+    await store.addOption('amountsOz', '10')
+    await store.markSettingsSynced(first.sent)
+    expect(await store.getSetting('base.list.amountsOz')).toBe(sentValue)
+    expect((await store.pendingSettings()).changes).toEqual([{ key: 'list.amountsOz', value: amounts(store), base: sentValue, onlyIfMissing: false }])
+  })
+
+  it('applies a reply list in its order, removes extras, and never marks it dirty', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    expect(await store.applyRemoteSettings([{ key: 'list.amountsOz', value: '["4","2"]' }])).toBe(true)
+    expect(store.options('amountsOz')).toEqual(['4', '2'])
+    expect(await store.getSetting('base.list.amountsOz')).toBe('["4","2"]')
+    expect((await store.pendingSettings()).changes).toEqual([])
+    expect(await store.applyRemoteSettings([{ key: 'list.amountsOz', value: '["4","2"]' }])).toBe(false)
+  })
+
+  it('does not apply a reply over an unsent list edit', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.addOption('amountsOz', '9')
+    const mine = amounts(store)
+    expect(await store.applyRemoteSettings([{ key: 'list.amountsOz', value: '["4"]' }])).toBe(false)
+    expect(amounts(store)).toBe(mine)
+  })
+
+  it('keeps a removed button removed over repeated syncs', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const gone = store.options('meds')[0] ?? ''
+    await store.removeOption('meds', gone)
+    const out = await store.pendingSettings()
+    await store.markSettingsSynced(out.sent)
+    // The server answers with the merged list, which no longer has it.
+    await store.applyRemoteSettings([{ key: 'list.meds', value: out.changes[0]?.value ?? '' }])
+    await store.applyRemoteSettings([{ key: 'list.meds', value: out.changes[0]?.value ?? '' }])
+    expect(store.options('meds')).not.toContain(gone)
+  })
+
+  it('moving household deletes every base and offers customized lists', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.applyRemoteSettings([{ key: 'list.meds', value: '["A"]' }])
+    await store.resetSync('h2')
+    expect(await store.getSetting('base.list.meds')).toBeUndefined()
+    expect((await store.pendingSettings()).changes).toEqual([{ key: 'list.meds', value: '["A"]', base: '[]', onlyIfMissing: true }])
   })
 
   it('keeps a change that was made again while the first was being sent', async () => {
@@ -520,6 +606,17 @@ describe('shared settings on the phone', () => {
     driver.db.exec("DROP TABLE shared_setting; PRAGMA user_version = 6; DELETE FROM settings; INSERT INTO settings (key, value) VALUES ('baby', 'Old')")
     const store = await SqliteEventStore.open(driver)
     expect((await store.pendingSettings()).changes).toEqual([{ key: 'baby', value: 'Old', onlyIfMissing: true }])
+  })
+
+  it('keeps migration 7 to the original 8 keys, so a v6 phone holding unit gets no unit row', async () => {
+    const driver = new NodeSqlDriver()
+    await SqliteEventStore.open(driver)
+    // The one-time offer (sharedChoices) is marked done here, so only migration 7 is under test.
+    driver.db.exec(
+      "DROP TABLE shared_setting; PRAGMA user_version = 6; DELETE FROM settings; INSERT INTO settings (key, value) VALUES ('unit', 'ml'), ('sharedChoicesOffered', '1')",
+    )
+    await SqliteEventStore.open(driver)
+    expect(driver.db.prepare("SELECT key FROM shared_setting WHERE key = 'unit'").all()).toEqual([])
   })
 })
 

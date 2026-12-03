@@ -14,6 +14,8 @@ type Feed = Extract<BabyEvent, { kind: 'feed' }>
 
 /** The edit sheet's boxes, as text. Only the ones for the entry's kind are shown and used. */
 export interface EditForm {
+  /** The unit the amounts were shown in when the form opened; a synced unit change must not reinterpret them. */
+  unit: Unit
   note: string
   amount: string
   method: Feed['method']
@@ -43,7 +45,7 @@ const toInt = (value: string) => (value.trim() === '' ? undefined : Number(value
 const text = (value: string | number | undefined) => String(value ?? '')
 const toDraft = ({ id: _id, loggedBy: _by, ...rest }: BabyEvent) => rest as DraftEvent
 
-const BLANK: Omit<EditForm, 'note'> = {
+const BLANK: Omit<EditForm, 'note' | 'unit'> = {
   amount: '',
   method: 'bottle',
   side: '',
@@ -122,13 +124,13 @@ const KINDS: { [K in Kind]?: { read: (e: Of<K>, unit: Unit) => Partial<EditForm>
 const kindOf = (e: BabyEvent) => KINDS[e.kind] as { read: (e: BabyEvent, unit: Unit) => Partial<EditForm>; write: (form: EditForm, unit: Unit) => Record<string, unknown> } | undefined
 
 export function editForm(e: BabyEvent, unit: Unit): EditForm {
-  return { ...BLANK, note: e.note ?? '', ...kindOf(e)?.read(e, unit) }
+  return { ...BLANK, unit, note: e.note ?? '', ...kindOf(e)?.read(e, unit) }
 }
 
 /** The entry with its new time; the first one also takes the boxes. A string says why it cannot be saved. */
-function editOne(e: BabyEvent, at: number | undefined, form: EditForm | undefined, unit: Unit): EventEdit | string {
+function editOne(e: BabyEvent, at: number | undefined, form: EditForm | undefined): EventEdit | string {
   if (at === undefined) return 'Enter a valid time'
-  const changed = form ? { note: form.note.trim() || undefined, ...kindOf(e)?.write(form, unit) } : {}
+  const changed = form ? { note: form.note.trim() || undefined, ...kindOf(e)?.write(form, form.unit) } : {}
   const parsed = DraftEventSchema.safeParse({ ...toDraft(e), at, ...changed })
   if (!parsed.success) return parsed.error.issues[0]?.message ?? 'Check the values'
   return { id: e.id, draft: parsed.data }
@@ -165,10 +167,10 @@ export function editedSleep(events: BabyEvent[], times: (number | undefined)[], 
 }
 
 /** What to write for one entry, or the start and end of a sleep; a string says what is wrong. */
-export function editDrafts(events: BabyEvent[], times: (number | undefined)[], form: EditForm, unit: Unit, now: number, partner?: SleepPartner): EventEdit[] | string {
+export function editDrafts(events: BabyEvent[], times: (number | undefined)[], form: EditForm, now: number, partner?: SleepPartner): EventEdit[] | string {
   const edits: EventEdit[] = []
   for (const [i, e] of events.entries()) {
-    const edit = editOne(e, times[i], i === 0 ? form : undefined, unit)
+    const edit = editOne(e, times[i], i === 0 ? form : undefined)
     if (typeof edit === 'string') return edit
     edits.push(edit)
   }

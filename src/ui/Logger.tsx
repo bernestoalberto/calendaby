@@ -11,7 +11,7 @@ import { Badge, Segmented } from './controls'
 import { BottleIcon, BreastIcon, CheckIcon, DiaperIcon, FaceIcon, MoonIcon, NoteIcon, PillIcon, PumpIcon, RulerIcon } from './icons'
 import { LogCards, type LogCardProps } from './LogCards'
 import { tabChanged } from './logEntry'
-import { clearedForm, emptyForm, logDrafts, logTimes, sleepRangeOk, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
+import { clearedForm, emptyForm, holdsAmount, logDrafts, logTimes, sleepRangeOk, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
 import { duration, type Unit } from './time'
 import { WhenField } from './WhenField'
 
@@ -88,15 +88,24 @@ function useLogEntry(p: Readonly<Props>) {
     setChosen(UNTOUCHED)
     setRound((n) => n + 1)
   }
+  // A unit synced from the other parent only applies while no amount is typed, so "4" oz never turns into 4 ml.
+  const [unit, setUnit] = useState(p.unit)
+  if (unit !== p.unit && !holdsAmount(form)) setUnit(p.unit)
   const nursing = nursingDraft(p.timer, p.now)
   const stopwatchStart = p.tab === 'breast' ? nursing?.at : undefined
 
   function context(now: number): LogContext {
-    return { unit: p.unit, nursing, vaccineTypes: p.vaccineTypes, ...logTimes(chosen, stopwatchStart, now) }
+    return { unit, nursing, vaccineTypes: p.vaccineTypes, ...logTimes(chosen, stopwatchStart, now) }
   }
 
   return {
     form,
+    unit,
+    /** The parent's own switch: the stepper has already converted the amount. */
+    changeUnit(next: Unit) {
+      setUnit(next)
+      p.onUnit(next)
+    },
     chosen,
     round,
     stopwatchStart,
@@ -148,6 +157,8 @@ export function Logger(p: Readonly<Props>) {
   const cardProps: LogCardProps = {
     ...p,
     form: entry.form,
+    unit: entry.unit,
+    onUnit: entry.changeUnit,
     set: entry.set,
     pastSleep: {
       fell: entry.chosen.fell,

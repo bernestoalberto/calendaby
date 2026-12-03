@@ -88,6 +88,8 @@ export function Customize(p: Readonly<Props>) {
           inputMode="decimal"
           min={1}
           max={24}
+          // Keyed by the value, so a goal synced from the other parent replaces what is shown.
+          key={p.sleepGoalHours}
           defaultValue={p.sleepGoalHours}
           onBlur={(e) => {
             const hours = Number(e.target.value)

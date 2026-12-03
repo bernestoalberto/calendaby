@@ -12,12 +12,44 @@ import {
 describe('sharedSettings', () => {
   it('exports the legacy keys, all 8 shared keys, and schedule defaults', () => {
     expect(LEGACY_SHARED_KEYS).toEqual(['baby', 'birth', 'tummyGoal', 'babySex'])
-    expect(SHARED_KEYS).toEqual(['baby', 'birth', 'tummyGoal', 'babySex', 'dayStart', 'nightStart', 'wakeWindows', 'napLength'])
+    expect(SHARED_KEYS).toEqual([
+      'baby', 'birth', 'tummyGoal', 'babySex', 'dayStart', 'nightStart', 'wakeWindows', 'napLength',
+      'unit', 'sleepGoalHours', 'sleepGoalAuto',
+      'list.amountsOz', 'list.amountsMl', 'list.durations', 'list.activityMinutes', 'list.sleepAgo', 'list.meds', 'list.feedTags', 'list.diaperTags',
+    ])
+    expect(SHARED_KEYS).toHaveLength(19)
     expect(DEFAULT_DAY_START).toBe('07:00')
     expect(DEFAULT_NIGHT_START).toBe('19:00')
     for (const key of SHARED_KEYS) expect(isSharedKey(key)).toBe(true)
-    expect(isSharedKey('unit')).toBe(false)
+    expect(isSharedKey('list.swatches')).toBe(false)
     expect(isSharedKey('futureKey')).toBe(false)
+  })
+
+  it('validates unit, sleepGoalAuto and sleepGoalHours', () => {
+    for (const [key, value] of [['unit', 'oz'], ['unit', 'ml'], ['sleepGoalAuto', 'on'], ['sleepGoalAuto', 'off'], ['sleepGoalHours', '1'], ['sleepGoalHours', '14.5'], ['sleepGoalHours', '24']] as const) {
+      expect(SharedSetting.safeParse({ key, value }).success).toBe(true)
+    }
+    for (const [key, value] of [['unit', 'g'], ['sleepGoalAuto', 'yes'], ['sleepGoalHours', '0.5'], ['sleepGoalHours', '25'], ['sleepGoalHours', 'x']] as const) {
+      expect(SharedSetting.safeParse({ key, value }).success).toBe(false)
+    }
+  })
+
+  it('validates list values and requires a base on list changes', () => {
+    const ok = (value: string) => SharedSetting.safeParse({ key: 'list.meds', value }).success
+    expect(ok('[]')).toBe(true)
+    expect(ok('["Tylenol","Vitamin D"]')).toBe(true)
+    expect(ok('["Tylenol","Tylenol"]')).toBe(false)
+    expect(ok('["' + 'x'.repeat(31) + '"]')).toBe(false)
+    expect(ok('[1]')).toBe(false)
+    expect(ok('nope')).toBe(false)
+    expect(ok(JSON.stringify(Array.from({ length: 100 }, (_, i) => `m${i}`)))).toBe(true)
+    expect(ok(JSON.stringify(Array.from({ length: 101 }, (_, i) => `m${i}`)))).toBe(false)
+    expect(SharedSetting.safeParse({ key: 'list.amountsOz', value: '["0"]' }).success).toBe(false)
+    expect(SettingChange.safeParse({ key: 'list.meds', value: '[]', onlyIfMissing: false }).success).toBe(false)
+    expect(SettingChange.safeParse({ key: 'list.meds', value: '[]', base: '[1]', onlyIfMissing: false }).success).toBe(false)
+    const parsed = SettingChange.parse({ key: 'list.meds', value: '[]', base: '["Tylenol"]', onlyIfMissing: false })
+    expect(parsed.base).toBe('["Tylenol"]')
+    expect(SettingChange.safeParse({ key: 'unit', value: 'x'.repeat(61), onlyIfMissing: false }).success).toBe(false)
   })
 
   it('validates the legacy keys', () => {

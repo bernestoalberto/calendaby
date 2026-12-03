@@ -100,14 +100,15 @@ function NoteField({ form, set, placeholder }: Readonly<Pick<LogCardProps, 'form
 }
 
 /** The box under a list for a choice that is not on it yet. */
-function AddOwn({ label, placeholder, onAdd }: Readonly<{ label: string; placeholder: string; onAdd: (text: string) => Promise<void> }>) {
+function AddOwn({ label, placeholder, onAdd }: Readonly<{ label: string; placeholder: string; onAdd: (text: string) => Promise<boolean> }>) {
   const [text, setText] = useState('')
   return (
     <form
       className="row-field"
       onSubmit={(e) => {
         e.preventDefault()
-        void onAdd(text).then(() => setText(''))
+        // A refused name stays in the box; App shows why in a toast.
+        void onAdd(text).then((added) => added && setText(''))
       }}
     >
       <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} aria-label={label} />
@@ -391,6 +392,7 @@ function ActivityCard({ lists, form, set, activityTypes, onAddActivityType }: Re
         onAdd={async (text) => {
           const added = await onAddActivityType(text)
           if (added) set({ activity: added.id })
+          return added !== undefined
         }}
       />
     </section>
@@ -455,6 +457,7 @@ function VaccineCard({ form, set, vaccineTypes, onAddVaccineType }: Readonly<Log
         onAdd={async (text) => {
           const added = await onAddVaccineType(text)
           if (added) set({ vaccine: added.id })
+          return added !== undefined
         }}
       />
     </section>

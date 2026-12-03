@@ -153,7 +153,7 @@ describe('syncOnce settings compatibility', () => {
     }
 
     await syncOnce(store, call)
-    expect(seen.find((c) => c.op === 'syncSettings')?.body).toEqual({ changes: [], keys: [...SHARED_KEYS] })
+    expect(seen.find((c) => c.op === 'syncSettings')?.body).toEqual({ changes: [], keys: [...SHARED_KEYS], household: 'h1' })
   })
 
   it('ignores unknown keys returned by the server while applying known ones', async () => {
@@ -178,7 +178,7 @@ describe('syncOnce settings compatibility', () => {
     expect(store.setting('futureSetting')).toBeUndefined()
   })
 
-  it('fails fast on a malformed known setting without mutating local state', async () => {
+  it('skips a malformed reply item, applies the rest, and keeps a sent key the reply omits dirty', async () => {
     const store = await SqliteEventStore.open(new NodeSqlDriver())
     await store.setSyncState('h1', 0)
     await store.setSetting('baby', 'Lily')
@@ -196,10 +196,35 @@ describe('syncOnce settings compatibility', () => {
       throw new Error(`unexpected ${op}`)
     }
 
-    await expect(syncOnce(store, call)).rejects.toThrow()
-    // Neither the valid sibling setting nor the outgoing pending change was mutated.
-    expect(store.setting('nightStart')).toBe('19:00')
+    await syncOnce(store, call)
+    expect(store.setting('nightStart')).toBe('20:00')
+    expect(store.setting('dayStart')).not.toBe('25:00')
+    // baby was sent but the reply left it out, so it goes up again.
     expect((await store.pendingSettings()).changes).toEqual([{ key: 'baby', value: 'Lily', onlyIfMissing: false }])
+  })
+
+  it('keeps an omitted list dirty with its old base', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.addOption('amountsOz', '9')
+    const call: Call = async (op) => {
+      if (op === 'pullChanges') return { household: 'h1', changes: [], seq: 0, more: false }
+      if (op === 'syncSettings') return { household: 'h1', settings: [] }
+      throw new Error(`unexpected ${op}`)
+    }
+    await syncOnce(store, call)
+    expect(await store.getSetting('base.list.amountsOz')).toBeUndefined()
+    expect((await store.pendingSettings()).changes[0]).toMatchObject({ key: 'list.amountsOz', base: '[]' })
+  })
+
+  it('applies a reply list and reports settings changed', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const call: Call = async (op) => {
+      if (op === 'pullChanges') return { household: 'h1', changes: [], seq: 0, more: false }
+      if (op === 'syncSettings') return { household: 'h1', settings: [{ key: 'list.amountsOz', value: '["3","5"]' }] }
+      throw new Error(`unexpected ${op}`)
+    }
+    expect((await syncOnce(store, call)).settingsChanged).toBe(true)
+    expect(store.options('amountsOz')).toEqual(['3', '5'])
   })
 })
 

@@ -39,6 +39,66 @@ async function join(ownerCall: Call, joinerCall: Call, name: string) {
   await joinerCall('joinHousehold', { code, name })
 }
 
+/** A phone upgraded from before lists were shared: its own buttons, no offer made yet. */
+async function upgradedPhone(sql: string): Promise<SqliteEventStore> {
+  const driver = new NodeSqlDriver()
+  await SqliteEventStore.open(driver)
+  driver.db.exec(`DELETE FROM shared_setting; DELETE FROM settings WHERE key = 'sharedChoicesOffered'; ${sql}`)
+  return SqliteEventStore.open(driver)
+}
+
+describe('shared lists through the real server', () => {
+  for (const momFirst of [true, false]) {
+    it(`combines both customized lists into the union (${momFirst ? 'mom' : 'dad'} syncs first)`, async () => {
+      const mom = await phone()
+      const dad = await phone()
+      await join(callAs('tok_mom'), callAs('tok_dad'), 'Dad')
+      await syncOnce(mom, callAs('tok_mom'))
+      await syncOnce(dad, callAs('tok_dad'))
+      await mom.addOption('meds', 'Saline')
+      await dad.addOption('meds', 'Probiotic')
+      const order: [SqliteEventStore, string][] = momFirst ? [[mom, 'tok_mom'], [dad, 'tok_dad']] : [[dad, 'tok_dad'], [mom, 'tok_mom']]
+      for (const [p, t] of [...order, ...order]) await syncOnce(p, callAs(t))
+      for (const p of [mom, dad]) expect(p.options('meds')).toEqual(expect.arrayContaining(['Saline', 'Probiotic', 'Vitamin D']))
+      expect(mom.options('meds')).toEqual(dad.options('meds'))
+    })
+  }
+
+  it('sends the offered values on a first-ever sync with no events', async () => {
+    const mom = await upgradedPhone("UPDATE settings SET value = 'ml' WHERE key = 'unit'; DELETE FROM option_list WHERE list = 'meds' AND value = 'Tylenol'")
+    await syncOnce(mom, callAs('tok_mom'))
+    const dad = await phone()
+    await join(callAs('tok_mom'), callAs('tok_dad'), 'Dad')
+    await syncOnce(dad, callAs('tok_dad'))
+    expect(await dad.getSetting('unit')).toBe('ml')
+    expect(dad.options('meds')).not.toContain('Tylenol')
+  })
+
+  it('a default phone offers nothing and takes the household values', async () => {
+    const mom = await upgradedPhone("UPDATE settings SET value = 'ml' WHERE key = 'unit'")
+    await syncOnce(mom, callAs('tok_mom'))
+    const dad = await upgradedPhone('SELECT 1')
+    expect((await dad.pendingSettings()).changes).toEqual([])
+    await join(callAs('tok_mom'), callAs('tok_dad'), 'Dad')
+    await syncOnce(dad, callAs('tok_dad'))
+    await syncOnce(mom, callAs('tok_mom'))
+    expect(await dad.getSetting('unit')).toBe('ml')
+    expect(await mom.getSetting('unit')).toBe('ml')
+  })
+
+  it('a co-parent with their own household keeps and combines their buttons on joining', async () => {
+    const mom = await phone()
+    const dad = await phone()
+    await mom.addOption('meds', 'Saline')
+    await dad.addOption('meds', 'Probiotic')
+    await syncOnce(mom, callAs('tok_mom'))
+    await syncOnce(dad, callAs('tok_dad'))
+    await join(callAs('tok_mom'), callAs('tok_dad'), 'Dad')
+    for (const [p, t] of [[dad, 'tok_dad'], [mom, 'tok_mom'], [dad, 'tok_dad'], [mom, 'tok_mom']] as const) await syncOnce(p, callAs(t))
+    for (const p of [mom, dad]) expect(p.options('meds')).toEqual(expect.arrayContaining(['Saline', 'Probiotic']))
+  })
+})
+
 describe('two phones, two accounts, one household', () => {
   it('shows a log on the other phone and carries it back', async () => {
     const mom = await phone()
@@ -235,7 +295,8 @@ describe('two phones, two accounts, one household', () => {
     const second = await syncOnce(mom, callAs('tok_mom'))
     expect(second.settingsChanged).toBe(true)
     expect(await mom.getSetting('tummyGoal')).toBe('45')
-    expect(await mom.getSetting('unit')).toBe('oz')
+    // unit is shared now: dad's value filled the family's gap, so mom takes it.
+    expect(await mom.getSetting('unit')).toBe('ml')
     expect((await syncOnce(mom, callAs('tok_mom'))).settingsChanged).toBe(false)
   })
 
@@ -282,7 +343,10 @@ describe('two phones, two accounts, one household', () => {
   it('refuses a sex that is not girl or boy', async () => {
     const mom = await phone()
     await mom.setSetting('babySex', 'dragon')
-    await expect(syncOnce(mom, callAs('tok_mom'))).rejects.toThrow()
+    // The phone never sends an invalid value: it stays dirty on the phone and out of the request.
+    await syncOnce(mom, callAs('tok_mom'))
+    expect((await mom.pendingSettings()).changes).toEqual([])
+    expect(await mom.getSetting('babySex')).toBe('dragon')
   })
 
   it('gives a new household the values from the phone that creates it', async () => {
@@ -343,10 +407,38 @@ describe('two phones, two accounts, one household', () => {
     ])
   })
 
+  it('never sends the new keys to an app that omits keys or asks for the original 8', async () => {
+    const call = callAs('tok_mom')
+    await call('syncSettings', {
+      changes: [
+        { key: 'unit', value: 'ml', onlyIfMissing: false },
+        { key: 'list.meds', base: '[]', value: '["Tylenol"]', onlyIfMissing: false },
+      ],
+      keys: ['unit', 'list.meds'],
+    })
+    const eight = ['baby', 'birth', 'tummyGoal', 'babySex', 'dayStart', 'nightStart', 'wakeWindows', 'napLength']
+    const noKeys = (await call('syncSettings', { changes: [] })) as { settings: { key: string }[] }
+    const oldKeys = (await call('syncSettings', { changes: [], keys: eight })) as { settings: { key: string }[] }
+    expect(noKeys.settings).toEqual([])
+    expect(oldKeys.settings).toEqual([])
+  })
+
+  it('applies nothing when the request names another household', async () => {
+    const call = callAs('tok_mom')
+    const reply = (await call('syncSettings', {
+      changes: [{ key: 'unit', value: 'ml', onlyIfMissing: false }],
+      keys: ['unit'],
+      household: 'some-other-family',
+    })) as { settings: { key: string }[] }
+    expect(reply.settings).toEqual([])
+  })
+
   it('rejects an invalid schedule setting value', async () => {
     const mom = await phone()
     await mom.setSetting('dayStart', '25:00')
-    await expect(syncOnce(mom, callAs('tok_mom'))).rejects.toThrow()
+    await syncOnce(mom, callAs('tok_mom'))
+    expect((await mom.pendingSettings()).changes).toEqual([])
+    expect(await mom.getSetting('dayStart')).toBe('25:00')
   })
 })
 
