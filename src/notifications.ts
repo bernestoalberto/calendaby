@@ -2,10 +2,9 @@ import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { APPT_ID_BASE, APPT_ID_COUNT } from './domain/appointmentAlerts'
 import { ALL_ALERT_IDS, type NapAlert } from './domain/notifications'
+import type { NotificationAccess } from './notifications.model'
 
 const CANCEL_IDS = [...ALL_ALERT_IDS, ...Array.from({ length: APPT_ID_COUNT }, (_, i) => APPT_ID_BASE + i)]
-
-export type NotificationAccess = 'granted' | 'denied' | 'prompt' | 'unsupported'
 
 const TEST_ID = 199
 const NOW_ID_BASE = 5000

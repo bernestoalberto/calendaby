@@ -15,6 +15,21 @@ export interface CaptureAgent {
   capture(text: string, now: Date): Promise<CaptureResult>
 }
 
+// Unit words, shared by the capture patterns and the decimal comma pattern so they cannot drift.
+const ML = 'ml'
+const OZ = 'oz|ounces?'
+const KG_WORDS = 'kg|kilos?|kilograms?'
+const LB_WORDS = 'lbs?|pounds?'
+const CM_INCH = String.raw`cm|centimet\w+|inch|inches`
+const MEASURE_UNIT = String.raw`(?:${ML}|${OZ}|${KG_WORDS}|${LB_WORDS}|${CM_INCH})\b`
+// (?:^|\D) starts a match only at the head of a digit run; retrying from inside the run is quadratic. It is consumed, so
+// read capture groups only, never match[0] or index. Not a lookbehind: iOS before 16.4 cannot parse one.
+const RUN_START = String.raw`(?:^|\D)`
+/** A run of digits and separators, with whether "at" leads it (a time) and whether a measure unit follows. */
+export const DECIMAL_COMMA_RUN = new RegExp(String.raw`(\bat\s+)?([\d.,:]+)(?=(\s*${MEASURE_UNIT})?)`, 'gi')
+// The whole run must be one comma decimal, so "1,000" and "3,5,90" keep their commas.
+const DECIMAL_COMMA = /^(,?)(\d+),(\d{1,2})$/
+
 const OZ_TO_ML = 29.5735
 const MINUTE = 60_000
 const SIDE_WORDS = /\b(left|right|both)\b/
@@ -27,14 +42,12 @@ const DIAPER_WORDS = /\b(diaper|nappy|pee|peed|poop|pooped|poo|wet|dirty)\b/
 const WET_WORDS = /\b(wet|pee|peed)\b/
 const DIRTY_WORDS = /\b(dirty|poop|pooped|poo)\b/
 const MED_NAMES = /\b(tylenol|acetaminophen|paracetamol|ibuprofen|motrin|advil|vitamin d|gripe water|simethicone)\b/
-// (?:^|\D) starts a match only at the head of a digit run; retrying from inside the run is quadratic. It is consumed, so
-// read capture groups only, never match[0] or index. Not a lookbehind: iOS before 16.4 cannot parse one.
-export const DOSE_ML = /(?:^|\D)(\d+(?:\.\d+)?)\s*ml\b/
+export const DOSE_ML = new RegExp(String.raw`${RUN_START}(\d+(?:\.\d+)?)\s*${ML}\b`)
 const NOW_WORDS = /\b(just now|right now|now)\b/
 export const AGO = /(?:^|\D)(\d+)\s*(m|min|mins|minutes|h|hr|hrs|hours?)\s+ago\b/
 const CLOCK = /\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/
 export const DURATION = /(?:^|\D)(\d+)\s*(h|hr|hrs|hours?|m|min|mins|minutes?)\b(?!\s+ago)/
-export const AMOUNT = /(?:^|\D)(\d+(?:\.\d+)?)\s*(ml|oz|ounces?)\b/
+export const AMOUNT = new RegExp(String.raw`${RUN_START}(\d+(?:\.\d+)?)\s*(${ML}|${OZ})\b`)
 
 export function parseLog(text: string, now: Date): CaptureResult {
   const drafts: DraftEvent[] = []
@@ -52,8 +65,15 @@ export function parseLog(text: string, now: Date): CaptureResult {
   return { drafts: mergeMeasures(drafts), unsure }
 }
 
+/** "6,2 kg" is 6.2 kg, not a clause break. A run after "at" or without a unit is left alone. */
+function dotDecimals(text: string): string {
+  return text.replace(DECIMAL_COMMA_RUN, (match: string, at: string | undefined, run: string, unit: string | undefined) =>
+    at || !unit ? match : run.replace(DECIMAL_COMMA, '$1$2.$3'),
+  )
+}
+
 function splitClauses(text: string): string[] {
-  return text
+  return dotDecimals(text)
     .split(/[,;\n]|\.(?!\d)|\bthen\b/i)
     .map((c) => c.trim())
     .filter((c) => c.length > 0)
@@ -108,19 +128,18 @@ function parseMed(c: string, at: number): DraftEvent | undefined {
 const LB_G = 453.592
 const IN_MM = 25.4
 const NUM = String.raw`(\d+(?:[.,]\d+)?)`
-// As above. HEAD_SIZE goes without: it is anchored by "head", and its whole match is removed from the clause.
-const RUN_START = String.raw`(?:^|\D)`
+// HEAD_SIZE goes without RUN_START: it is anchored by "head", and its whole match is removed from the clause.
 
 /**
  * "weighed 6.2 kg", "8 lb 11 oz", "62 cm long", "head 41 cm". A unit is required: a bare number is never guessed to be a
  * weight or a size. A bare "62 cm" is a length and a bare "6 kg" a weight, so "weighed 6.2 kg, 62 cm, head 41 cm" is one entry.
  * "in" alone is not a unit ("fed 4 in a row"); inches must say inch.
  */
-const SIZE_UNIT = String.raw`(cm|centimet\w+|inch|inches)\b`
+const SIZE_UNIT = String.raw`(${CM_INCH})\b`
 const HEAD_SIZE = new RegExp(String.raw`head(?:\s+circumference)?\D{0,12}?${NUM}\s*${SIZE_UNIT}`)
 export const SIZE = new RegExp(String.raw`${RUN_START}${NUM}\s*${SIZE_UNIT}`)
-export const KG = new RegExp(String.raw`${RUN_START}${NUM}\s*(?:kg|kilos?|kilograms?)\b`)
-export const LB = new RegExp(String.raw`${RUN_START}${NUM}\s*(?:lbs?|pounds?)\b(?:\s*(?:and\s*)?${NUM}\s*(?:oz|ounces?)\b)?`)
+export const KG = new RegExp(String.raw`${RUN_START}${NUM}\s*(?:${KG_WORDS})\b`)
+export const LB = new RegExp(String.raw`${RUN_START}${NUM}\s*(?:${LB_WORDS})\b(?:\s*(?:and\s*)?${NUM}\s*(?:${OZ})\b)?`)
 
 const decimal = (v: string | undefined) => Number((v ?? '0').replace(',', '.'))
 

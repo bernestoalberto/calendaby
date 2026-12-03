@@ -11,6 +11,7 @@ import { Appointment as AppointmentSchema, type Appointment } from './domain/app
 import { buildAgenda, type CalendarEvent } from './domain/calendar'
 import { dailyStats, napOutlook } from './domain/analytics'
 import { goalNote, needFor, smartSleepGoal, type SleepNeed } from './domain/sleepGoal'
+import { SLEEP_NOTIFIED_KEY, sleepAnnouncement } from './domain/sleepAnnounce'
 import { sleepIssues } from './domain/sleepIssues'
 import type { ActivityType } from './domain/activities'
 import { DEFAULT_SETTINGS, type ListId } from './domain/options'
@@ -38,8 +39,8 @@ import {
   requestNotificationAccess,
   sendTestNotification,
   syncNapNotifications,
-  type NotificationAccess,
 } from './notifications'
+import type { NotificationAccess } from './notifications.model'
 import { useAccount } from './ui/accountContext'
 import type { Chat } from './ui/Agent'
 import { speakable } from './domain/replyBlocks'
@@ -62,6 +63,7 @@ import type { StoredInsight } from './domain/store'
 import { Milestones } from './ui/Milestones'
 import { milestoneReport, wholeMonths, type MilestoneState } from './domain/milestones'
 import type { Milestone } from './knowledge/milestones'
+import type { RedFlag } from './knowledge/red-flags.model'
 import type { LogTab } from './ui/Logger'
 import { applyTheme, sectionProps, ThemeContext } from './ui/themeContext'
 import { babyAge, localDay, type Unit } from './ui/time'
@@ -138,6 +140,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [napLength, setNapLength] = useState(() => store.setting('napLength') ?? '')
   const [growthRef, setGrowthRef] = useState<GrowthRef[]>([])
   const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [redFlags, setRedFlags] = useState<RedFlag[]>([])
   const [insights, setInsights] = useState<StoredInsight[]>([])
   const [unit, setUnit] = useState<Unit>(() => (store.setting('unit') === 'ml' ? 'ml' : 'oz'))
   const [lists, setLists] = useState(() => store.allOptions())
@@ -159,6 +162,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [logGapSetting, setLogGapSetting] = useState<LogGapSetting>(() => parseLogGap(store.setting('logGapHours')))
   const [ageNorms, setAgeNorms] = useState<AgeNorm[]>([])
   const [notifAccess, setNotifAccess] = useState<NotificationAccess>('prompt')
+  /** True once the reminders switch, notification access and feature switches have been read. */
+  const [alertSettingsLoaded, setAlertSettingsLoaded] = useState(false)
   const [timer, setTimer] = useState<NursingTimer>(EMPTY_TIMER)
   // An invite link opens the join box with its code filled in; the code is forgotten once the person leaves Profile.
   const [joinCode, setJoinCode] = useState(peekPendingJoin)
@@ -233,12 +238,12 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       }
     })
     void loadShared()
-    void store.listFeatures().then(setFeatureRows)
+    const featuresRead = store.listFeatures().then(setFeatureRows)
     void store.getSetting('theme').then((v) => setTheme(parseTheme(v)))
     void store.getSetting('todayOrder').then((v) => setTodayOrder(parseCardOrder(v)))
     void store.listActivityTypes().then(setActivityTypes)
     void store.listVaccineTypes().then(setVaccineTypes)
-    void store.getSetting('reminders').then((v) => setReminders(v === 'on'))
+    const remindersRead = store.getSetting('reminders').then((v) => setReminders(v === 'on'))
     void store.getSetting('analytics').then((v) => {
       setShareUsage(v === 'on')
       setAnalytics(v === 'on')
@@ -247,6 +252,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.listGrowthReference().then(setGrowthRef)
     void store.listSleepNeeds().then(setSleepNeeds)
     void store.listMilestones().then(setMilestones)
+    void store.listRedFlags().then(setRedFlags)
     void store.listInsights().then(setInsights)
     void store.getSetting('appointments').then((v) => {
       const parsed = AppointmentSchema.array().safeParse(v ? JSON.parse(v) : [])
@@ -256,7 +262,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       if (v) seenAppointments.current = new Set(parsed.data.map((a) => a.id))
     })
     void store.getSetting('nursing').then((v) => v && setTimer(JSON.parse(v) as NursingTimer))
-    void notificationAccess().then(setNotifAccess)
+    const accessRead = notificationAccess().then(setNotifAccess)
+    void Promise.all([featuresRead, remindersRead, accessRead]).then(() => setAlertSettingsLoaded(true))
   }, [store, account.name, loadShared])
 
   useEffect(() => applyTheme(document.documentElement, theme), [theme])
@@ -304,7 +311,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   )
   const sleepProblems = useMemo(() => sleepIssues(events, now, sleepLimitH, schedule), [events, now, sleepLimitH, schedule])
   /** Problems already announced, so a notification is sent once per problem and not every time the app opens. */
-  const announcedSleep = useRef<Set<string>>(new Set(JSON.parse(store.setting('sleepIssuesNotified') ?? '[]') as string[]))
+  const announcedSleep = useRef<Set<string>>(new Set(JSON.parse(store.setting(SLEEP_NOTIFIED_KEY) ?? '[]') as string[]))
   const quiet = useMemo(() => logGap(events, logGapSetting, now, schedule), [events, logGapSetting, now, schedule])
 
   useEffect(() => {
@@ -322,18 +329,26 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   }, [reminders, notifAccess, baby, events, appointments, on, briefingTime, view.tonight, logGapSetting, schedule])
 
   useEffect(() => {
-    const fresh = sleepProblems.filter((p) => !announcedSleep.current.has(p.key))
-    if (fresh.length === 0) return
-    for (const p of fresh) announcedSleep.current.add(p.key)
-    void store.setSetting('sleepIssuesNotified', JSON.stringify([...announcedSleep.current].slice(-50)))
-    if (reminders && notifAccess === 'granted' && on('alertSleepCheck')) void notifyNow(`${baby}: check the sleep log`, fresh[0].message)
-  }, [sleepProblems, reminders, notifAccess, on, baby, store])
+    const next = sleepAnnouncement({
+      loaded: alertSettingsLoaded,
+      problems: sleepProblems,
+      announced: announcedSleep.current,
+      reminders,
+      access: notifAccess,
+      featureOn: on('alertSleepCheck'),
+    })
+    if (!next) return
+    // Marked before anything async, so a second run of this effect does not announce the same problem again.
+    announcedSleep.current = new Set(next.announced)
+    void store.setSetting(SLEEP_NOTIFIED_KEY, JSON.stringify(next.saved))
+    if (next.message) void notifyNow(`${baby}: check the sleep log`, next.message)
+  }, [alertSettingsLoaded, sleepProblems, reminders, notifAccess, on, baby, store])
 
   const prep = useMemo(() => {
     const out: Record<string, VisitPrep> = {}
-    for (const a of appointments) if (a.status !== 'dismissed') out[a.id] = visitPrep(a, baby, birth || undefined, events, now)
+    for (const a of appointments) if (a.status !== 'dismissed') out[a.id] = visitPrep(a, baby, birth || undefined, events, now, redFlags)
     return out
-  }, [appointments, baby, birth, events, now])
+  }, [appointments, baby, birth, events, now, redFlags])
 
   /** The newest values for code that runs later (timers, listeners), which would otherwise see old ones. */
   const latest = useRef({ reminders, notifAccess, baby })

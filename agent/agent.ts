@@ -20,6 +20,7 @@ import { DraftEventSchema, type BabyEvent, type DraftEvent } from '../src/domain
 import { deduceInsights, diaperForecast, feedForecast, sleepForecast } from '../src/domain/predictions.js'
 import { parseSchedule } from '../src/domain/schedule.js'
 import { GUIDE_RULES, guide, screen, TOPIC_NAMES, weeksOld } from '../src/knowledge/index.js'
+import type { RedFlag } from '../src/knowledge/red-flags.model.js'
 
 export function apiKey(): string | undefined {
   return process.env.OPEN_ROUTER_API || process.env.OPENROUTER_API_KEY
@@ -215,20 +216,20 @@ function predictions(input: PredictionInput) {
 }
 
 /** Lines that put urgent symptoms and dose questions in front of the model; chat only. */
-function redFlagAlerts(prompt: string, ageWeeks: number | undefined): string {
-  const flagged = screen(prompt, ageWeeks)
+function redFlagAlerts(prompt: string, ageWeeks: number | undefined, redFlags: readonly RedFlag[]): string {
+  const flagged = screen(prompt, ageWeeks, redFlags)
   return [
     ...flagged.flags.map((f) => `Possible red flag, lead with this advice: ${f.say}`),
     ...(flagged.dosing ? ['The parent asked about medicine doses. Do not give a dose; call pediatric_guide with topic medicine.'] : []),
   ].join('\n')
 }
 
-function systemPrompt(req: AgentRequest, ageWeeks: number | undefined, google: boolean): string {
+function systemPrompt(req: AgentRequest, ageWeeks: number | undefined, google: boolean, redFlags: readonly RedFlag[]): string {
   const age = ageWeeks === undefined ? 'The baby age is unknown; ask for it if the answer depends on age.' : `The baby is ${ageWeeks} weeks old.`
   const byMode: Record<Mode, () => string> = {
     capture: () => CAPTURE(req.now),
     insights: () => `${INSIGHTS(req.now)}\n${age}`,
-    chat: () => `${CHAT(req.now, google)}\n${age}\n${redFlagAlerts(req.prompt, ageWeeks)}`,
+    chat: () => `${CHAT(req.now, google)}\n${age}\n${redFlagAlerts(req.prompt, ageWeeks, redFlags)}`,
   }
   return byMode[req.mode]()
 }
@@ -330,12 +331,13 @@ export async function runAgent(
     execute: (input) => session.publishInsights(input),
   })
   const ageWeeks = weeksOld(req.birth, Date.parse(req.now))
+  const redFlags = db.listRedFlags()
   const pediatricGuide = tool({
     description:
       'Vetted pediatric guidance (CDC, NIH, WHO, MedlinePlus) for one topic, filtered to the baby age. ' +
       'Returns facts with numbered citations, the sources, and a note when there is no vetted guidance.',
     inputSchema: z.object({ topic: z.enum(TOPIC_NAMES) }),
-    execute: ({ topic }) => guide(topic, ageWeeks),
+    execute: ({ topic }) => guide(topic, ageWeeks, 'us', redFlags),
   })
   // Built on demand, so only the chat mode touches Google.
   const toolsByMode: Record<Mode, () => ToolSet> = {
@@ -357,7 +359,7 @@ export async function runAgent(
   const result = await generateText({
     model,
     reasoning: 'low',
-    system: systemPrompt(req, ageWeeks, google !== undefined),
+    system: systemPrompt(req, ageWeeks, google !== undefined, redFlags),
     prompt: req.prompt,
     tools: toolsByMode[req.mode](),
     stopWhen: isStepCount(STEP_LIMITS[req.mode]),

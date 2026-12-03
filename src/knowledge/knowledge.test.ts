@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CHECKUPS } from './checkups.js'
 import { GUIDES, mo } from './guidance.js'
 import { guide, nextCheckups, screen, TOPIC_NAMES, weeksOld } from './index.js'
-import { RED_FLAGS } from './red-flags.js'
+import { DEFAULT_RED_FLAGS } from './red-flags.seed.js'
 import { SOURCES } from './sources.js'
 
 const now = new Date('2026-10-24T12:00:00').getTime()
@@ -56,7 +56,7 @@ describe('guide', () => {
 
 describe('data', () => {
   it('has valid age bands and https sources', () => {
-    for (const g of [...GUIDES, ...RED_FLAGS]) expect(g.from).toBeLessThan(g.to)
+    for (const g of [...GUIDES, ...DEFAULT_RED_FLAGS]) expect(g.from).toBeLessThan(g.to)
     for (const s of Object.values(SOURCES)) expect(s.url).toMatch(/^https:\/\//)
   })
 
@@ -69,23 +69,45 @@ describe('data', () => {
 
 describe('screen', () => {
   it('flags fever by age', () => {
-    expect(screen('she has a fever of 100.6', 6).flags.map((f) => f.id)).toEqual(['fever-under-3-months'])
-    expect(screen('temp is 38.2 C', mo(5)).flags.map((f) => f.id)).toEqual(['fever'])
+    expect(screen('she has a fever of 100.6', 6, DEFAULT_RED_FLAGS).flags.map((f) => f.id)).toEqual(['fever-under-3-months'])
+    expect(screen('temp is 38.2 C', mo(5), DEFAULT_RED_FLAGS).flags.map((f) => f.id)).toEqual(['fever'])
+    expect(screen('she feels hot', 6, DEFAULT_RED_FLAGS).flags.map((f) => f.id)).toEqual(['fever-under-3-months'])
+    expect(screen('104.2 deg F', mo(5), DEFAULT_RED_FLAGS).flags.map((f) => f.id)).toEqual(['fever'])
+    expect(screen('40°C', mo(5), DEFAULT_RED_FLAGS).flags.map((f) => f.id)).toEqual(['fever'])
   })
 
   it('flags emergencies', () => {
-    const s = screen("he's breathing fast and his lips look blue", 20)
+    const s = screen("he's breathing fast and his lips look blue", 20, DEFAULT_RED_FLAGS)
     expect(s.flags[0]).toMatchObject({ id: 'breathing', urgency: 'emergency' })
-    expect(screen('so floppy and hard to wake', 4).flags[0].urgency).toBe('emergency')
+    expect(screen('so floppy and hard to wake', 4, DEFAULT_RED_FLAGS).flags[0].urgency).toBe('emergency')
   })
 
   it('flags dehydration and dosing questions', () => {
-    expect(screen('no wet diaper since this morning', 10).flags.map((f) => f.id)).toEqual(['dehydration'])
-    expect(screen('how much tylenol can I give?', 30).dosing).toBe(true)
+    expect(screen('no wet diaper since this morning', 10, DEFAULT_RED_FLAGS).flags.map((f) => f.id)).toEqual(['dehydration'])
+    expect(screen('how much tylenol can I give?', 30, DEFAULT_RED_FLAGS).dosing).toBe(true)
+    expect(screen('how much medicine should I give?', 30, DEFAULT_RED_FLAGS).dosing).toBe(true)
+    expect(screen('what is the right dosage?', 30, DEFAULT_RED_FLAGS).dosing).toBe(true)
+  })
+
+  it.each(['38,5 c', '101,2 F'])('reads a comma decimal temperature: %s', (temp) => {
+    expect(screen(`she is ${temp}`, 6, DEFAULT_RED_FLAGS).flags.map((f) => f.id)).toEqual(['fever-under-3-months'])
+    expect(screen(`she is ${temp}`, mo(5), DEFAULT_RED_FLAGS).flags.map((f) => f.id)).toEqual(['fever'])
+  })
+
+  it('does not read a comma decimal weight as a temperature', () => {
+    expect(screen('she weighs 6,2 kg and is 38,5 cm around', 6, DEFAULT_RED_FLAGS).flags).toEqual([])
   })
 
   it('stays quiet for routine questions', () => {
-    expect(screen('how long should she nap at 4 months?', 17)).toEqual({ flags: [], dosing: false })
-    expect(screen('he finished 120 ml and burped', 8)).toEqual({ flags: [], dosing: false })
+    expect(screen('how long should she nap at 4 months?', 17, DEFAULT_RED_FLAGS)).toEqual({ flags: [], dosing: false })
+    expect(screen('he finished 120 ml and burped', 8, DEFAULT_RED_FLAGS)).toEqual({ flags: [], dosing: false })
+  })
+
+  it('uses database-supplied red flags when passed', () => {
+    const custom = [
+      { id: 'custom-rash', urgency: 'call-now' as const, from: 0, to: 100, patterns: ['purple spots'], say: 'Call now.', source: 'medlineFever' as const, sort: 0 },
+    ]
+    expect(screen('she has purple spots', 10, custom).flags.map((f) => f.id)).toEqual(['custom-rash'])
+    expect(guide('red-flags', 10, 'us', custom).facts).toEqual([{ text: 'Call now.', cite: 1 }])
   })
 })

@@ -32,4 +32,11 @@ describe('backend', () => {
   it('describes every operation in one line', () => {
     for (const op of Object.values({ ...operations, ...userOperations })) expect(op.description).toMatch(/^[^\n]+\.$/)
   })
+
+  it('seeds and lists red flags from the backend database', () => {
+    const db = openDb(':memory:')
+    const flags = db.listRedFlags()
+    expect(flags).toHaveLength(10)
+    expect(flags[0]).toMatchObject({ id: 'breathing', urgency: 'emergency' })
+  })
 })

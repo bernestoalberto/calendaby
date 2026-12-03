@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AGO, AMOUNT, DOSE_ML, DURATION, KG, LB, parseLog, resolveTime, SIZE } from './capture'
+import { AGO, AMOUNT, DECIMAL_COMMA_RUN, DOSE_ML, DURATION, KG, LB, parseLog, resolveTime, SIZE } from './capture'
 
 const now = new Date(2026, 5, 15, 16, 0)
 const MINUTE = 60_000
@@ -139,8 +139,8 @@ describe('measure captures', () => {
     [LB, '8 lbx', undefined],
   ])('%s on %s', (regex, text, expected) => expect(groups(regex, text)).toEqual(expected))
 
-  it('keeps the comma clause split and the head removal', () => {
-    expect(first('6,2 kg')).toMatchObject({ kind: 'measure', weightG: 2000 })
+  it('reads a decimal comma before a unit and keeps the head removal', () => {
+    expect(first('6,2 kg')).toMatchObject({ kind: 'measure', weightG: 6200 })
     expect(first('head 41 cm 62 cm 6 kg')).toMatchObject({ headMm: 410, lengthMm: 620, weightG: 6000 })
   })
 })
@@ -158,5 +158,72 @@ describe('iOS 15 and linear measures', () => {
     const start = performance.now()
     for (const input of inputs) regex.exec(input)
     expect(performance.now() - start).toBeLessThan(LIMIT_MS)
+  })
+})
+
+describe('decimal comma', () => {
+  const drafts = (text: string) => parseLog(text, now).drafts
+
+  it.each([
+    ['6,2 kg', { weightG: 6200 }],
+    ['6,25kg', { weightG: 6250 }],
+    ['8,5 lb', { weightG: 3856 }],
+    ['8 lb 2,5 oz', { weightG: 3700 }],
+    ['62,5 cm', { lengthMm: 625 }],
+    ['head 38,5 cm', { headMm: 385 }],
+    ['head 16,5 inches', { headMm: 419 }],
+    ['head 38,5 cm, 6,2 kg', { headMm: 385, weightG: 6200 }],
+    ['head 38,5 cm,6,2 kg', { headMm: 385, weightG: 6200 }],
+    ['bottle 2,5 OZ', { kind: 'feed', amountMl: 74 }],
+    ['bottle 2,5 ml', { kind: 'feed', amountMl: 2.5 }],
+    ['pumped 2,5 oz', { kind: 'pump', amountMl: 74 }],
+    ['gave tylenol 2,5 ml', { kind: 'med', doseMl: 2.5 }],
+  ])('%s', (text, expected) => {
+    expect(drafts(text)).toHaveLength(1)
+    expect(drafts(text)[0]).toMatchObject(expected)
+  })
+
+  it('splits after the unit in "8 lb,2,5 oz"', () => {
+    expect(parseLog('8 lb,2,5 oz', now)).toMatchObject({ drafts: [{ weightG: 3629 }], unsure: ['2.5 oz'] })
+  })
+
+  it('reads both amounts in "1,5 oz,2,5 oz"', () => {
+    expect(parseLog('bottle 1,5 oz,bottle 2,5 oz', now).drafts).toMatchObject([{ amountMl: 44 }, { amountMl: 74 }])
+    expect(parseLog('1,5 oz,2,5 oz', now)).toMatchObject({ drafts: [], unsure: ['1.5 oz', '2.5 oz'] })
+  })
+
+  it.each(['bottle 4 oz, wet diaper', 'bottle 4,wet diaper'])('still splits %s', (text) => {
+    expect(drafts(text).map((d) => d.kind)).toEqual(['feed', 'diaper'])
+  })
+
+  const bottle = (amountMl?: number) => ({ kind: 'feed', method: 'bottle', amountMl })
+  const kg2 = { kind: 'measure', weightG: 2000 }
+
+  // Expected values are what the parser returned before decimal commas were read.
+  it.each([
+    ['fed at 3:30,90 ml', [bottle()], ['90 ml']],
+    ['6.5,2 oz', [], ['6.5', '2 oz']],
+    ['at 3,5,90 ml', [], ['at 3', '5', '90 ml']],
+    ['1,2,3 oz', [], ['1', '2', '3 oz']],
+    ['fed at 3,90 ml bottle', [bottle(), bottle(90)], []],
+    ['fed at 5,30 min nap', [bottle(), { kind: 'sleep', phase: 'start' }], []],
+    ['bottle 1,000 ml', [bottle()], ['000 ml']],
+    ['weighed 6,250 kg', [], ['weighed 6', '250 kg']],
+    ['6, 2 kg', [kg2], ['6']],
+    ['6,2', [], ['6', '2']],
+    ['weighed at 6,2 kg', [kg2], ['weighed at 6']],
+  ])('leaves %s unchanged', (text, expected, unsure) => {
+    const found = parseLog(text, now)
+    expect(found.drafts.map((d) => ({ ...d, at: undefined }))).toEqual(expected)
+    expect(found.unsure).toEqual(unsure)
+  })
+
+  it('has no lookbehind and finishes quickly', () => {
+    const N = 50_000
+    expect(DECIMAL_COMMA_RUN.source).not.toMatch(/\(\?<[=!]/)
+    const inputs = ['1'.repeat(N), '1,'.repeat(N), `1${' '.repeat(N)}x`, `at${' '.repeat(N)}x`, 'at '.repeat(N)]
+    const start = performance.now()
+    for (const input of inputs) input.replace(DECIMAL_COMMA_RUN, '$&')
+    expect(performance.now() - start).toBeLessThan(250)
   })
 })

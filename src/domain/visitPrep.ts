@@ -1,6 +1,6 @@
 import { CHECKUPS } from '../knowledge/checkups.js'
 import { weeksOld } from '../knowledge/index.js'
-import { RED_FLAGS } from '../knowledge/red-flags.js'
+import type { RedFlag } from '../knowledge/red-flags.model.js'
 import { SOURCES, type Source } from '../knowledge/sources.js'
 import type { Appointment } from './appointments.js'
 import { LEAVE_LEAD_MS } from './appointmentAlerts.js'
@@ -22,7 +22,13 @@ export interface VisitPrep {
   plan: string[]
 }
 
-const CHECKUP_TITLE = /check-?up|well[- ]?(baby|child|visit)|pediatric|vaccin|immuni[sz]|\bshots?\b|\b\d+[- ]?(week|month|year)s?\b/i
+const CHECKUP_PATTERNS: readonly RegExp[] = [
+  /check-?up|pediatric|vaccin|immuni[sz]|\bshots?\b/i,
+  /well[- ]?(?:baby|child|visit)/i,
+  /\b\d+[- ]?(?:week|month|year)s?\b/i,
+]
+
+const isCheckupTitle = (title: string): boolean => CHECKUP_PATTERNS.some((p) => p.test(title))
 // A scheduled visit within this many weeks of the baby's age on the day is that visit.
 const SAME_VISIT_WEEKS = 3
 
@@ -31,7 +37,9 @@ function clockText(ms: number): string {
 }
 
 function nearestVisit(ageWeeks: number) {
-  const nearest = CHECKUPS.us.visits.reduce((best, v) => (Math.abs(v.at - ageWeeks) < Math.abs(best.at - ageWeeks) ? v : best))
+  const [first, ...rest] = CHECKUPS.us.visits
+  if (!first) return undefined
+  const nearest = rest.reduce((best, v) => (Math.abs(v.at - ageWeeks) < Math.abs(best.at - ageWeeks) ? v : best), first)
   return Math.abs(nearest.at - ageWeeks) > SAME_VISIT_WEEKS ? undefined : nearest
 }
 
@@ -44,7 +52,7 @@ function recordedLine(events: BabyEvent[], visit: { vaccines: string[] }): strin
   return `Already in your vaccination record and named for this visit: ${names}. The doctor decides what is due.`
 }
 
-function expectations(ageWeeks: number): PrepLine[] {
+function expectations(ageWeeks: number, redFlags: readonly RedFlag[]): PrepLine[] {
   const schedule = CHECKUPS.us
   const nearest = nearestVisit(ageWeeks)
   if (!nearest) return []
@@ -54,7 +62,7 @@ function expectations(ageWeeks: number): PrepLine[] {
   ]
   if (nearest.vaccines.length > 0) {
     lines.push({ text: `Vaccines usually offered: ${nearest.vaccines.join('; ')}. ${schedule.note}`, source: SOURCES.cdcVaccines })
-    const fever = RED_FLAGS.find((f) => f.id.startsWith('fever') && ageWeeks >= f.from && ageWeeks < f.to)
+    const fever = redFlags.find((f) => f.id.startsWith('fever') && ageWeeks >= f.from && ageWeeks < f.to)
     if (fever) lines.push({ text: `If there is a fever after the visit: ${fever.say}`, source: SOURCES[fever.source] })
   }
   return lines
@@ -64,7 +72,14 @@ function expectations(ageWeeks: number): PrepLine[] {
  * What to expect at an appointment and how to fit it around the baby's day. Facts come from the cited knowledge in
  * `src/knowledge/`, never from a model's memory; the plan comes from the baby's own log.
  */
-export function visitPrep(a: Appointment, baby: string, birth: string | undefined, events: BabyEvent[], now: number): VisitPrep {
+export function visitPrep(
+  a: Appointment,
+  baby: string,
+  birth: string | undefined,
+  events: BabyEvent[],
+  now: number,
+  redFlags: readonly RedFlag[],
+): VisitPrep {
   const start = a.startsAt
   if (start === undefined) return { expect: [], plan: [] }
 
@@ -75,7 +90,7 @@ export function visitPrep(a: Appointment, baby: string, birth: string | undefine
   }
   plan.push('Pack diapers, a change of clothes and something for a feed.')
 
-  if (!CHECKUP_TITLE.test(a.title)) return { expect: [], plan }
+  if (!isCheckupTitle(a.title)) return { expect: [], plan }
 
   const age = weeksOld(birth, start)
   if (age === undefined) {
@@ -84,5 +99,5 @@ export function visitPrep(a: Appointment, baby: string, birth: string | undefine
   }
   const line = recordedLine(events, nearestVisit(age) ?? { vaccines: [] })
   if (line) plan.push(line)
-  return { expect: expectations(age), plan }
+  return { expect: expectations(age, redFlags), plan }
 }

@@ -5,6 +5,7 @@ import { DEFAULT_SLEEP_NEEDS } from './sleepGoal'
 import { DEFAULT_SLEEP_LIMIT_HOURS } from './sleepWhen'
 import { DEFAULT_VACCINE_TYPES } from './vaccines'
 import { DEFAULT_MILESTONES } from '../knowledge/milestones'
+import { DEFAULT_RED_FLAGS } from '../knowledge/red-flags.seed'
 import { WHO_GROWTH_REFERENCE } from './growthReference'
 import { DEFAULT_LISTS, DEFAULT_SETTINGS, OPTION_LISTS } from './options'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings'
@@ -168,5 +169,13 @@ export const SEEDS: Seed[] = [
     id: 'settings-v1',
     since: 8,
     statements: Object.entries(DEFAULT_SETTINGS).map(([k, v]) => `INSERT OR IGNORE INTO settings (key, value) VALUES (${sqlText(k)}, ${sqlText(v)})`),
+  },
+  {
+    id: 'redFlags-v1',
+    since: Infinity,
+    statements: DEFAULT_RED_FLAGS.map(
+      (f) =>
+        `INSERT OR IGNORE INTO red_flag (id, urgency, from_weeks, to_weeks, patterns, say, source, sort) VALUES (${sqlText(f.id)}, ${sqlText(f.urgency)}, ${f.from}, ${f.to}, ${sqlText(JSON.stringify(f.patterns))}, ${sqlText(f.say)}, ${sqlText(f.source)}, ${f.sort})`,
+    ),
   },
 ]

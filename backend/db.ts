@@ -1,6 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { Appointment } from '../src/domain/appointments.js'
 import { BabyEvent } from '../src/domain/events.js'
+import { RedFlagSchema, type RedFlag } from '../src/knowledge/red-flags.model.js'
+import { DEFAULT_RED_FLAGS } from '../src/knowledge/red-flags.seed.js'
 
 function byStart(a: Appointment, b: Appointment): number {
   return (a.startsAt ?? Infinity) - (b.startsAt ?? Infinity)
@@ -22,6 +24,33 @@ const USER_APPOINTMENTS_SQL = 'select appointment from user_appointments where u
 const ONE_APPOINTMENT_SQL = 'select appointment from user_appointments where user_id = ? and id = ?'
 const UPDATE_APPOINTMENT_SQL = 'update user_appointments set appointment = ? where user_id = ? and id = ?'
 const FORGET_APPOINTMENTS_SQL = 'delete from user_appointments where user_id = ?'
+const CREATE_RED_FLAGS_SQL =
+  'create table if not exists red_flag (id text primary key, urgency text not null, from_weeks integer not null, to_weeks integer not null, patterns text not null, say text not null, source text not null, sort integer not null)'
+const INSERT_RED_FLAG_SQL =
+  'insert or ignore into red_flag (id, urgency, from_weeks, to_weeks, patterns, say, source, sort) values (?, ?, ?, ?, ?, ?, ?, ?)'
+const LIST_RED_FLAGS_SQL =
+  'select id, urgency, from_weeks as fromWeeks, to_weeks as toWeeks, patterns, say, source, sort from red_flag order by sort, id'
+
+function parseRedFlagRow(row: Record<string, unknown>): RedFlag | undefined {
+  let patterns: unknown
+  try {
+    patterns = JSON.parse(String(row.patterns))
+  } catch {
+    // Skip corrupted JSON rows rather than crashing requests.
+    return undefined
+  }
+  const parsed = RedFlagSchema.safeParse({
+    id: row.id,
+    urgency: row.urgency,
+    from: row.fromWeeks,
+    to: row.toWeeks,
+    patterns,
+    say: row.say,
+    source: row.source,
+    sort: row.sort,
+  })
+  return parsed.success ? parsed.data : undefined
+}
 
 function memoryDb() {
   const rows = new Map<string, BabyEvent>()
@@ -66,6 +95,9 @@ function memoryDb() {
     since(at: number): BabyEvent[] {
       return [...rows.values()].filter((e) => e.at >= at).sort((a, b) => a.at - b.at)
     },
+    listRedFlags(): RedFlag[] {
+      return [...DEFAULT_RED_FLAGS]
+    },
   }
 }
 
@@ -80,6 +112,12 @@ export function openDb(path: string = process.env.DB_PATH || (process.env.VERCEL
   }
   db.exec(CREATE_EVENTS_SQL)
   db.exec(CREATE_APPOINTMENTS_SQL)
+  db.exec(CREATE_RED_FLAGS_SQL)
+  const insertRedFlag = db.prepare(INSERT_RED_FLAG_SQL)
+  for (const f of DEFAULT_RED_FLAGS) {
+    insertRedFlag.run(f.id, f.urgency, f.from, f.to, JSON.stringify(f.patterns), f.say, f.source, f.sort)
+  }
+  const listRedFlagsStmt = db.prepare(LIST_RED_FLAGS_SQL)
   const putAppt = db.prepare(INSERT_APPOINTMENT_SQL)
   const userAppts = db.prepare(USER_APPOINTMENTS_SQL)
   const oneAppt = db.prepare(ONE_APPOINTMENT_SQL)
@@ -117,6 +155,12 @@ export function openDb(path: string = process.env.DB_PATH || (process.env.VERCEL
     },
     since(at: number): BabyEvent[] {
       return since.all(at).map((row) => BabyEvent.parse(JSON.parse(String(row.event))))
+    },
+    listRedFlags(): RedFlag[] {
+      return listRedFlagsStmt.all().flatMap((row) => {
+        const parsed = parseRedFlagRow(row)
+        return parsed ? [parsed] : []
+      })
     },
   }
 }

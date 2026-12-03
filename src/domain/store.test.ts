@@ -63,6 +63,21 @@ describe('SqliteEventStore', () => {
     expect(await (await SqliteEventStore.open(db)).listGrowthReference()).toHaveLength(150)
   })
 
+  it('plants the red flags once, keeps stored edits, and skips corrupted rows', async () => {
+    const db = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(db)
+    const flags = await store.listRedFlags()
+    expect(flags).toHaveLength(10)
+    expect(flags[0]).toMatchObject({ id: 'breathing', urgency: 'emergency' })
+
+    await db.exec("UPDATE red_flag SET say = 'Updated advice' WHERE id = 'jaundice'")
+    await db.exec("INSERT INTO red_flag (id, urgency, from_weeks, to_weeks, patterns, say, source, sort) VALUES ('bad', 'emergency', 0, 10, 'not-json', 'x', 'medlineFever', 99)")
+    const again = await SqliteEventStore.open(db)
+    const reloaded = await again.listRedFlags()
+    expect(reloaded).toHaveLength(10)
+    expect(reloaded.find((f) => f.id === 'jaundice')?.say).toBe('Updated advice')
+  })
+
   it('starts with a 13 hour sleep limit and keeps a stored one across a reopen', async () => {
     const db = new NodeSqlDriver()
     const store = await SqliteEventStore.open(db)

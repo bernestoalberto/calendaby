@@ -134,3 +134,39 @@ test('an out-of-range limit goes back to the saved one on blur', async ({ page }
   await box.blur()
   await expect(box).toHaveValue('13')
 })
+
+test('a sleep problem present at app open is notified once, not again after reload', async ({ page }) => {
+  await page.context().grantPermissions(['notifications'])
+  await page.addInitScript(() => {
+    const record = (title: string) => {
+      if (title.includes('check the sleep log')) sessionStorage.setItem('shown', String(Number(sessionStorage.getItem('shown') ?? 0) + 1))
+    }
+    class FakeNotification {
+      static readonly permission = 'granted'
+      static readonly requestPermission = () => Promise.resolve('granted')
+      constructor(title: string) {
+        record(title)
+      }
+    }
+    Object.defineProperty(window, 'Notification', { value: FakeNotification, configurable: true })
+    ServiceWorkerRegistration.prototype.showNotification = (title: string) => Promise.resolve(record(title))
+  })
+  const shown = () => page.evaluate(() => Number(sessionStorage.getItem('shown') ?? 0))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Profile' }).click()
+  await page.getByRole('button', { name: 'Enable smart reminders' }).click()
+  await expect(page.getByRole('button', { name: 'Turn off reminders' })).toBeVisible()
+  // The orphan wake-up arrives with the next open, through the first MVP's storage key.
+  await page.evaluate(
+    (data) => localStorage.setItem('calendaby.events.v1', data),
+    JSON.stringify([{ id: 'o1', kind: 'sleep', phase: 'end', at: new Date(2026, 10, 20, 16, 0).getTime(), loggedBy: 'Dad' }]),
+  )
+  await page.reload()
+  await expect(page.getByText('Sleep log needs a look')).toBeVisible()
+  await expect.poll(shown).toBe(1)
+  await page.reload()
+  await expect(page.getByText('Sleep log needs a look')).toBeVisible()
+  // Time for the settings and permission to load, after which a repeat would have been sent.
+  await page.waitForTimeout(1500)
+  expect(await shown()).toBe(1)
+})

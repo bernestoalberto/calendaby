@@ -9,6 +9,7 @@ import { InsightCard } from './insights'
 import type { SleepNeed } from './sleepGoal'
 import { vaccineId, vaccineProblem, type VaccineType } from './vaccines'
 import type { Milestone } from '../knowledge/milestones'
+import { RedFlagSchema, type RedFlag, type RedFlagDbRow } from '../knowledge/red-flags.model'
 import { DEFAULT_LISTS, OPTION_LISTS, optionProblem, type ListId } from './options'
 import { SEEDS, type Seed } from './seeds'
 import { isSharedKey, SHARED_KEYS, type SettingChange, type SharedSetting } from './sharedSettings'
@@ -62,7 +63,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 16
+const SCHEMA_VERSION = 17
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -251,6 +252,19 @@ const MIGRATIONS: Record<number, string[]> = {
     )`,
   ],
   16: [RETIRE_LAST_CARDS_SWITCH_SQL],
+  // Pediatric red flags for symptom screening and visit prep, planted by the redFlags-v1 seed.
+  17: [
+    `CREATE TABLE IF NOT EXISTS red_flag (
+      id TEXT PRIMARY KEY,
+      urgency TEXT NOT NULL,
+      from_weeks INTEGER NOT NULL,
+      to_weeks INTEGER NOT NULL,
+      patterns TEXT NOT NULL,
+      say TEXT NOT NULL,
+      source TEXT NOT NULL,
+      sort INTEGER NOT NULL
+    )`,
+  ],
 }
 
 const LIST_VACCINE_TYPES_SQL = 'SELECT id, label FROM vaccine_type ORDER BY sort, label'
@@ -266,6 +280,7 @@ const TRIM_INSIGHTS_SQL = 'DELETE FROM insight WHERE id NOT IN (SELECT id FROM i
 const LIST_SLEEP_NEEDS_SQL = 'SELECT from_weeks AS fromWeeks, to_weeks AS toWeeks, low_hours AS lowHours, high_hours AS highHours FROM sleep_need ORDER BY from_weeks'
 const LIST_MILESTONES_SQL = 'SELECT id, age_months AS ageMonths, area, text, sort FROM milestone ORDER BY age_months, sort'
 const LIST_GROWTH_REFERENCE_SQL = 'SELECT sex, kind, month, l, m, s FROM growth_reference ORDER BY sex, kind, month'
+const LIST_RED_FLAGS_SQL = 'SELECT id, urgency, from_weeks AS fromWeeks, to_weeks AS toWeeks, patterns, say, source, sort FROM red_flag ORDER BY sort, id'
 
 /** What a phone has to send: events to upload, ids to delete, and the outbox rows these came from. */
 interface PendingBatch {
@@ -570,6 +585,30 @@ export class SqliteEventStore implements EventStore {
   async listGrowthReference(): Promise<GrowthRef[]> {
     const rows = await this.db.query<{ sex: GrowthRef[0]; kind: GrowthRef[1]; month: number; l: number; m: number; s: number }>(LIST_GROWTH_REFERENCE_SQL)
     return rows.map((r) => [r.sex, r.kind, r.month, r.l, r.m, r.s])
+  }
+
+  async listRedFlags(): Promise<RedFlag[]> {
+    const rows = await this.db.query<RedFlagDbRow>(LIST_RED_FLAGS_SQL)
+    return rows.flatMap((r) => {
+      let patterns: unknown
+      try {
+        patterns = JSON.parse(r.patterns)
+      } catch {
+        // Skip rows with unreadable JSON rather than crashing the app.
+        return []
+      }
+      const parsed = RedFlagSchema.safeParse({
+        id: r.id,
+        urgency: r.urgency,
+        from: r.fromWeeks,
+        to: r.toWeeks,
+        patterns,
+        say: r.say,
+        source: r.source,
+        sort: r.sort,
+      })
+      return parsed.success ? [parsed.data] : []
+    })
   }
 
   /** Drops every table and the schema version, so the next open starts like a fresh install with only the seeds. */
