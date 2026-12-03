@@ -68,13 +68,13 @@ const splashSizes = {
   'drawable-land-xxhdpi': [1600, 960],
   'drawable-land-xxxhdpi': [1920, 1280],
 }
-for (const [dir, [w, h]] of Object.entries(splashSizes)) render('splash.svg', `${res}/${dir}/splash.png`, w, h, { bg: '#fff8f8' })
+for (const [dir, [w, h]] of Object.entries(splashSizes)) render('splash.svg', `${res}/${dir}/splash.png`, w, h, { bg: '#fffdfd' })
 
 // iOS
 render('icon-only.svg', 'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', 1024, 1024)
 const splash = 'ios/App/App/Assets.xcassets/Splash.imageset'
-render('splash.svg', `${splash}/splash-2732x2732.png`, 2732, 2732, { bg: '#fff8f8' })
-render('splash.svg', `${splash}/splash-2732x2732-1.png`, 2732, 2732, { bg: '#fff8f8' })
+render('splash.svg', `${splash}/splash-2732x2732.png`, 2732, 2732, { bg: '#fffdfd' })
+render('splash.svg', `${splash}/splash-2732x2732-1.png`, 2732, 2732, { bg: '#fffdfd' })
 render('splash-dark.svg', `${splash}/splash-2732x2732-2.png`, 2732, 2732, { bg: '#16131a' })
 
 console.log('Icons and splash screens regenerated. Run npm run android:install to see them.')
