@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace = "com.calendaby.app"
+    namespace = "com.eabonet.calendaby"
     compileSdk = libs.versions.compileSdk.get().toInteger()
     defaultConfig {
-        applicationId "com.calendaby.app"
+        applicationId "com.eabonet.calendaby"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 2

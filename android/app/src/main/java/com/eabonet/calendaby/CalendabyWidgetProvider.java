@@ -1,4 +1,4 @@
-package com.calendaby.app;
+package com.eabonet.calendaby;
 
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
@@ -15,8 +15,8 @@ import java.util.Date;
 import java.util.Locale;
 
 public class CalendabyWidgetProvider extends AppWidgetProvider {
-    public static final String EXTRA_ACTION = "com.calendaby.app.WIDGET_ACTION";
-    private static final String ACTION_PREFIX = "com.calendaby.app.WIDGET_OPEN_";
+    public static final String EXTRA_ACTION = "com.eabonet.calendaby.WIDGET_ACTION";
+    private static final String ACTION_PREFIX = "com.eabonet.calendaby.WIDGET_OPEN_";
     private static final int REQUEST_FEED = 101;
     private static final int REQUEST_DIAPER = 102;
     private static final int REQUEST_SLEEP = 103;

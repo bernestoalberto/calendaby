@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 const win = process.platform === 'win32'
 const android = join(process.cwd(), 'android')
-const appId = 'com.calendaby.app'
+const appId = 'com.eabonet.calendaby'
 const apk = join(android, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk')
 
 // A JDK is usable only if it has a java binary: a folder left behind by an interrupted Android Studio update exists but is empty.

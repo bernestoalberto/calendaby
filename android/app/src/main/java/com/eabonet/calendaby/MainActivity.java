@@ -1,4 +1,4 @@
-package com.calendaby.app;
+package com.eabonet.calendaby;
 
 import android.content.Intent;
 import android.os.Bundle;
