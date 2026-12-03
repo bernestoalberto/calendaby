@@ -26,7 +26,8 @@ The container is empty until these are added; until then the switch works but Go
 
 ## Done
 
-- The switch, the stored choice, the allowed-event table, the loader and consent handling (`src/analytics.ts`, 7 unit tests).
+- The switch, the stored choice, the allowed-event table, the loader and consent handling (`src/analytics.ts`, 8 unit tests).
+- A unit test now fails if an analytics tag is put in `index.html` (no analytics tag, no remote script), because one added on 2026-12-01 loaded for everyone, phone builds included.
 - Screen opened (name only), kind of entry logged (feed, sleep, diaper, med, note, activity, pump) and invite shared.
 - Browser tests (`e2e/analytics.spec.ts`): no request to Google before opt-in; the container address after; the disable flag follows the switch; only listed events reach the data layer and never typed text; the choice survives a reload.
 

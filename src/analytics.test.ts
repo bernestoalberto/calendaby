@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import indexHtml from '../index.html?raw'
 
 interface Page {
   dataLayer?: unknown[]
@@ -92,5 +93,13 @@ describe('analytics', () => {
     expect(scripts).toHaveLength(1)
     track('log_entry', { kind: 'feed' })
     expect(events()).toHaveLength(1)
+  })
+})
+
+describe('index.html', () => {
+  // A snippet in the page loads for everyone before any choice, phone builds included.
+  it('carries no analytics tag and no remote script', () => {
+    expect(indexHtml).not.toMatch(/googletagmanager|google-analytics|gtag|dataLayer|G-MEV4FXM7CK|GTM-P2BQ7L9N/)
+    expect(indexHtml).not.toMatch(/<script\b[^>]*\bsrc\s*=\s*["']?\s*(https?:)?\/\//i)
   })
 })
