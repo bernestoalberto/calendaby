@@ -130,7 +130,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [events, setEvents] = useState(() => store.list())
   // Starting values come from the database (seeded on a fresh install), so nothing flashes a default first.
   const [caregiver, setCaregiver] = useState(() => store.setting('caregiver') ?? account.name ?? store.setting('caregiverFallback') ?? '')
+  const [caregiverPhoto, setCaregiverPhoto] = useState(() => store.setting('caregiverPhoto') ?? '')
   const [baby, setBaby] = useState(() => store.setting('baby') ?? '')
+  const [babyPhoto, setBabyPhoto] = useState(() => store.setting('babyPhoto') ?? '')
   const [birth, setBirth] = useState(() => store.setting('birth') ?? '')
   const [babySex, setBabySex] = useState<Sex | undefined>(() => toSex(store.setting('babySex')))
   const [dayStart, setDayStart] = useState(() => store.setting('dayStart') ?? DEFAULT_DAY_START)
@@ -223,14 +225,16 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   }, [store])
   /** Unit, sleep goal and quick-pick lists are shared too, so a sync can change them. */
   const loadSharedChoices = useCallback(async () => {
-    const [u, goalHours, auto] = await Promise.all([
+    const [u, goalHours, auto, photo] = await Promise.all([
       store.getSetting('unit'),
       store.getSetting('sleepGoalHours'),
       store.getSetting('sleepGoalAuto'),
+      store.getSetting('babyPhoto'),
     ])
     setUnit(u === 'ml' ? 'ml' : 'oz')
     setSleepGoalHours(numberSetting(goalHours, DEFAULT_SETTINGS.sleepGoalHours, 1))
     setSleepAuto(auto === 'on')
+    setBabyPhoto(photo ?? '')
     setLists(store.allOptions())
   }, [store])
 
@@ -255,7 +259,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         void store.setSetting('caregiver', account.name)
       }
     })
+    void store.getSetting('caregiverPhoto').then((v) => setCaregiverPhoto(v ?? ''))
     void loadShared()
+    void loadSharedChoices()
     const featuresRead = store.listFeatures().then(setFeatureRows)
     void store.getSetting('theme').then((v) => setTheme(parseTheme(v)))
     void store.listActivityTypes().then(setActivityTypes)
@@ -281,7 +287,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.getSetting('nursing').then((v) => v && setTimer(JSON.parse(v) as NursingTimer))
     const accessRead = notificationAccess().then(setNotifAccess)
     void Promise.all([featuresRead, remindersRead, accessRead, appointmentsRead]).then(() => appState.markAlertSettingsLoaded())
-  }, [store, account.name, loadShared, appState, setReminders, setNotifAccess])
+  }, [store, account.name, loadShared, loadSharedChoices, appState, setReminders, setNotifAccess])
 
   useEffect(() => applyTheme(document.documentElement, theme), [theme])
 
@@ -769,6 +775,12 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.setSetting(key, value).then(() => isSharedKey(key) && sync.soon())
   }
 
+  function changePhoto(key: 'babyPhoto' | 'caregiverPhoto', value: string) {
+    if (key === 'babyPhoto') setBabyPhoto(value)
+    else setCaregiverPhoto(value)
+    void store.setSetting(key, value).then(() => key === 'babyPhoto' && sync.soon())
+  }
+
   function changeTheme(next: Theme) {
     setTheme(next)
     void store.setSetting('theme', JSON.stringify(next))
@@ -964,7 +976,17 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       <a className="skip-link" href="#main">
         Skip to main content
       </a>
-      <TopBar theme={theme} baby={baby} age={age} caregiver={caregiver} tab={tab} onOpenProfile={() => setTab('profile')} onOpenLog={() => setTab('log')} />
+      <TopBar
+        theme={theme}
+        baby={baby}
+        babyPhoto={babyPhoto}
+        age={age}
+        caregiver={caregiver}
+        caregiverPhoto={caregiverPhoto}
+        tab={tab}
+        onOpenProfile={() => setTab('profile')}
+        onOpenLog={() => setTab('log')}
+      />
       {!store.persistent && <p className="warning">Not saved: entries are kept only when the app is opened over https or localhost.</p>}
 
       <main {...mainProps}>
@@ -974,6 +996,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             {...widgetOffer}
             on={on}
             baby={baby}
+            babyPhoto={babyPhoto}
             now={now}
             schedule={schedule}
             unit={unit}
@@ -1045,7 +1068,20 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
           />
         )}
         {tab === 'timeline' && on('timeline') && (
-          <Timeline events={events} now={now} schedule={schedule} unit={unit} baby={baby} activityTypes={activityTypes} on={on} issues={[...sleepProblems, ...coParentDuplicates]} onDelete={(list) => void remove(list)} onEdit={setEditing} />
+          <Timeline
+            events={events}
+            now={now}
+            schedule={schedule}
+            unit={unit}
+            baby={baby}
+            caregiver={caregiver}
+            caregiverPhoto={caregiverPhoto}
+            activityTypes={activityTypes}
+            on={on}
+            issues={[...sleepProblems, ...coParentDuplicates]}
+            onDelete={(list) => void remove(list)}
+            onEdit={setEditing}
+          />
         )}
         {tab === 'activity' && on('activities') && (
           <Activity
@@ -1120,6 +1156,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onToggleFeature={(id, enabled) => void toggleFeature(id, enabled)}
             now={now}
             baby={baby}
+            babyPhoto={babyPhoto}
             birth={birth}
             sex={babySex ?? ''}
             dayStart={dayStart}
@@ -1127,6 +1164,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             wakeWindows={wakeWindows}
             napLength={napLength}
             caregiver={caregiver}
+            caregiverPhoto={caregiverPhoto}
+            onPhoto={changePhoto}
             unit={unit}
             theme={theme}
             onTheme={changeTheme}

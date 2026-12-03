@@ -12,8 +12,10 @@ import type { Unit } from '../ui/time'
 export type TopBarProps = Readonly<{
   theme: Theme
   baby: string
+  babyPhoto?: string
   age: string | undefined
   caregiver: string
+  caregiverPhoto?: string
   tab: Tab
   onOpenProfile: () => void
   onOpenLog: () => void

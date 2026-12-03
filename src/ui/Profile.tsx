@@ -16,6 +16,7 @@ import { analyticsAvailable } from '../analytics'
 import { Family } from './Family'
 import type { SyncStatus } from '../domain/sync.model'
 import { FaceIcon, MoonIcon, ShareIcon } from './icons'
+import { PhotoPicker } from './PhotoPicker'
 import { SEX_CHOICES } from '../domain/growth'
 import { babyAge, localDay, type Unit } from './time'
 
@@ -25,6 +26,7 @@ interface Props {
   onToggleFeature: (id: string, enabled: boolean) => void
   now: number
   baby: string
+  babyPhoto: string
   birth: string
   /** 'girl', 'boy' or '' when not set; only used to show WHO growth percentiles. */
   sex: string
@@ -33,6 +35,8 @@ interface Props {
   wakeWindows: string
   napLength: string
   caregiver: string
+  caregiverPhoto: string
+  onPhoto: (key: 'babyPhoto' | 'caregiverPhoto', value: string) => void
   unit: Unit
   lists: Record<ListId, string[]>
   sleepGoalHours: number
@@ -114,6 +118,7 @@ export function Profile(p: Readonly<Props>) {
         <div className="card-head">
           <h3>Baby</h3>
         </div>
+        <PhotoPicker label="Baby photo" value={p.babyPhoto} fallbackText={p.baby.slice(0, 1).toUpperCase() || 'B'} onChange={(v) => p.onPhoto('babyPhoto', v)} />
         <label className="field">
           <span className="field-label">Name</span>
           <input value={name.draft} onChange={(e) => setNameState({ base: p.baby, draft: e.target.value })} onBlur={commitName} />
@@ -158,6 +163,12 @@ export function Profile(p: Readonly<Props>) {
         <div className="card-head">
           <h3>Caregiver on this phone</h3>
         </div>
+        <PhotoPicker
+          label="Caregiver photo"
+          value={p.caregiverPhoto}
+          fallbackText={p.caregiver.slice(0, 1).toUpperCase() || 'C'}
+          onChange={(v) => p.onPhoto('caregiverPhoto', v)}
+        />
         <label className="field">
           <span className="field-label">Your name (shown on each log)</span>
           <input defaultValue={p.caregiver} onBlur={(e) => e.target.value.trim() && p.onSetting('caregiver', e.target.value.trim())} />

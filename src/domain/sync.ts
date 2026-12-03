@@ -27,6 +27,7 @@ const SettingsResponse = z.object({
   household: z.string().min(1),
   settings: z.array(z.object({ key: z.string(), value: z.string() })),
 })
+const BabyPhotoResponse = z.object({ photo: z.string() })
 
 /** One backend call by operation id; throws when the server says no. */
 export type Call = (operationId: string, body: unknown) => Promise<unknown>
@@ -178,9 +179,17 @@ async function run(store: SqliteEventStore, call: Call, progress: SyncProgress, 
   await store.markSettingsSynced(outgoing.sent.filter((s) => answered.has(s.key)))
   const settingsChanged = await store.applyRemoteSettings(known)
   progress.settingsChanged ||= settingsChanged
+
+  const dirtyPhoto = await store.pendingBabyPhoto()
+  if (dirtyPhoto !== undefined) {
+    await call('setBabyPhoto', { photo: dirtyPhoto })
+    await store.markBabyPhotoSynced()
+  }
+  const remotePhoto = BabyPhotoResponse.parse(await call('getBabyPhoto', {}))
+  if (await store.applyRemoteBabyPhoto(remotePhoto.photo)) progress.settingsChanged = true
   const waiting = await store.pendingCount()
   const heldBack = state.rejected.size + state.unreadable
-  return { pushed, pulled, fromOthers: state.fromOthers, settingsChanged, heldBack, skipped: state.skipped, waiting, seq: state.seq, household: state.household }
+  return { pushed, pulled, fromOthers: state.fromOthers, settingsChanged: progress.settingsChanged, heldBack, skipped: state.skipped, waiting, seq: state.seq, household: state.household }
 }
 
 /** The waiting count and stored position, for showing after a failed run; undefined if even that cannot be read. */

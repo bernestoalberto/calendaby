@@ -24,6 +24,8 @@ interface Props {
   schedule: Schedule
   unit: Unit
   baby: string
+  caregiver?: string
+  caregiverPhoto?: string
   activityTypes: ActivityType[]
   on: (feature: string) => boolean
   /** Problems found in the sleep log or co-parent duplicates; the entries they point to are marked. */
@@ -32,7 +34,7 @@ interface Props {
   onEdit: (events: BabyEvent[]) => void
 }
 
-export function Timeline({ events, now, schedule, unit, baby, activityTypes, on, issues, onDelete, onEdit }: Readonly<Props>) {
+export function Timeline({ events, now, schedule, unit, baby, caregiver, caregiverPhoto, activityTypes, on, issues, onDelete, onEdit }: Readonly<Props>) {
   const problemFor = (ids: string[]) => issues.find((i) => i.eventIds.some((id) => ids.includes(id)))
   const today = startOfDay(now)
   const [day, setDay] = useState(today)
@@ -253,7 +255,10 @@ export function Timeline({ events, now, schedule, unit, baby, activityTypes, on,
                     </div>
                   ) : null}
                   {e.note && <p className={e.kind === 'note' ? '' : 'event-note'}>{e.note}</p>}
-                  <p className="by">by {e.loggedBy}</p>
+                  <p className="by">
+                    {caregiverPhoto && e.loggedBy === caregiver && <img className="by-avatar" src={caregiverPhoto} alt="" />}
+                    by {e.loggedBy}
+                  </p>
                   <EditButton label={`Edit ${eventHeading(e, activityTypes)}`} onClick={() => onEdit([e])} />
                   <DeleteButton label={`Delete ${eventHeading(e, activityTypes)}`} onClick={() => onDelete([e])} />
                 </div>

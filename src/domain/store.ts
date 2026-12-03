@@ -13,6 +13,7 @@ import { vaccineId, vaccineProblem, type VaccineType } from './vaccines'
 import type { Milestone } from '../knowledge/milestones'
 import { RedFlagSchema, type RedFlag, type RedFlagDbRow } from '../knowledge/red-flags.model'
 import { DEFAULT_LISTS, OPTION_LISTS, optionProblem, type ListId } from './options'
+import { PhotoSetting } from './photo'
 import { SEEDS, type Seed } from './seeds'
 import { offerExistingChoices } from './sharedChoices'
 import { parseTodayCardRow, type TodayCardRow, type TodayCardDbRow } from './todayCards.model'
@@ -639,6 +640,7 @@ export class SqliteEventStore implements EventStore {
     for (const key of this.settings.keys()) if (key.startsWith(BASE_PREFIX)) this.settings.delete(key)
     await inOrder(SHARED_LIST_IDS.filter((id) => this.isCustomized(id)), (id) => this.db.exec(ADD_SYNCED_SETTING_SQL, [`list.${id}`]))
     await this.db.exec(RESEND_SETTINGS_SQL)
+    await this.putSetting('babyPhotoDirty', '0')
     await this.setSyncState(household, 0)
   }
 
@@ -765,10 +767,33 @@ export class SqliteEventStore implements EventStore {
 
   async setSetting(key: string, value: string): Promise<void> {
     await this.putSetting(key, value)
+    if (key === 'babyPhoto') {
+      await this.putSetting('babyPhotoDirty', '1')
+    }
     if (isSharedKey(key)) {
       // A deliberate edit wins over the family's value, so it is no longer "fill only".
       await this.db.exec(MARK_SETTING_EDITED_SQL, [key])
     }
+  }
+
+  /** Returns the pending baby photo edit if changed locally since last sync, else undefined. */
+  pendingBabyPhoto(): Promise<string | undefined> {
+    if (this.settings.get('babyPhotoDirty') !== '1') return Promise.resolve(undefined)
+    const value = this.settings.get('babyPhoto') ?? ''
+    return Promise.resolve(PhotoSetting.safeParse(value).success ? value : undefined)
+  }
+
+  async markBabyPhotoSynced(): Promise<void> {
+    await this.putSetting('babyPhotoDirty', '0')
+  }
+
+  /** Applies the household's baby photo from the server unless a local photo edit is waiting to upload. */
+  async applyRemoteBabyPhoto(photo: string): Promise<boolean> {
+    if (this.settings.get('babyPhotoDirty') === '1') return false
+    if (!PhotoSetting.safeParse(photo).success) return false
+    if ((this.settings.get('babyPhoto') ?? '') === photo) return false
+    await this.putSetting('babyPhoto', photo)
+    return true
   }
 
   private async putSetting(key: string, value: string): Promise<void> {

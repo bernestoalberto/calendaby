@@ -17,6 +17,7 @@ describe('syncOnce diagnostics', () => {
         return { household: 'abcdef123', changes, seq: 7, more: false }
       }
       if (op === 'syncSettings') return { household: 'abcdef123', settings: [] }
+      if (op === 'getBabyPhoto') return { photo: '' }
       throw new Error(`unexpected ${op}`)
     }
 
@@ -47,7 +48,8 @@ describe('syncOnce with bad data', () => {
     if (op === 'pushChanges') return { household: 'h1', stored: 1, removed: 0, ...extra }
     if (op === 'pullChanges') return { household: 'h1', changes: [], seq: 3, more: false }
     if (op === 'syncSettings') return { household: 'h1', settings: [] }
-    throw new Error(`unexpected ${op}`)
+    if (op === 'getBabyPhoto') return { photo: '' }
+      throw new Error(`unexpected ${op}`)
   }
 
   it('applies the good pulled changes, skips an unknown one and still advances', async () => {
@@ -130,6 +132,7 @@ describe('syncOnce progress', () => {
     const call: Call = async (op) => {
       if (op === 'pullChanges') return { household: 'new', changes: [], seq: 0, more: false }
       if (op === 'syncSettings') return { household: 'new', settings: [] }
+      if (op === 'getBabyPhoto') return { photo: '' }
       throw new Error(`unexpected ${op}`)
     }
     const progress = newSyncProgress()
@@ -149,6 +152,7 @@ describe('syncOnce settings compatibility', () => {
       seen.push({ op, body })
       if (op === 'pullChanges') return { household: 'h1', changes: [], seq: 0, more: false }
       if (op === 'syncSettings') return { household: 'h1', settings: [] }
+      if (op === 'getBabyPhoto') return { photo: '' }
       throw new Error(`unexpected ${op}`)
     }
 
@@ -169,6 +173,7 @@ describe('syncOnce settings compatibility', () => {
           ],
         }
       }
+      if (op === 'getBabyPhoto') return { photo: '' }
       throw new Error(`unexpected ${op}`)
     }
 
@@ -193,6 +198,7 @@ describe('syncOnce settings compatibility', () => {
           ],
         }
       }
+      if (op === 'getBabyPhoto') return { photo: '' }
       throw new Error(`unexpected ${op}`)
     }
 
@@ -209,6 +215,7 @@ describe('syncOnce settings compatibility', () => {
     const call: Call = async (op) => {
       if (op === 'pullChanges') return { household: 'h1', changes: [], seq: 0, more: false }
       if (op === 'syncSettings') return { household: 'h1', settings: [] }
+      if (op === 'getBabyPhoto') return { photo: '' }
       throw new Error(`unexpected ${op}`)
     }
     await syncOnce(store, call)
@@ -221,6 +228,7 @@ describe('syncOnce settings compatibility', () => {
     const call: Call = async (op) => {
       if (op === 'pullChanges') return { household: 'h1', changes: [], seq: 0, more: false }
       if (op === 'syncSettings') return { household: 'h1', settings: [{ key: 'list.amountsOz', value: '["3","5"]' }] }
+      if (op === 'getBabyPhoto') return { photo: '' }
       throw new Error(`unexpected ${op}`)
     }
     expect((await syncOnce(store, call)).settingsChanged).toBe(true)
@@ -242,6 +250,7 @@ describe('syncOnce re-pull after skipped changes', () => {
         return { household: 'h1', changes, seq, more: false, skipped: since === 0 ? (opts.skipped ?? 0) : 0 }
       }
       if (op === 'syncSettings') return { household: 'h1', settings: [] }
+      if (op === 'getBabyPhoto') return { photo: '' }
       throw new Error(`unexpected ${op}`)
     }
     return { call, sinces }

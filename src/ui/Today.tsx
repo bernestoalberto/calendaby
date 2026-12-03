@@ -59,6 +59,12 @@ export function Today(p: Readonly<TodayProps>) {
   // The cards are moved in the page itself, not with CSS, so Tab and TalkBack follow what is seen.
   return (
     <div className="today-grid">
+      {p.babyPhoto && (
+        <div className="slot today-baby-row">
+          <img className="today-baby-photo" src={p.babyPhoto} alt="" />
+          <span className="today-baby-name">{p.baby}</span>
+        </div>
+      )}
       {p.duplicateWarnings && p.duplicateWarnings.length > 0 && (
         <div className="slot">
           <DuplicateWarningsCard duplicateWarnings={p.duplicateWarnings} onReview={p.onReviewSleep} />

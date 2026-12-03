@@ -162,14 +162,85 @@ main {
 .avatar {
   display: grid;
   place-items: center;
+  overflow: hidden;
   width: 36px;
   height: 36px;
+  padding: 0;
   border: 0;
   border-radius: var(--r-round);
   background: linear-gradient(135deg, light-dark(var(--primary), var(--primary-2)), light-dark(var(--primary-2), var(--sage-2)));
   color: #fff;
   font-weight: 700;
   font-size: 0.875rem;
+}
+
+.avatar-img,
+.baby-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: var(--r-round);
+}
+
+.today-baby-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.today-baby-photo {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: var(--r-round);
+}
+
+.today-baby-name {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.by-avatar {
+  width: 16px;
+  height: 16px;
+  object-fit: cover;
+  border-radius: var(--r-round);
+  vertical-align: -3px;
+  margin-right: 5px;
+}
+
+.photo-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.photo-preview {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: var(--r-round);
+  background: var(--surface-low);
+  color: var(--text-2);
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+
+.photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 /* Shared pieces */

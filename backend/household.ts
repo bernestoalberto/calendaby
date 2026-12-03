@@ -3,6 +3,7 @@ import { createClient, type Client } from '@libsql/client'
 import { BabyEvent } from '../src/domain/events.js'
 import { EntitlementState, type Entitlement } from './entitlementTypes.js'
 import { mergeList } from '../src/domain/mergeList.js'
+import { PhotoSetting } from '../src/domain/photo.js'
 import { isListKey, MAX_LIST_ITEMS, parseListValue, SettingChange, type SharedSetting } from '../src/domain/sharedSettings.js'
 
 /** A stored event body, or undefined when it is not valid JSON or no longer a known event. */
@@ -84,6 +85,10 @@ export interface SharedStore {
    * and returns every shared setting the household has.
    */
   syncSettings(householdId: string, changes: SettingChange[]): Promise<SharedSetting[]>
+  /** The household's shared baby photo as a JPEG data URL, or undefined when none is set. */
+  getBabyPhoto(householdId: string): Promise<string | undefined>
+  /** Saves or clears (`''`) the household's shared baby photo. */
+  setBabyPhoto(householdId: string, photo: string): Promise<void>
   /**
    * Changes after `since` (0 for everything), oldest first, with the number to ask from next time. At most `limit` come
    * back; `more` says to ask again from `seq`.
@@ -123,6 +128,10 @@ const GET_SETTING_SQL = 'SELECT value FROM household_setting WHERE household_id 
 // Compare-and-swap: writes only while the stored value is still the one read.
 const SWAP_SETTING_SQL = 'UPDATE household_setting SET value = ?, updated_at = ? WHERE household_id = ? AND key = ? AND value = ?'
 const LIST_HOUSEHOLD_SETTINGS_SQL = 'SELECT key, value FROM household_setting WHERE household_id = ? ORDER BY key'
+const GET_PHOTO_SQL = 'SELECT photo FROM household_photo WHERE household_id = ?'
+const SET_PHOTO_SQL = `INSERT INTO household_photo (household_id, photo, updated_at) VALUES (?, ?, ?)
+  ON CONFLICT (household_id) DO UPDATE SET photo = excluded.photo, updated_at = excluded.updated_at`
+const DELETE_PHOTO_SQL = 'DELETE FROM household_photo WHERE household_id = ?'
 
 const TOKEN_OWNER_SQL ='SELECT user_id FROM entitlement WHERE purchase_token = ?'
 const UPSERT_ENTITLEMENT_SQL = `INSERT INTO entitlement (user_id, product_id, purchase_token, state, expires_at, auto_renewing, updated_at)
@@ -142,6 +151,7 @@ const FORGET_USER_SQL = [
 const FORGET_HOUSEHOLD_SQL = [
   'DELETE FROM event WHERE household_id = ?',
   'DELETE FROM household_setting WHERE household_id = ?',
+  'DELETE FROM household_photo WHERE household_id = ?',
   'DELETE FROM invite WHERE household_id = ?',
   'DELETE FROM household WHERE id = ?',
 ]
@@ -200,6 +210,14 @@ const MIGRATIONS: string[][] = [
       state TEXT NOT NULL,
       expires_at INTEGER NOT NULL,
       auto_renewing INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+  ],
+  [
+    // docs/PLAN_PHOTOS.md. One shared baby photo per household (small centre-cropped JPEG data URL).
+    `CREATE TABLE household_photo (
+      household_id TEXT PRIMARY KEY REFERENCES household(id),
+      photo TEXT NOT NULL,
       updated_at INTEGER NOT NULL
     )`,
   ],
@@ -452,6 +470,20 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
       return rows
         .map((r) => ({ key: text(r.key) as SharedSetting['key'], value: text(r.value) }))
         .filter((s) => !overLimit.has(s.key))
+    },
+
+    async getBabyPhoto(householdId) {
+      const { rows } = await db.execute({ sql: GET_PHOTO_SQL, args: [householdId] })
+      return rows[0] ? text(rows[0].photo) : undefined
+    },
+
+    async setBabyPhoto(householdId, photo) {
+      const valid = PhotoSetting.parse(photo)
+      if (!valid) {
+        await db.execute({ sql: DELETE_PHOTO_SQL, args: [householdId] })
+        return
+      }
+      await db.execute({ sql: SET_PHOTO_SQL, args: [householdId, valid, now()] })
     },
 
     async changesSince(householdId, since, limit = 500) {

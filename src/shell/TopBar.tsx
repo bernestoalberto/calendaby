@@ -19,12 +19,12 @@ const PAGE_NAMES: Record<Tab, string> = {
 const LOG_TAB: Tab = 'log'
 const LOG_LABEL = PAGE_NAMES[LOG_TAB]
 
-export function TopBar({ theme, baby, age, caregiver, tab, onOpenProfile, onOpenLog }: Readonly<TopBarProps>) {
+export function TopBar({ theme, baby, babyPhoto, age, caregiver, caregiverPhoto, tab, onOpenProfile, onOpenLog }: Readonly<TopBarProps>) {
   return (
     <header className="topbar" {...sectionProps(theme, 'topbar')}>
       <div className="topbar-left">
         <span className="logo" aria-hidden="true">
-          <LogoIcon />
+          {babyPhoto ? <img className="baby-avatar" src={babyPhoto} alt="" /> : <LogoIcon />}
         </span>
         <button type="button" className="baby-switch" onClick={onOpenProfile} aria-label="Baby profile">
           <b>
@@ -45,7 +45,7 @@ export function TopBar({ theme, baby, age, caregiver, tab, onOpenProfile, onOpen
           <PlusIcon />
         </button>
         <button type="button" className="avatar" aria-label={`Caregiver: ${caregiver}`} onClick={onOpenProfile}>
-          {caregiver.slice(0, 1).toUpperCase()}
+          {caregiverPhoto ? <img className="avatar-img" src={caregiverPhoto} alt="" /> : caregiver.slice(0, 1).toUpperCase()}
         </button>
       </div>
     </header>

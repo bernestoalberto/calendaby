@@ -1,6 +1,7 @@
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { BabyEvent } from '../src/domain/events.js'
+import { PhotoSetting } from '../src/domain/photo.js'
 import { LEGACY_SHARED_KEYS, SettingChange } from '../src/domain/sharedSettings.js'
 import { HouseholdError, type SharedStore } from './household.js'
 import type { RouteContext } from './sharing.model.js'
@@ -177,4 +178,13 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
       return { household: householdId, settings: settings.filter((s) => allowed.has(s.key)) }
     },
   )
+
+  route('getBabyPhoto', z.strictObject({}), async ({ store, householdId }) => ({
+    photo: (await store.getBabyPhoto(householdId)) ?? '',
+  }))
+
+  route('setBabyPhoto', z.strictObject({ photo: PhotoSetting }), async ({ store, householdId }, { photo }) => {
+    await store.setBabyPhoto(householdId, photo)
+    return { ok: true }
+  })
 }

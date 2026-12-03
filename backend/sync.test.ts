@@ -440,5 +440,33 @@ describe('two phones, two accounts, one household', () => {
     expect((await mom.pendingSettings()).changes).toEqual([])
     expect(await mom.getSetting('dayStart')).toBe('25:00')
   })
+
+  it('shares the baby photo across the household and rejects invalid or outsider writes', async () => {
+    const photo1 = 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='
+    const photo2 = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ=='
+    const mom = await phone()
+    const dad = await phone()
+    const gran = await phone()
+
+    await join(callAs('tok_mom'), callAs('tok_dad'), 'Dad')
+    await mom.setSetting('babyPhoto', photo1)
+    await syncOnce(mom, callAs('tok_mom'))
+
+    const dadSync = await syncOnce(dad, callAs('tok_dad'))
+    expect(dadSync.settingsChanged).toBe(true)
+    expect(await dad.getSetting('babyPhoto')).toBe(photo1)
+
+    // Outsider cannot read or overwrite the family's photo.
+    await syncOnce(gran, callAs('tok_gran'))
+    expect(await gran.getSetting('babyPhoto')).toBeUndefined()
+
+    await dad.setSetting('babyPhoto', photo2)
+    await syncOnce(dad, callAs('tok_dad'))
+    await syncOnce(mom, callAs('tok_mom'))
+    expect(await mom.getSetting('babyPhoto')).toBe(photo2)
+
+    await expect(callAs('tok_mom')('setBabyPhoto', { photo: 'data:image/png;base64,abc' })).rejects.toThrow()
+    await expect(callAs('tok_mom')('setBabyPhoto', { photo: `data:image/jpeg;base64,${'A'.repeat(70_000)}` })).rejects.toThrow()
+  })
 })
 
