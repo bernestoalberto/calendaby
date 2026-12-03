@@ -4,7 +4,6 @@ import { z } from 'zod'
 export const CARD_IDS = [
   'sayIt',
   'logGap',
-  'quick',
   'feed',
   'diaper',
   'sleep',

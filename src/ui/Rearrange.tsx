@@ -6,7 +6,6 @@ import { ChevronDownIcon, ChevronUpIcon, GripIcon } from './icons'
 const NAMES: Record<CardId, string> = {
   sayIt: 'Say-it box',
   logGap: 'Log reminder',
-  quick: 'Quick buttons',
   feed: 'Last feed',
   diaper: 'Last diaper',
   sleep: 'Last sleep',

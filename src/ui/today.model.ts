@@ -13,7 +13,7 @@ import type { Checkup } from '../knowledge/checkups'
 import type { SpeechControl } from './speech.model'
 import type { Unit } from './time'
 
-type QuickKind = 'feed' | 'breast' | 'diaper' | 'med' | 'note' | 'pump' | 'activity'
+type QuickKind = 'feed' | 'breast' | 'diaper' | 'med' | 'note'
 
 export interface TodayProps {
   on: (feature: string) => boolean
@@ -67,13 +67,12 @@ export interface TodayProps {
 }
 
 export type SayItProps = Pick<TodayProps, 'text' | 'onText' | 'onSubmitText' | 'onAssistantText' | 'speech'>
-export type QuickCardProps = Pick<TodayProps, 'on' | 'asleep' | 'onQuick' | 'onToggleSleep'>
 export type LogGapCardProps = Pick<TodayProps, 'baby' | 'now' | 'onQuick'> & { gap: LogGap }
-export type FeedCardProps = Pick<TodayProps, 'lastFeed' | 'unit' | 'now'>
-export type DiaperCardProps = Pick<TodayProps, 'lastDiaper' | 'unit' | 'now'>
-export type SleepCardProps = Pick<TodayProps, 'asleep' | 'current' | 'lastDone' | 'now'>
-export type MedCardProps = Pick<TodayProps, 'lastMed' | 'unit' | 'now'>
-export type NapCardProps = Pick<TodayProps, 'asleep' | 'baby' | 'current' | 'forecast' | 'now'>
+export type FeedCardProps = Pick<TodayProps, 'lastFeed' | 'unit' | 'now' | 'onQuick'>
+export type DiaperCardProps = Pick<TodayProps, 'lastDiaper' | 'unit' | 'now' | 'onQuick'>
+export type SleepCardProps = Pick<TodayProps, 'asleep' | 'current' | 'lastDone' | 'now' | 'onToggleSleep'>
+export type MedCardProps = Pick<TodayProps, 'lastMed' | 'unit' | 'now' | 'onQuick'>
+export type NapCardProps = Pick<TodayProps, 'asleep' | 'baby' | 'current' | 'forecast' | 'now' | 'onToggleSleep'>
 export type SleepIssuesProps = Pick<TodayProps, 'sleepIssues' | 'onReviewSleep'>
 export type GrowthCardProps = Pick<TodayProps, 'growth' | 'onGrowth'>
 export type VaccineCardProps = Pick<TodayProps, 'lastVaccine' | 'onVaccines'>
@@ -81,21 +80,38 @@ export type TotalsCardProps = Pick<TodayProps, 'on' | 'day' | 'unit' | 'sleepGoa
 export type ComingUpProps = Pick<TodayProps, 'on' | 'baby' | 'now' | 'outlook' | 'checkup' | 'onAsk'>
 export type HandoffCardProps = Pick<TodayProps, 'on' | 'brief' | 'onShareHandoff' | 'onAsk'>
 
-export interface QuickRowProps {
-  children: ReactNode
-}
+/** The colour of a card's logo; each is a `.round-icon` class. */
+type CardTone = 'feed' | 'diaper' | 'sleep' | 'lilac' | 'oat'
 
-export interface QuickButtonProps {
-  className: string
-  icon: ReactNode
+/** A button at the foot of a card. */
+export interface CardAction {
   label: string
+  /** The accessible name, when the visible label repeats on another card; it starts with that label. */
+  name?: string
+  icon?: ReactNode
   onClick: () => void
 }
 
-/** Whether the quick row has options hidden to either side. */
-export interface ScrollEdges {
-  prev: boolean
-  next: boolean
+/** The card a Sleep or Wake button sits on, as said in its accessible name. */
+export type SleepSource = 'last sleep' | 'next nap'
+
+/** The shell every Today card shares. */
+export interface TodayCardProps {
+  tone: CardTone
+  icon: ReactNode
+  title: string
+  badge?: ReactNode
+  className?: string
+  /** The parent's look for this section, from `useSection`. */
+  section?: Record<string, unknown>
+  role?: 'alert'
+  /** Names the card when the title alone would not. */
+  label?: string
+  /** Read out politely when the card appears or changes. */
+  live?: boolean
+  children?: ReactNode
+  /** `false` stands for an action that is switched off. */
+  actions?: readonly (CardAction | false)[]
 }
 
 /** The big line and the small line under it on a "Last ..." card. */
@@ -104,11 +120,8 @@ export interface LastText {
   detail: string
 }
 
-export interface LastCardProps extends LastText {
-  icon: ReactNode
+export interface LastCardProps extends LastText, Pick<TodayCardProps, 'icon' | 'title' | 'badge' | 'actions'> {
   tone: 'feed' | 'diaper' | 'sleep' | 'med'
-  badge: ReactNode
-  label: string
 }
 
 export interface TotalTileProps {
@@ -122,7 +135,7 @@ export interface BadgeText {
   text: string
 }
 
-export interface PredictedNapProps {
+interface PredictedNapProps {
   /** Minutes to the predicted nap, negative once it has passed. */
   left: number
   /** How far through the wake window the baby is, 0 to 1. */
@@ -132,6 +145,9 @@ export interface PredictedNapProps {
   wakeWindowMin: number
 }
 
+/** The predicted nap card: the prediction and the buttons at its foot. */
+export type PredictedNapCardProps = PredictedNapProps & { actions: CardAction[] }
+
 /** What the nap card has to say. */
 export type NapView =
   | { kind: 'sleeping'; since: number; wakeWindowMin?: number }
@@ -139,12 +155,7 @@ export type NapView =
   | { kind: 'overdue'; awakeSince: number; wakeWindowMin: number }
   | (PredictedNapProps & { kind: 'predicted' })
 
-export interface NapShellProps {
-  icon: ReactNode
-  title: string
-  badge: ReactNode
-  children: ReactNode
-}
+export type NapShellProps = Pick<TodayCardProps, 'tone' | 'icon' | 'title' | 'badge' | 'children' | 'actions'>
 
 export interface InsightRowProps {
   title: ReactNode

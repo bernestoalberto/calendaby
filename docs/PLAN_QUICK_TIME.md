@@ -1,6 +1,6 @@
 # Plan: fewer taps to set a time, and standard Today cards
 
-Checked against the code on 2026-12-02. Commit 1 is built with the default for each open decision; commit 2 is not.
+Checked against the code on 2026-12-02. Commit 1 is built with the default for each open decision and is in. Commit 2 is built; unit tests and the build pass, but the full browser run has not been confirmed yet. The owner has not committed it yet, and neither has been tried on a phone.
 
 ## Why
 Setting a time takes too many taps. On Log it is "Adjust Time", the field, a date and a time. Most corrections are "a few minutes ago" or "earlier today", so the date should not need picking.

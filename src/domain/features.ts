@@ -12,7 +12,6 @@ export const DEFAULT_FEATURES: (Omit<FeatureRow, 'enabled'> & { off?: boolean })
   { id: 'napForecast', label: 'Next nap prediction', hint: 'The nap card on Today', group: 'Today' },
   { id: 'insights', label: 'Coming up & tonight', hint: 'Next nap, feed and bedtime with time ranges', group: 'Today' },
   { id: 'freeText', label: 'Type or speak to log', hint: 'The "say it" box on Today', group: 'Today' },
-  { id: 'lastCards', label: 'Last sleep, feed, diaper, medicine', hint: 'The four summary cards on Today', group: 'Today' },
   { id: 'totals', label: 'Totals for today', hint: 'Sleep goal, feeds and diapers', group: 'Today' },
   { id: 'handoff', label: 'Handoff brief', hint: 'The card on Today and the Profile button', group: 'Today' },
   { id: 'activities', label: 'Tummy time & activities', hint: 'Tummy time, bath and play logging and totals', group: 'Log' },

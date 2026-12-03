@@ -62,7 +62,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 15
+const SCHEMA_VERSION = 16
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -116,6 +116,9 @@ const LIST_TABLES_SQL = "SELECT name FROM sqlite_master WHERE type = 'table' AND
 const dropTableSql = (name: string) => `DROP TABLE IF EXISTS "${name.replaceAll('"', '""')}"`
 
 const sqlText = (v: string) => `'${v.replaceAll("'", "''")}'`
+
+// The Last cards became the way to log, so the switch that could hide them goes.
+const RETIRE_LAST_CARDS_SWITCH_SQL = "DELETE FROM features WHERE id = 'lastCards'"
 
 const MIGRATIONS: Record<number, string[]> = {
   1: [
@@ -247,6 +250,7 @@ const MIGRATIONS: Record<number, string[]> = {
       sort INTEGER NOT NULL
     )`,
   ],
+  16: [RETIRE_LAST_CARDS_SWITCH_SQL],
 }
 
 const LIST_VACCINE_TYPES_SQL = 'SELECT id, label FROM vaccine_type ORDER BY sort, label'

@@ -5,7 +5,6 @@ import { GrowthSummaryCard, SleepIssuesCard, VaccineSummaryCard } from './Health
 import { InsightCards } from './InsightCards'
 import { LastDiaperCard, LastFeedCard, LastMedCard, LastSleepCard } from './LastCards'
 import { NapCard } from './NapCard'
-import { QuickCard } from './QuickCard'
 import { Rearrange } from './Rearrange'
 import { SayItCard } from './SayItCard'
 import { HandoffCard, LogGapCard } from './TipCards'
@@ -17,7 +16,6 @@ import { TotalsCard } from './TotalsCard'
 const CARDS: Record<CardId, (p: TodayProps) => ReactNode> = {
   sayIt: (p) => <SayItCard {...p} />,
   logGap: (p) => p.logGap && <LogGapCard {...p} gap={p.logGap} />,
-  quick: (p) => <QuickCard {...p} />,
   feed: (p) => <LastFeedCard {...p} />,
   diaper: (p) => <LastDiaperCard {...p} />,
   sleep: (p) => <LastSleepCard {...p} />,

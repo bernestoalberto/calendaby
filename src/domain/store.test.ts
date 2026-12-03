@@ -517,6 +517,23 @@ describe('seeding', () => {
     expect((await upgraded.listFeatures()).find((f) => f.id === 'timeline')?.enabled).toBe(false)
   })
 
+  it('removes the switch that hid the Last cards from a phone that has it, since they are now the way to log', async () => {
+    const driver = new NodeSqlDriver()
+    await SqliteEventStore.open(driver)
+    driver.db.exec(
+      "INSERT OR REPLACE INTO features (id, label, hint, grp, sort, enabled) VALUES ('lastCards', 'Last cards', 'The four summary cards', 'Today', 3, 0); PRAGMA user_version = 15",
+    )
+    const upgraded = await SqliteEventStore.open(driver)
+    const ids = (await upgraded.listFeatures()).map((f) => f.id)
+    expect(ids).not.toContain('lastCards')
+    expect(ids).toContain('totals')
+  })
+
+  it('does not give a fresh phone a switch for the Last cards', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    expect((await store.listFeatures()).map((f) => f.id)).not.toContain('lastCards')
+  })
+
   it('opens like a fresh install after everything is wiped', async () => {
     const driver = new NodeSqlDriver()
     const store = await SqliteEventStore.open(driver)

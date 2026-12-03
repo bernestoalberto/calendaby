@@ -563,29 +563,8 @@ main {
 
 /* Today */
 .nap {
-  padding: 24px;
   background: var(--nap-gradient);
   box-shadow: var(--shadow-up);
-}
-
-.nap-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.nap-head h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 22px;
-  font-weight: 600;
-}
-
-.nap-head svg {
-  color: var(--primary-2);
 }
 
 .nap-body {
@@ -668,118 +647,6 @@ main {
 
 .nap-foot svg {
   color: var(--sage-text);
-}
-
-.quick-carousel {
-  position: relative;
-}
-
-[data-sec='quick'] {
-  min-width: 0;
-}
-
-.quick-row {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
-  scrollbar-width: none;
-}
-
-.quick-row::-webkit-scrollbar {
-  display: none;
-}
-
-.quick {
-  flex: 0 0 calc((100% - 32px) / 4.5);
-  scroll-snap-align: start;
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.quick > span {
-  display: grid;
-  place-items: center;
-  width: 58px;
-  height: 58px;
-  border-radius: var(--r-round);
-  transition: transform 0.12s;
-}
-
-.quick:active > span {
-  transform: scale(0.94);
-}
-
-.quick.sleep > span {
-  background: var(--sleep);
-  color: var(--on-sleep);
-}
-
-.quick.sleep.on > span {
-  box-shadow: inset 0 0 0 2px var(--sleep-mark);
-}
-
-.quick.diaper > span {
-  background: var(--diaper);
-  color: var(--on-diaper);
-}
-
-.quick.feed > span,
-.quick.breast > span {
-  background: var(--feed);
-  color: var(--on-feed);
-}
-
-.quick.note > span {
-  background: var(--surface-high);
-  color: var(--primary);
-}
-
-.quick.med > span {
-  background: var(--surface-high);
-  color: var(--danger);
-}
-
-.quick.pump > span,
-.quick.activity > span {
-  background: var(--lilac);
-  color: var(--primary);
-}
-
-.quick-arrow {
-  display: none;
-  position: absolute;
-  top: 15px;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: var(--r-round);
-  background: var(--surface);
-  color: var(--primary);
-  box-shadow: var(--shadow-up);
-}
-
-.quick-arrow.prev {
-  left: -6px;
-}
-
-.quick-arrow.next {
-  right: -6px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .quick-arrow {
-    display: grid;
-  }
 }
 
 .composer {
@@ -916,22 +783,118 @@ main {
   white-space: nowrap;
 }
 
-.last {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-}
-
-.last-top {
+/* Today's cards: logo and title, body, then the actions pinned to the foot, whatever the card is about. */
+.today-card {
+  /* What the buttons are filled with; cards that are filled themselves make it the plain surface. */
+  --chip: var(--surface-low);
+  container-type: inline-size;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
 }
 
-.last-label {
+.today-card p {
+  margin: 0;
+}
+
+.card-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.card-badge {
+  justify-self: end;
+  text-align: center;
+}
+
+.card-badge .badge {
+  white-space: normal;
+  text-wrap: balance;
+}
+
+/* A half-width card puts the badge beside the logo and the title under both. */
+@container (width < 220px) {
+  .card-top {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .card-title {
+    grid-area: 2 / 1 / auto / -1;
+  }
+
+  .card-badge {
+    grid-area: 1 / 2;
+  }
+}
+
+/* The narrowest phones have no room beside the logo. */
+@container (width < 120px) {
+  .card-badge {
+    grid-area: 3 / 1 / auto / -1;
+    justify-self: start;
+  }
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: auto;
+}
+
+.card-action {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--chip);
   font-size: 14px;
-  color: var(--text-2);
+  font-weight: 600;
+}
+
+.tip,
+.insight,
+.nap,
+.today-card[data-look] {
+  --chip: var(--surface);
+}
+
+/* The logo goes neutral too where the card is already its colour. */
+.tip .card-logo,
+.insight .card-logo,
+[data-look] .card-logo {
+  background: var(--surface);
+}
+
+[data-look='solid'] .card-logo {
+  color: var(--primary);
+}
+
+.card-lead {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.last-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
 }
 
 .last strong {
@@ -939,6 +902,7 @@ main {
   font-weight: 600;
   line-height: 30px;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .last-detail {
@@ -951,31 +915,30 @@ main {
 
 /* The Last cards are filled with their kind's colour; what sits on them goes neutral so it still reads. */
 .card.last.feed {
+  --chip: var(--surface);
   background: var(--feed);
   color: var(--on-feed);
 }
 
 .card.last.diaper {
+  --chip: var(--surface);
   background: var(--diaper);
   color: var(--on-diaper);
 }
 
 .card.last.sleep {
+  --chip: var(--surface);
   background: var(--sleep);
   color: var(--on-sleep);
 }
 
-.card.last:not(.med) :is(.last-label, .last-detail) {
+.card.last:not(.med) .last-detail {
   color: inherit;
 }
 
 .card.last:not(.med) :is(.round-icon, .badge) {
   background: var(--surface);
   color: var(--text);
-}
-
-.totals h3 {
-  font-size: 22px;
 }
 
 .ring-glyph {
@@ -1005,7 +968,7 @@ main {
 
 .progress {
   height: 10px;
-  margin: 8px 0 16px;
+  margin: 0;
   border-radius: var(--r-pill);
   background: var(--surface-high);
   overflow: hidden;
@@ -1093,40 +1056,8 @@ ul.mini-tiles {
 }
 
 .tip {
-  display: flex;
-  gap: 14px;
   background: var(--surface-mid);
   box-shadow: none;
-}
-
-.tip-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-round);
-  background: var(--lilac);
-  color: var(--primary);
-}
-
-.tip h3 {
-  margin: 2px 0 6px;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 26px;
-}
-
-.tip ul {
-  margin: 0 0 10px;
-  padding-left: 18px;
-  color: var(--text-2);
-  font-size: 14px;
-}
-
-.tip-actions {
-  display: flex;
-  gap: 20px;
 }
 
 .link.strong {
@@ -1770,10 +1701,6 @@ button.insight-row {
   gap: 6px;
 }
 
-.insight .link.muted {
-  color: var(--text-2);
-}
-
 .insight .fine {
   margin-top: 8px;
   font-size: 12px;
@@ -2273,15 +2200,9 @@ main:focus {
 }
 
 /* Sections that are not boxes by default need a frame before a fill can show. */
-[data-sec='quick'][data-look],
 [data-sec='topbar'][data-look],
 [data-sec='nav'][data-look] {
   padding-inline: 12px;
-}
-
-[data-sec='quick'][data-look] {
-  padding-block: 12px;
-  border-radius: var(--r-card);
 }
 
 .nav[data-look] {

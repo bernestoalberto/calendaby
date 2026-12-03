@@ -1,24 +1,21 @@
 import { formatMinutes } from '../domain/summary'
-import { BottleIcon, ChevronRightIcon, DiaperIcon, FaceIcon, MoonIcon, PumpIcon } from './icons'
+import { BottleIcon, DiaperIcon, FaceIcon, MoonIcon, PumpIcon } from './icons'
 import { useSection } from './themeContext'
 import { formatAmount } from './time'
 import type { TotalsCardProps, TotalTileProps } from './today.model'
+import { TodayCard } from './TodayCard'
 
 export function TotalsCard({ on, day, unit, sleepGoalHours, sleepGoalNote, onFullStats }: Readonly<TotalsCardProps>) {
   const sec = useSection('totals')
   return (
-    <section className="card totals" {...sec}>
-      <div className="card-head">
-        <h3>
-          <span className="ring-glyph" aria-hidden="true" />
-          {"Today's Totals"}
-        </h3>
-        {on('analytics') && (
-          <button type="button" className="link" onClick={onFullStats}>
-            Full stats <ChevronRightIcon width={16} height={16} />
-          </button>
-        )}
-      </div>
+    <TodayCard
+      className="totals"
+      tone="lilac"
+      icon={<span className="ring-glyph" />}
+      title="Today's Totals"
+      section={sec}
+      actions={[on('analytics') && { label: 'Full stats', onClick: onFullStats }]}
+    >
       <div className="mini-tiles">
         <TotalTile icon={<BottleIcon />} label="Feeds">
           <b>{day.feedMl ? formatAmount(day.feedMl, unit) : day.feeds}</b>
@@ -48,7 +45,7 @@ export function TotalsCard({ on, day, unit, sleepGoalHours, sleepGoalNote, onFul
       </div>
       {sleepGoalNote && <p className="muted small">{sleepGoalNote}</p>}
       <progress className="progress" aria-label="Sleep toward the daily goal" max={sleepGoalHours * 60} value={day.sleepMinutes} />
-    </section>
+    </TodayCard>
   )
 }
 

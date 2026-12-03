@@ -77,10 +77,10 @@ Where this section and the text above differ, the difference is listed under "Op
 ## Progress
 | Step | State |
 |---|---|
-| Decision 5: agent events | Code and test written, not committed. `npm run check` passes (56 files, 432 tests, 2026-12-02). Still to do: in STATUS, say each agent call now loads the events into a log of its own. |
-| Decision 8: appointments | Built and tested, not committed. The new tests failed before the change. |
-| Phase 2 | Partly built: Say-it on top, status pill gone, rearranging (`quick` is a movable card for now). Left: tap a card to log, remove the quick row, retire `lastCards`, new screenshots. |
-| Phase 1 | Built and tested 2026-12-02. Not tried on a phone. |
+| Decision 5: agent events | Done, in `7890622`. |
+| Decision 8: appointments | Done, in `7890622`. |
+| Phase 2 | Built 2026-12-02: Say-it on top, status pill gone, rearranging, and (through `PLAN_QUICK_TIME.md` commit 2) the quick row removed, `lastCards` retired (schema v16), new screenshots. Cards are not buttons: their own buttons log, which replaces "tap a card to log", and Last Feed has Bottle and Breast, which replaces decision 7. Unit tests and the build pass; the full browser run has not been confirmed yet. Not committed yet; not tried on a phone or with TalkBack. |
+| Phase 1 | Done, in `721cc1a`. Not tried on a phone. |
 | Phases 3 to 5 | Not started |
 
 ## Baseline

@@ -7,7 +7,6 @@ export const CORNERS_ONLY: ReadonlySet<string> = new Set(['last'])
 export const SECTIONS = [
   { id: 'topbar', label: 'Top bar', hint: 'Baby name and avatar' },
   { id: 'nap', label: 'Next nap card', hint: 'Prediction and ring' },
-  { id: 'quick', label: 'Quick buttons', hint: 'Sleep, diaper, feed, meds, note' },
   { id: 'composer', label: 'Say-it box', hint: 'Type or speak to log' },
   { id: 'last', label: 'Last sleep / feed / diaper cards', hint: 'The summary cards' },
   { id: 'totals', label: "Today's totals", hint: 'Sleep goal, feeds and diapers' },

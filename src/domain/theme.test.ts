@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_THEME, parseTheme, readableAccent, sectionVars, Theme, themeVars } from './theme'
+import { DEFAULT_THEME, parseTheme, readableAccent, SECTIONS, sectionVars, Theme, themeVars } from './theme'
 
 describe('parseTheme', () => {
   it('gives the shipped look when nothing is stored or the value is unreadable', () => {
@@ -59,8 +59,8 @@ describe('sectionVars', () => {
   })
 
   it('lets a round section sit inside a sharp page', () => {
-    const t = Theme.parse({ shape: 'sharp', sections: { quick: { shape: 'round' } } })
-    expect(sectionVars(t, 'quick').style['--r-round']).toBe('50%')
+    const t = Theme.parse({ shape: 'sharp', sections: { totals: { shape: 'round' } } })
+    expect(sectionVars(t, 'totals').style['--r-round']).toBe('50%')
   })
 })
 
@@ -69,6 +69,13 @@ describe('the page background', () => {
     expect(DEFAULT_THEME.background).toBe('gingham')
     expect(parseTheme(JSON.stringify({ background: 'stripes' })).background).toBe('gingham')
     expect(themeVars(Theme.parse({ background: 'plain' })).attrs).toEqual({ 'data-bg': 'plain' })
+  })
+})
+
+describe('a section the app no longer has', () => {
+  it('is dropped from a stored theme', () => {
+    expect(parseTheme(JSON.stringify({ sections: { quick: { shape: 'sharp' } } })).sections).toEqual({})
+    expect(SECTIONS.map((s) => s.id)).not.toContain('quick')
   })
 })
 

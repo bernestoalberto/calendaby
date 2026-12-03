@@ -5,6 +5,7 @@ import { clock } from './kinds'
 import { useSection } from './themeContext'
 import type { ComingUpProps, InsightRowProps } from './today.model'
 import { checkupNote, shortDate, tonightFor } from './todayRules'
+import { TodayCard } from './TodayCard'
 
 // Three items at most and advice behind a tap, so the screen stays calm.
 export function ComingUpCard({ on, baby, now, outlook, checkup, onAsk }: Readonly<ComingUpProps>) {
@@ -14,12 +15,19 @@ export function ComingUpCard({ on, baby, now, outlook, checkup, onAsk }: Readonl
   const tonight = tonightFor({ now, outlook })
   const toggle = (id: string) => setOpen(open === id ? undefined : id)
   return (
-    <section className="card insight" {...sec}>
-      <div className="card-head">
-        <h3>
-          <SparkIcon width={20} height={20} /> Coming up
-        </h3>
-      </div>
+    <TodayCard
+      className="insight"
+      tone="lilac"
+      icon={<SparkIcon />}
+      title="Coming up"
+      section={sec}
+      actions={[
+        on('agent') && {
+          label: 'Ask the coach',
+          onClick: () => onAsk(`Predict the rest of ${baby}'s day and give me advice based on recent sleep, feeding, and diaper logs.`),
+        },
+      ]}
+    >
       <div className="stack">
         {items.map((item) => (
           <InsightRow
@@ -49,18 +57,7 @@ export function ComingUpCard({ on, baby, now, outlook, checkup, onAsk }: Readonl
         )}
       </div>
       {items.some((i) => i.basis !== 'own') && <p className="fine">Typical ranges for age, not medical advice. Confirm with your pediatrician.</p>}
-      {on('agent') && (
-        <div className="tip-actions">
-          <button
-            type="button"
-            className="link muted"
-            onClick={() => onAsk(`Predict the rest of ${baby}'s day and give me advice based on recent sleep, feeding, and diaper logs.`)}
-          >
-            Ask the coach
-          </button>
-        </div>
-      )}
-    </section>
+    </TodayCard>
   )
 }
 

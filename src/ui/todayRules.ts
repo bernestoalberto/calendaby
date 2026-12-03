@@ -2,7 +2,7 @@ import type { CardId } from '../domain/cardOrder'
 import type { BabyEvent } from '../domain/events'
 import { clock, eventDetail } from './kinds'
 import { duration, formatAmount, type Unit } from './time'
-import type { BadgeText, LastText, NapCardProps, NapView, TodayProps } from './today.model'
+import type { BadgeText, CardAction, LastText, NapCardProps, NapView, SleepSource, TodayProps } from './today.model'
 
 const NOTHING = '—'
 
@@ -42,7 +42,13 @@ export function lastMedText(med: BabyEvent | undefined, unit: Unit): LastText {
   return { value, detail: `${clock(med.at)} • ${eventDetail(med, unit)}` }
 }
 
-export function napView(p: Omit<NapCardProps, 'baby'>): NapView {
+/** Sleep or Wake, whichever comes next; it opens the sheet that asks when. */
+export function sleepAction(asleep: boolean, onToggleSleep: () => void, card: SleepSource): CardAction {
+  const label = asleep ? 'Wake' : 'Sleep'
+  return { label, name: `${label}, from ${card}`, onClick: onToggleSleep }
+}
+
+export function napView(p: Pick<NapCardProps, 'asleep' | 'current' | 'forecast' | 'now'>): NapView {
   const f = p.forecast
   if (p.asleep && p.current) return { kind: 'sleeping', since: p.current.start, wakeWindowMin: f?.wakeWindowMin }
   if (f?.nextNapAt === undefined || f.awakeSince === undefined) return { kind: 'learning' }
@@ -71,11 +77,11 @@ function hasComingUp(p: Pick<TodayProps, 'now' | 'outlook' | 'checkup'>) {
 const SHOWN: Record<CardId, (p: TodayProps) => boolean> = {
   sayIt: (p) => p.on('freeText'),
   logGap: (p) => Boolean(p.logGap),
-  quick: () => true,
-  feed: (p) => p.on('lastCards'),
-  diaper: (p) => p.on('lastCards'),
-  sleep: (p) => p.on('lastCards'),
-  med: (p) => p.on('lastCards'),
+  // Always there: these cards are the way to log.
+  feed: () => true,
+  diaper: () => true,
+  sleep: () => true,
+  med: () => true,
   nap: (p) => p.on('napForecast'),
   insights: (p) => p.on('aiInsights') && p.insights.length > 0,
   sleepIssues: (p) => p.sleepIssues.length > 0,
@@ -89,12 +95,6 @@ const SHOWN: Record<CardId, (p: TodayProps) => boolean> = {
 /** The cards that have something to show, in the parent's order. */
 export function visibleCards(p: TodayProps): Set<CardId> {
   return new Set(p.order.filter((id) => SHOWN[id](p)))
-}
-
-/** Which way an arrow key moves along the quick row; undefined for any other key. */
-export function quickStep(key: string): 1 | -1 | undefined {
-  if (key === 'ArrowRight') return 1
-  return key === 'ArrowLeft' ? -1 : undefined
 }
 
 export function checkupNote(vaccines: readonly string[]): string {

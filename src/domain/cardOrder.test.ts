@@ -13,6 +13,11 @@ describe('parseCardOrder', () => {
     expect(parseCardOrder(JSON.stringify(['gone', ...reversed, reversed[0]]))).toEqual(reversed)
   })
 
+  it('drops the quick row that an older version stored', () => {
+    expect(parseCardOrder(JSON.stringify(['sayIt', 'quick', 'handoff']))).not.toContain('quick')
+    expect(CARD_IDS).not.toContain('quick')
+  })
+
   it('puts a card the stored order has never seen after its usual neighbour', () => {
     const without = CARD_IDS.filter((id) => id !== 'med' && id !== 'sayIt')
     const order = parseCardOrder(JSON.stringify([...without].reverse()))

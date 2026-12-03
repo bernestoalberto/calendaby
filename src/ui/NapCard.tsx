@@ -4,17 +4,19 @@ import { MoonIcon, SparkIcon } from './icons'
 import { clock } from './kinds'
 import { useSection } from './themeContext'
 import { duration } from './time'
-import type { NapCardProps, NapShellProps, PredictedNapProps } from './today.model'
-import { napBadge, napView } from './todayRules'
+import type { NapCardProps, NapShellProps, PredictedNapCardProps } from './today.model'
+import { napBadge, napView, sleepAction } from './todayRules'
+import { TodayCard } from './TodayCard'
 
 const RING_RADIUS = 44
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS
 
-export function NapCard({ asleep, baby, current, forecast, now }: Readonly<NapCardProps>) {
+export function NapCard({ asleep, baby, current, forecast, now, onToggleSleep }: Readonly<NapCardProps>) {
   const view = napView({ asleep, current, forecast, now })
+  const actions = [sleepAction(asleep, onToggleSleep, 'next nap')]
   if (view.kind === 'sleeping') {
     return (
-      <NapShell icon={<MoonIcon width={20} height={20} />} title="Sleeping" badge={<Badge tone="sage">Resting</Badge>}>
+      <NapShell tone="sleep" icon={<MoonIcon />} title="Sleeping" badge={<Badge tone="sage">Resting</Badge>} actions={actions}>
         <p className="nap-label">Asleep since {clock(view.since)}</p>
         <p className="nap-time">{duration(now - view.since)}</p>
         {view.wakeWindowMin !== undefined && <p className="nap-meta">Usual wake window: {formatMinutes(view.wakeWindowMin)}</p>}
@@ -23,7 +25,7 @@ export function NapCard({ asleep, baby, current, forecast, now }: Readonly<NapCa
   }
   if (view.kind === 'learning') {
     return (
-      <NapShell icon={<SparkIcon width={20} height={20} />} title="Next Nap" badge={<Badge tone="lilac">Learning</Badge>}>
+      <NapShell tone="lilac" icon={<SparkIcon />} title="Next Nap" badge={<Badge tone="lilac">Learning</Badge>} actions={actions}>
         <p className="nap-meta">
           Log a few naps and Calendaby will learn {baby}'s wake window and predict the next one. It uses only your own logs.
         </p>
@@ -32,7 +34,7 @@ export function NapCard({ asleep, baby, current, forecast, now }: Readonly<NapCa
   }
   if (view.kind === 'overdue') {
     return (
-      <NapShell icon={<SparkIcon width={20} height={20} />} title="Next Nap" badge={<Badge>Check logs</Badge>}>
+      <NapShell tone="lilac" icon={<SparkIcon />} title="Next Nap" badge={<Badge>Check logs</Badge>} actions={actions}>
         <p className="nap-label">Last sleep ended</p>
         <p className="nap-time">{clock(view.awakeSince)}</p>
         <p className="nap-meta">
@@ -42,14 +44,14 @@ export function NapCard({ asleep, baby, current, forecast, now }: Readonly<NapCa
       </NapShell>
     )
   }
-  return <PredictedNap {...view} />
+  return <PredictedNap {...view} actions={actions} />
 }
 
-function PredictedNap({ left, progress, nextNapAt, awakeSince, wakeWindowMin }: Readonly<PredictedNapProps>) {
+function PredictedNap({ left, progress, nextNapAt, awakeSince, wakeWindowMin, actions }: Readonly<PredictedNapCardProps>) {
   const badge = napBadge(left)
   const late = left < 0
   return (
-    <NapShell icon={<SparkIcon width={20} height={20} />} title="Next Nap" badge={<Badge tone={badge.tone}>{badge.text}</Badge>}>
+    <NapShell tone="lilac" icon={<SparkIcon />} title="Next Nap" badge={<Badge tone={badge.tone}>{badge.text}</Badge>} actions={actions}>
       <div className="nap-body">
         <div>
           <p className="nap-label">Predicted nap</p>
@@ -72,17 +74,11 @@ function PredictedNap({ left, progress, nextNapAt, awakeSince, wakeWindowMin }: 
   )
 }
 
-function NapShell({ icon, title, badge, children }: Readonly<NapShellProps>) {
+function NapShell({ children, ...card }: Readonly<NapShellProps>) {
   const sec = useSection('nap')
   return (
-    <section className="card nap" {...sec}>
-      <div className="nap-head">
-        <h3>
-          {icon} {title}
-        </h3>
-        {badge}
-      </div>
-      {children}
-    </section>
+    <TodayCard {...card} className="nap" section={sec}>
+      <div>{children}</div>
+    </TodayCard>
   )
 }

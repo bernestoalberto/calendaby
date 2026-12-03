@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseCardOrder } from '../domain/cardOrder'
 import type { BabyEvent } from '../domain/events'
 import type { TodayProps } from './today.model'
-import { checkupNote, lastDiaperText, lastFeedText, lastMedText, lastSleepText, napBadge, napView, quickStep, sleepBadge, tonightFor, visibleCards } from './todayRules'
+import { checkupNote, lastDiaperText, lastFeedText, lastMedText, lastSleepText, napBadge, napView, sleepBadge, tonightFor, visibleCards } from './todayRules'
 
 const EVENING = new Date(2026, 10, 20, 18, 40).getTime()
 const AFTERNOON = new Date(2026, 10, 20, 15, 0).getTime()
@@ -111,11 +111,11 @@ describe('tonightFor and visibleCards', () => {
   })
 
   it('leaves out cards with nothing to show', () => {
-    expect([...visibleCards(props({}))]).toEqual(['sayIt', 'quick', 'feed', 'diaper', 'sleep', 'med', 'nap', 'growth', 'vaccines', 'totals', 'handoff'])
+    expect([...visibleCards(props({}))]).toEqual(['sayIt', 'feed', 'diaper', 'sleep', 'med', 'nap', 'growth', 'vaccines', 'totals', 'handoff'])
   })
 
-  it('keeps only the quick row when every feature is off', () => {
-    expect([...visibleCards(props({ on: () => false }))]).toEqual(['quick'])
+  it('keeps the four cards that log even when every feature is off', () => {
+    expect([...visibleCards(props({ on: () => false }))]).toEqual(['feed', 'diaper', 'sleep', 'med'])
   })
 
   it('adds a card once it has something to say', () => {
@@ -131,11 +131,7 @@ describe('tonightFor and visibleCards', () => {
   })
 })
 
-describe('quickStep and checkupNote', () => {
-  it('moves on the side arrows only', () => {
-    expect([quickStep('ArrowRight'), quickStep('ArrowLeft'), quickStep('Enter')]).toEqual([1, -1, undefined])
-  })
-
+describe('checkupNote', () => {
   it('lists the vaccines or says none are due', () => {
     expect(checkupNote(['DTaP', 'Hib'])).toBe('Vaccines: DTaP, Hib')
     expect(checkupNote([])).toBe('Well-baby visit, no vaccines due')

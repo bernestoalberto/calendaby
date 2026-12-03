@@ -35,6 +35,7 @@ function featureRows(rows: typeof DEFAULT_FEATURES, firstSort: number): string[]
 }
 
 export const SEEDS: Seed[] = [
+  // Exception to "never edit a shipped seed": lastCards left DEFAULT_FEATURES (the Today cards are now the way to log, so they cannot be hidden); schema v16 deletes the stored row.
   {
     id: 'features-v1',
     since: 5,

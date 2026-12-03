@@ -47,11 +47,60 @@ const html = renderToStaticMarkup(createElement(Today, props))
 describe('Today markup', () => {
   it('draws the cards in the order given', () => {
     const drawn = [...html.matchAll(/data-card="(\w+)"/g)].map((m) => m[1])
-    expect(drawn).toEqual(['sayIt', 'logGap', 'quick', 'feed', 'diaper', 'sleep', 'med', 'nap', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff'])
+    expect(drawn).toEqual(['sayIt', 'logGap', 'feed', 'diaper', 'sleep', 'med', 'nap', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff'])
   })
 
-  it('names the quick row as a toolbar', () => {
-    expect(html).toContain('role="toolbar" aria-label="Quick log" tabindex="-1"')
+  it('has no quick-button row', () => {
+    expect(html).not.toContain('role="toolbar"')
+  })
+
+  const card = (id: string, markup = html) => markup.split(/(?=<div data-card=)/).find((part) => part.startsWith(`<div data-card="${id}"`)) ?? ''
+  const actions = (part: string) =>
+    [...(/<footer[^>]*>(.*)<\/footer>/.exec(part)?.[1] ?? '').matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1].replace(/<svg.*?<\/svg>/g, '').trim())
+
+  it('puts the buttons that log on the cards themselves', () => {
+    const ids = ['logGap', 'feed', 'diaper', 'sleep', 'med', 'nap', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff']
+    expect(Object.fromEntries(ids.map((id) => [id, actions(card(id))]))).toEqual({
+      logGap: ['Log a feed', 'Log a diaper', 'All quiet'],
+      feed: ['Bottle', 'Breast'],
+      diaper: ['Log diaper'],
+      sleep: ['Sleep'],
+      med: ['Log medicine'],
+      nap: ['Sleep'],
+      growth: ['Growth &amp; milestones'],
+      vaccines: ['Vaccination record'],
+      totals: ['Full stats'],
+      comingUp: ['Ask the coach'],
+      handoff: ['Share handoff', 'Ask the agent'],
+    })
+  })
+
+  it('says Wake on the Sleep and Next Nap cards while the baby sleeps', () => {
+    const asleep = renderToStaticMarkup(createElement(Today, { ...props, asleep: true, current: { start: NOW - 60_000 } }))
+    expect([actions(card('sleep', asleep)), actions(card('nap', asleep))]).toEqual([['Wake'], ['Wake']])
+    expect(card('sleep', asleep)).toContain('aria-label="Wake, from last sleep"')
+    expect(card('nap', asleep)).toContain('aria-label="Wake, from next nap"')
+  })
+
+  it('leaves out the footer when a card has nothing to do', () => {
+    const off = renderToStaticMarkup(createElement(Today, { ...props, on: (f: string) => f !== 'analytics' && f !== 'agent' }))
+    expect(card('totals', off)).not.toContain('<footer')
+    expect(card('comingUp', off)).not.toContain('<footer')
+    expect(actions(card('handoff', off))).toEqual(['Share handoff'])
+  })
+
+  it('offers Review for sleep problems and Got it on a note', () => {
+    const more = renderToStaticMarkup(
+      createElement(Today, {
+        ...props,
+        sleepIssues: [{ key: 'k', message: 'Two fell-asleeps' }] as ComponentProps<typeof Today>['sleepIssues'],
+        insights: [{ id: 'i', createdAt: NOW, topic: 'sleep', title: 'Naps', body: 'Longer naps.', sources: [] }],
+      }),
+    )
+    expect(actions(card('sleepIssues', more))).toEqual(['Review'])
+    expect(actions(card('insights', more))).toEqual(['Got it'])
+    expect(card('insights', more)).toContain('aria-label="Got it, Naps"')
+    expect(card('sleepIssues', more)).toMatch(/<section class="card today-card" role="alert" aria-labelledby=/)
   })
 
   it('shows the sleep goal as a native progress bar', () => {
@@ -60,6 +109,6 @@ describe('Today markup', () => {
 
   it('lists the growth readings and announces the reminder politely', () => {
     expect(html).toContain('<ul class="mini-tiles"><li>')
-    expect(html).toContain('<section class="card tip" aria-live="polite" aria-atomic="true">')
+    expect(card('logGap')).toContain('aria-live="polite" aria-atomic="true"')
   })
 })
