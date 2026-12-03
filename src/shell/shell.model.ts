@@ -1,0 +1,51 @@
+import type { HandoffBrief } from '../agents/handoff'
+import type { ActivityType } from '../domain/activities'
+import type { BabyEvent } from '../domain/events'
+import type { SleepPhase } from '../domain/sleepWhen'
+import type { Theme } from '../domain/theme'
+import type { Tab, Toast } from '../app.model'
+import type { SheetId } from '../state/appState.model'
+import type { EventEdit } from '../ui/EditSheet'
+import type { sleepContext } from '../ui/editDrafts'
+import type { Unit } from '../ui/time'
+
+export type TopBarProps = Readonly<{
+  theme: Theme
+  baby: string
+  age: string | undefined
+  caregiver: string
+  tab: Tab
+  onOpenProfile: () => void
+}>
+
+export type BottomNavProps = Readonly<{
+  theme: Theme
+  tab: Tab
+  on: (featureId: string) => boolean
+  onSelect: (tab: Tab) => void
+}>
+
+export type OverlaysProps = Readonly<{
+  toast: Toast | null
+  onUndo: (events: BabyEvent[]) => void
+  sleepPrompt: SleepPhase | null
+  baby: string
+  now: number
+  currentSleepStart: number | undefined
+  sleepAgoChoices: number[]
+  sleepLimitH: number
+  onPickSleepTime: (at: number) => void
+  onCloseSleepPrompt: () => void
+  editing: BabyEvent[] | null
+  unit: Unit
+  activityTypes: ActivityType[]
+  editPartner: ReturnType<typeof sleepContext>['partner']
+  editRunning: boolean
+  onSaveEdit: (edits: EventEdit[]) => Promise<string | undefined>
+  onCloseEdit: () => void
+  sheet: SheetId
+  onCloseSheet: () => void
+  caregiver: string
+  brief: HandoffBrief
+  onShareHandoff: () => void
+}>

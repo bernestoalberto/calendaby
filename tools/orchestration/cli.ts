@@ -6,7 +6,10 @@ import { HarnessTargetSchema, type HarnessTarget } from './compilers/compiler.mo
 import { checkDrift, compilePack } from './compilers/index.ts'
 import type { DomainPack } from './core/pack.model.ts'
 import { parsePack } from './core/validate.ts'
+import { runMemoryCli } from './memory/cli-memory.ts'
 import { generatePostgresSchema } from './memory/schema-gen.ts'
+
+const DEFAULT_MEMORY_PACK = 'packs/calendaby-dev/pack.json'
 
 const USAGE = [
   'Usage:',
@@ -14,7 +17,16 @@ const USAGE = [
   '  node tools/orchestration/cli.ts sql-gen --pack <path> [--out <dir>]',
   '  node tools/orchestration/cli.ts compile --pack <path> --target <claude-code|antigravity|generic-markdown> --out <dir>',
   '  node tools/orchestration/cli.ts check-drift --pack <path> --target <claude-code|antigravity|generic-markdown> --out <dir>',
+  '  node tools/orchestration/cli.ts memory <remember|recall|expire|seed-lessons> [--pack <path>] ...',
 ].join('\n')
+
+async function readProcessStdin(): Promise<string> {
+  const chunks: Buffer[] = []
+  for await (const chunk of process.stdin) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : (chunk as Buffer))
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
 
 const DEFAULT_IO: CliIo = {
   readFile: (p) => readFile(p, 'utf8'),
@@ -22,6 +34,7 @@ const DEFAULT_IO: CliIo = {
     await mkdir(dirname(p), { recursive: true })
     await writeFile(p, content, 'utf8')
   },
+  readStdin: readProcessStdin,
 }
 
 function readFlag(args: readonly string[], flag: string): string | undefined {
@@ -34,8 +47,9 @@ function readFlag(args: readonly string[], flag: string): string | undefined {
 async function loadPack(
   args: readonly string[],
   io: CliIo,
+  defaultPath?: string,
 ): Promise<{ ok: true; pack: DomainPack } | { ok: false; result: CliResult }> {
-  const packPath = readFlag(args, '--pack')
+  const packPath = readFlag(args, '--pack') ?? defaultPath
   if (!packPath) return { ok: false, result: { code: 2, output: `Missing --pack <path>.\n${USAGE}` } }
 
   let text: string
@@ -132,12 +146,19 @@ async function runCheckDrift(args: readonly string[], io: CliIo): Promise<CliRes
   return { code: 1, output: `Drift detected (${drift.drifted.length} file(s)):\n${lines.join('\n')}` }
 }
 
+async function runMemory(args: readonly string[], io: CliIo): Promise<CliResult> {
+  const loaded = await loadPack(args, io, DEFAULT_MEMORY_PACK)
+  if (!loaded.ok) return loaded.result
+  return runMemoryCli(loaded.pack, args, io)
+}
+
 export async function runCli(argv: readonly string[], io: CliIo = DEFAULT_IO): Promise<CliResult> {
   const [command, ...rest] = argv
   if (command === 'validate') return runValidate(rest, io)
   if (command === 'sql-gen') return runSqlGen(rest, io)
   if (command === 'compile') return runCompile(rest, io)
   if (command === 'check-drift') return runCheckDrift(rest, io)
+  if (command === 'memory') return runMemory(rest, io)
   return { code: 2, output: `Unknown command "${command ?? ''}".\n${USAGE}` }
 }
 

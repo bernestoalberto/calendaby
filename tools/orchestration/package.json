@@ -10,6 +10,7 @@
     "./core": "./core/validate.ts",
     "./core/model": "./core/pack.model.ts",
     "./memory": "./memory/in-memory-store.ts",
+    "./memory/postgres": "./memory/postgres-store.ts",
     "./memory/access": "./memory/access.ts",
     "./memory/schema-gen": "./memory/schema-gen.ts",
     "./compilers": "./compilers/index.ts",
@@ -22,10 +23,12 @@
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
+    "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
+    "@types/pg": "^8.23.1",
     "typescript": "~6.0.3"
   }
 }

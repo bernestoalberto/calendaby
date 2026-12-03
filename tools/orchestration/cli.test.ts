@@ -85,4 +85,43 @@ describe('cli validate', () => {
     assert.equal(dirty.code, 1)
     assert.match(dirty.output, /Drift detected/)
   })
+
+  it('handles memory remember, seed-lessons, and missing env gracefully via CLI', async () => {
+    const missingEnv = await runCli(['memory', 'recall', '--pack', 'pack.json', '--agent', 'lead', '--goal', '20261203-test'], {
+      readFile: () => Promise.resolve(VALID_JSON),
+      env: {},
+    })
+    assert.equal(missingEnv.code, 0)
+    assert.match(missingEnv.output, /MEMORY UNAVAILABLE/)
+
+    const inserted: unknown[][] = []
+    const res = await runCli(['memory', 'remember', '--pack', 'pack.json', '--agent', 'lead', '--goal', '20261203-test', '--kind', 'note'], {
+      readFile: () => Promise.resolve(VALID_JSON),
+      readStdin: () => Promise.resolve('Remember this lesson\n'),
+      env: { MINI_OPS_MEMORY_DB_URL_COORD: 'postgresql://mini_ops_coord:x@127.0.0.1:5439/mini_ops_memory' },
+      openDb: () =>
+        Promise.resolve({
+          query: (_sql, params) => {
+            inserted.push([...params])
+            return Promise.resolve({ rows: [], rowCount: 1 })
+          },
+          close: () => Promise.resolve(),
+        }),
+      embed: () => Promise.resolve([0.1, 0.2]),
+    })
+    assert.equal(res.code, 0)
+    assert.equal(res.output, 'Stored.')
+    assert.equal(inserted.length, 1)
+    assert.equal(inserted[0][5], 'Remember this lesson')
+
+    const health = await runCli(['memory', 'health', '--pack', 'pack.json'], {
+      readFile: () => Promise.resolve(VALID_JSON),
+      env: { MINI_OPS_MEMORY_DB_URL_COORD: 'postgresql://mini_ops_coord:x@127.0.0.1:5439/mini_ops_memory' },
+      openDb: () => Promise.resolve({ query: () => Promise.resolve({ rows: [], rowCount: 0 }), close: () => Promise.resolve() }),
+      embed: () => Promise.resolve([0.1, 0.2, 0.3]),
+    })
+    assert.equal(health.code, 0)
+    assert.match(health.output, /OK   coord \(mini_ops_coord\)/)
+    assert.match(health.output, /OK   embedder \(dim=3\)/)
+  })
 })

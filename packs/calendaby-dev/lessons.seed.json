@@ -1,0 +1,14 @@
+[
+  "SonarQube S3776: Keep cognitive complexity <= 15 in every function; extract focused helpers instead of nesting branches or closures.",
+  "SonarQube S5843: Keep regular expression complexity <= 20; split complex alternations into an array of small RegExp constants checked with .some().",
+  "SonarQube S5852: Avoid potentially super-linear backtracking regexes like /\\/+$/ on untrusted or unbounded strings; prefer linear string loops.",
+  "SonarQube S4624: Never use nested template literals; hoist inner formatted strings or use a small helper like codeList().",
+  "SonarQube S7781: Prefer String#codePointAt() (iterating with for..of) over String#charCodeAt() for Unicode-safe character codes.",
+  "SonarQube S4123 / require-await: Never mark a synchronous function async without an await expression; return Promise.resolve(...) instead.",
+  "SonarQube S6661 / no-await-in-loop: Avoid await inside loops; use Promise.all for independent async work or a sequential recursive helper when order matters.",
+  "SonarQube S7723 / no-object-default: Never use an object literal as a default parameter value; hoist a named top-level DEFAULT_* constant.",
+  "SonarQube S7776: Use String.raw only when the string actually contains a backslash; never use String.raw on plain backslash-free strings.",
+  "SonarQube S6582: Prefer optional chaining (a?.b ?? false) over redundant null/undefined checks.",
+  "SonarQube S7773 / reduce initial value: Always pass an explicit initial value to Array#reduce() and handle empty arrays explicitly.",
+  "Working Rule 9: Never hardcode lists, labels, options, defaults, thresholds, or reference data in runtime code; store them in SQLite/DB with a versioned INSERT OR IGNORE seed and Zod-validate on read."
+]

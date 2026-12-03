@@ -6,13 +6,25 @@ import { feedForecast, sleepForecast } from './predictions.js'
 import type { Schedule } from './schedule.js'
 import { formatMinutes } from './summary.js'
 
-/** Ids 1000+ are appointment alerts, three per visit; the nap and feed alerts use 101 to 105. */
+/** Legacy ids 1000..1059 cleaned up on reschedule; current appointment alerts hash into 200000..289999. */
 export const APPT_ID_BASE = 1000
 const MAX_APPOINTMENTS = 20
 export const APPT_ID_COUNT = MAX_APPOINTMENTS * 3
+export const APPT_HASH_BASE = 200_000
+const APPT_HASH_SLOTS = 30_000
 
 const HOUR = 3_600_000
 export const LEAVE_LEAD_MS = 30 * 60_000
+
+/** Deterministic positive notification id for one appointment and slot (0 = day before, 1 = 2h before, 2 = leave). */
+export function appointmentAlertId(appointmentId: string, slot: 0 | 1 | 2): number {
+  let hash = 2_166_136_261
+  for (const ch of appointmentId) {
+    hash ^= ch.codePointAt(0) ?? 0
+    hash = Math.imul(hash, 16_777_619)
+  }
+  return APPT_HASH_BASE + ((hash >>> 0) % APPT_HASH_SLOTS) * 3 + slot
+}
 
 function clockText(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
@@ -40,14 +52,13 @@ export function appointmentAlerts(
   const lastFeed = feedForecast(events, now)?.lastFeedAt
 
   const out: NapAlert[] = []
-  upcoming.forEach((a, n) => {
+  for (const a of upcoming) {
     const start = a.startsAt ?? 0
-    const id = APPT_ID_BASE + n * 3
     const where = a.location ? ` at ${a.location}` : ''
 
     if (start - 24 * HOUR > now) {
       out.push({
-        id,
+        id: appointmentAlertId(a.id, 0),
         at: start - 24 * HOUR,
         title: `Tomorrow: ${a.title}`,
         body: `${baby} has an appointment at ${clockText(start)}${where}.`,
@@ -55,20 +66,23 @@ export function appointmentAlerts(
     }
     if (start - 2 * HOUR > now) {
       const clash = clashes.get(a.id)
+      const clashText = clash ? `${clash}. ` : ''
       const fed = lastFeed ? ` Last fed ${formatMinutes(Math.round((now - lastFeed) / 60_000))} ago.` : ''
       out.push({
-        id: id + 1,
+        id: appointmentAlertId(a.id, 1),
         at: start - 2 * HOUR,
         title: `In 2 hours: ${a.title}`,
-        body: `${clockText(start)}${where}. ${clash ? `${clash}. ` : ''}Pack the diaper bag and plan a feed before leaving.${fed}`,
+        body: `${clockText(start)}${where}. ${clashText}Pack the diaper bag and plan a feed before leaving.${fed}`,
       })
     }
-    out.push({
-      id: id + 2,
-      at: start - LEAVE_LEAD_MS,
-      title: `Time to leave: ${a.title}`,
-      body: `${baby}'s appointment is at ${clockText(start)}${where}.`,
-    })
-  })
+    if (start - LEAVE_LEAD_MS > now) {
+      out.push({
+        id: appointmentAlertId(a.id, 2),
+        at: start - LEAVE_LEAD_MS,
+        title: `Time to leave: ${a.title}`,
+        body: `${baby}'s appointment is at ${clockText(start)}${where}.`,
+      })
+    }
+  }
   return out
 }

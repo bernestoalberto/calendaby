@@ -1,0 +1,52 @@
+import type { Tab } from '../app.model'
+import type { AppState, AppStateListener, AppStateStore } from './appState.model'
+
+const DEFAULT_STATE: AppState = {
+  tab: 'today',
+  deleting: false,
+  toast: null,
+  sheet: null,
+  sleepPrompt: null,
+  editing: null,
+  reminders: false,
+  notifAccess: 'prompt',
+  alertSettingsLoaded: false,
+}
+
+/** Sync is allowed only when signed in and not erasing data. */
+export function canSync(state: Pick<AppState, 'deleting'>, signedIn: boolean | undefined): boolean {
+  return signedIn === true && !state.deleting
+}
+
+/** Lightweight external store for React's `useSyncExternalStore`. Selectors read stored slices directly. */
+export function createAppStateStore(initialTab: Tab = 'today'): AppStateStore {
+  let state: AppState = { ...DEFAULT_STATE, tab: initialTab }
+  const listeners = new Set<AppStateListener>()
+
+  const update = (patch: Partial<AppState>) => {
+    const next = { ...state, ...patch }
+    if (Object.keys(patch).every((k) => Object.is(state[k as keyof AppState], next[k as keyof AppState]))) return
+    state = next
+    for (const listener of listeners) listener()
+  }
+
+  return {
+    getSnapshot: () => state,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    setTab: (tab) => update({ tab }),
+    beginDelete: () => update({ deleting: true }),
+    endDelete: () => update({ deleting: false }),
+    setToast: (toast) => update({ toast }),
+    setSheet: (sheet) => update({ sheet }),
+    setSleepPrompt: (sleepPrompt) => update({ sleepPrompt }),
+    setEditing: (editing) => update({ editing }),
+    setReminders: (reminders) => update({ reminders }),
+    setNotifAccess: (notifAccess) => update({ notifAccess }),
+    markAlertSettingsLoaded: () => update({ alertSettingsLoaded: true }),
+  }
+}

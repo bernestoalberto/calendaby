@@ -3,12 +3,15 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import { APPT_ID_BASE, APPT_ID_COUNT } from './domain/appointmentAlerts'
 import { ALL_ALERT_IDS, type NapAlert } from './domain/notifications'
 import type { NotificationAccess } from './notifications.model'
+import { diffAlertSchedule } from './state/alertPolicy'
 
-const CANCEL_IDS = [...ALL_ALERT_IDS, ...Array.from({ length: APPT_ID_COUNT }, (_, i) => APPT_ID_BASE + i)]
+const LEGACY_CANCEL_IDS = [...ALL_ALERT_IDS, ...Array.from({ length: APPT_ID_COUNT }, (_, i) => APPT_ID_BASE + i)]
 
 const TEST_ID = 199
 const NOW_ID_BASE = 5000
 const webTimers: ReturnType<typeof setTimeout>[] = []
+let lastScheduled: NapAlert[] = []
+let cleanedLegacy = false
 
 function mapNativePermission(display: string): NotificationAccess {
   if (display === 'granted') return 'granted'
@@ -64,32 +67,44 @@ export async function requestNotificationAccess(): Promise<NotificationAccess> {
   return res === 'default' ? 'prompt' : res
 }
 
-export async function syncNapNotifications(enabled: boolean, alerts: NapAlert[]): Promise<void> {
-  clearWebTimers()
-  if (Capacitor.isNativePlatform()) {
-    try {
-      await LocalNotifications.cancel({ notifications: CANCEL_IDS.map((id) => ({ id })) })
-      if (!enabled || alerts.length === 0) return
-      const { display } = await LocalNotifications.checkPermissions()
-      if (display !== 'granted') return
-      await LocalNotifications.schedule({
-        notifications: alerts.map((a) => ({
-          id: a.id,
-          title: a.title,
-          body: a.body,
-          schedule: { at: new Date(a.at), allowWhileIdle: true },
-          isExactNotification: false,
-        })),
-      })
-    } catch {
-      // Ignore scheduling errors if notifications were revoked at OS level.
+async function syncNativeNotifications(
+  enabled: boolean,
+  desired: NapAlert[],
+  diff: ReturnType<typeof diffAlertSchedule>,
+): Promise<void> {
+  try {
+    const cancelIds = cleanedLegacy ? [...diff.toCancel] : [...new Set([...LEGACY_CANCEL_IDS, ...diff.toCancel])]
+    if (cancelIds.length > 0) {
+      await LocalNotifications.cancel({ notifications: cancelIds.map((id) => ({ id })) })
     }
-    return
+    cleanedLegacy = true
+    if (!enabled || diff.toSchedule.length === 0) {
+      lastScheduled = desired
+      return
+    }
+    const { display } = await LocalNotifications.checkPermissions()
+    if (display !== 'granted') return
+    await LocalNotifications.schedule({
+      notifications: diff.toSchedule.map((a) => ({
+        id: a.id,
+        title: a.title,
+        body: a.body,
+        schedule: { at: new Date(a.at), allowWhileIdle: true },
+        isExactNotification: false,
+      })),
+    })
+    lastScheduled = desired
+  } catch {
+    // Ignore scheduling errors if notifications were revoked at OS level.
   }
+}
 
+function syncWebNotifications(enabled: boolean, desired: NapAlert[]): void {
+  cleanedLegacy = true
+  lastScheduled = desired
   if (!enabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   const now = Date.now()
-  for (const a of alerts) {
+  for (const a of desired) {
     const delay = a.at - now
     if (delay > 0 && delay <= 12 * 3_600_000) {
       webTimers.push(setTimeout(() => void showWebNotification(a.title, a.body), delay))
@@ -97,12 +112,28 @@ export async function syncNapNotifications(enabled: boolean, alerts: NapAlert[])
   }
 }
 
-/** Every reminder still waiting, including ones from older app versions whose ids this one no longer knows. */
+export async function syncNapNotifications(enabled: boolean, alerts: NapAlert[]): Promise<void> {
+  const desired = enabled ? alerts : []
+  const diff = diffAlertSchedule(lastScheduled, desired)
+  if (diff.unchanged && cleanedLegacy) return
+
+  clearWebTimers()
+  if (Capacitor.isNativePlatform()) {
+    await syncNativeNotifications(enabled, desired, diff)
+    return
+  }
+  syncWebNotifications(enabled, desired)
+}
+
+/** Every pending and delivered reminder, including ones from older app versions whose ids this one no longer knows. */
 export async function cancelAllNotifications(): Promise<void> {
   clearWebTimers()
+  lastScheduled = []
+  cleanedLegacy = false
   if (!Capacitor.isNativePlatform()) return
   const { notifications } = await LocalNotifications.getPending()
   if (notifications.length > 0) await LocalNotifications.cancel({ notifications: notifications.map(({ id }) => ({ id })) })
+  await LocalNotifications.removeAllDeliveredNotifications()
 }
 
 /** Shows one notification right away, for news that should not wait for a schedule. False when it could not be shown. */

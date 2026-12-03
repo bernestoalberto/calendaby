@@ -78,6 +78,21 @@ describe('SqliteEventStore', () => {
     expect(reloaded.find((f) => f.id === 'jaundice')?.say).toBe('Updated advice')
   })
 
+  it('seeds timing defaults and uses stored duplicateWindowSec at runtime', async () => {
+    const db = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(db)
+    expect(store.setting('duplicateWindowSec')).toBe('120')
+    expect(store.setting('napWindDownMin')).toBe('15')
+    expect(store.setting('visitLeaveLeadMin')).toBe('30')
+    expect(store.setting('caregiverFallback')).toBe('Parent')
+
+    await store.setSetting('duplicateWindowSec', '10')
+    await store.append({ kind: 'diaper', at: 100_000, contents: 'wet' }, 'dad')
+    await expect(store.append({ kind: 'diaper', at: 105_000, contents: 'wet' }, 'dad')).rejects.toThrow(DuplicateEventError)
+    const second = await store.append({ kind: 'diaper', at: 115_000, contents: 'wet' }, 'dad')
+    expect(second.at).toBe(115_000)
+  })
+
   it('starts with a 13 hour sleep limit and keeps a stored one across a reopen', async () => {
     const db = new NodeSqlDriver()
     const store = await SqliteEventStore.open(db)

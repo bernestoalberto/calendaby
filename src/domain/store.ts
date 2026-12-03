@@ -20,8 +20,8 @@ interface EventStore {
   remove(id: string): Promise<void>
 }
 
-/** Two events of the same kind within this window are treated as one. */
-const DUPLICATE_WINDOW_MS = 2 * 60 * 1000
+/** Fallback duplicate window when the `duplicateWindowSec` setting is absent or unreadable. */
+const DEFAULT_DUPLICATE_WINDOW_MS = 2 * 60 * 1000
 
 export class DuplicateEventError extends Error {
   readonly existing: BabyEvent
@@ -48,9 +48,9 @@ function subjectOf(e: BabyEvent | DraftEvent): string {
   }
 }
 
-function findDuplicate(events: BabyEvent[], draft: DraftEvent): BabyEvent | undefined {
+function findDuplicate(events: BabyEvent[], draft: DraftEvent, windowMs: number): BabyEvent | undefined {
   const subject = subjectOf(draft)
-  return events.find((e) => e.kind === draft.kind && Math.abs(e.at - draft.at) < DUPLICATE_WINDOW_MS && subjectOf(e) === subject)
+  return events.find((e) => e.kind === draft.kind && Math.abs(e.at - draft.at) < windowMs && subjectOf(e) === subject)
 }
 
 // crypto.randomUUID exists only on https or localhost; getRandomValues works everywhere.
@@ -443,10 +443,15 @@ export class SqliteEventStore implements EventStore {
     return [...this.events]
   }
 
+  private duplicateWindowMs(): number {
+    const raw = Number(this.settings.get('duplicateWindowSec'))
+    return Number.isFinite(raw) && raw > 0 ? raw * 1000 : DEFAULT_DUPLICATE_WINDOW_MS
+  }
+
   async append(draft: DraftEvent, loggedBy: string): Promise<BabyEvent> {
     const problem = vaccineProblem(draft, Date.now())
     if (problem) throw new Error(problem)
-    const dup = findDuplicate(this.events, draft)
+    const dup = findDuplicate(this.events, draft, this.duplicateWindowMs())
     if (dup) throw new DuplicateEventError(dup)
     const event = BabyEvent.parse({ ...draft, id: this.newId(), loggedBy })
     await this.insert(event)

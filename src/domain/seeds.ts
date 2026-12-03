@@ -178,4 +178,14 @@ export const SEEDS: Seed[] = [
         `INSERT OR IGNORE INTO red_flag (id, urgency, from_weeks, to_weeks, patterns, say, source, sort) VALUES (${sqlText(f.id)}, ${sqlText(f.urgency)}, ${f.from}, ${f.to}, ${sqlText(JSON.stringify(f.patterns))}, ${sqlText(f.say)}, ${sqlText(f.source)}, ${f.sort})`,
     ),
   },
+  {
+    id: 'timingDefaults-v1',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('duplicateWindowSec', '120')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('napWindDownMin', '15')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('visitLeaveLeadMin', '30')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('caregiverFallback', 'Parent')`,
+    ],
+  },
 ]

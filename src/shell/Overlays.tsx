@@ -1,0 +1,98 @@
+import { handoffText } from '../agents/handoff'
+import { speakable } from '../domain/replyBlocks'
+import { Sheet } from '../ui/controls'
+import { EditSheet } from '../ui/EditSheet'
+import { ShareIcon } from '../ui/icons'
+import { Listen } from '../ui/Listen'
+import { SleepWhen } from '../ui/SleepWhen'
+import type { OverlaysProps } from './shell.model'
+
+export function Overlays({
+  toast,
+  onUndo,
+  sleepPrompt,
+  baby,
+  now,
+  currentSleepStart,
+  sleepAgoChoices,
+  sleepLimitH,
+  onPickSleepTime,
+  onCloseSleepPrompt,
+  editing,
+  unit,
+  activityTypes,
+  editPartner,
+  editRunning,
+  onSaveEdit,
+  onCloseEdit,
+  sheet,
+  onCloseSheet,
+  caregiver,
+  brief,
+  onShareHandoff,
+}: OverlaysProps) {
+  return (
+    <>
+      {toast && (
+        <output className="toast">
+          <span>{toast.text}</span>
+          {toast.undo && (
+            <button type="button" onClick={() => onUndo(toast.undo ?? [])}>
+              Undo
+            </button>
+          )}
+        </output>
+      )}
+
+      {sleepPrompt && (
+        <SleepWhen
+          phase={sleepPrompt}
+          baby={baby}
+          now={now}
+          startedAt={currentSleepStart}
+          agoChoices={sleepAgoChoices}
+          limitH={sleepLimitH}
+          onPick={onPickSleepTime}
+          onClose={onCloseSleepPrompt}
+        />
+      )}
+
+      {editing && (
+        <EditSheet
+          events={editing}
+          now={now}
+          unit={unit}
+          types={activityTypes}
+          partner={editPartner}
+          running={editRunning}
+          limitH={sleepLimitH}
+          onSave={onSaveEdit}
+          onClose={onCloseEdit}
+        />
+      )}
+
+      {sheet === 'handoff' && (
+        <Sheet
+          title="Handoff"
+          onClose={onCloseSheet}
+          footer={
+            <button type="button" className="pill primary wide tall" onClick={onShareHandoff}>
+              <ShareIcon width={20} height={20} /> Share handoff
+            </button>
+          }
+        >
+          <section className="card handoff">
+            <p className="eyebrow">Handing over from {caregiver}</p>
+            <h2>{brief.headline}</h2>
+            <Listen text={speakable(handoffText(brief))} />
+            <ul>
+              {brief.lines.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </section>
+        </Sheet>
+      )}
+    </>
+  )
+}

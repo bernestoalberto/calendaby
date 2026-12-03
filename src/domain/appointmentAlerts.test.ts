@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { APPT_ID_BASE, appointmentAlerts } from './appointmentAlerts'
+import { appointmentAlertId, appointmentAlerts } from './appointmentAlerts'
 import type { Appointment } from './appointments'
 import { DEFAULT_SCHEDULE } from './schedule'
 
@@ -14,7 +14,7 @@ const visit = (id: string, hoursAhead: number, status: Appointment['status'] = '
 describe('appointmentAlerts', () => {
   it('schedules day-before, two-hours and leave alerts for a visit far enough ahead', () => {
     const out = appointmentAlerts('Mia', [visit('a', 48)], [], now, DEFAULT_SCHEDULE)
-    expect(out.map((a) => a.id)).toEqual([APPT_ID_BASE, APPT_ID_BASE + 1, APPT_ID_BASE + 2])
+    expect(out.map((a) => a.id)).toEqual([appointmentAlertId('a', 0), appointmentAlertId('a', 1), appointmentAlertId('a', 2)])
     expect(out.map((a) => a.at)).toEqual([now + 24 * 3_600_000, now + 46 * 3_600_000, now + 47.5 * 3_600_000])
   })
 

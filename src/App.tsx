@@ -6,7 +6,6 @@ import { buildHandoff, handoffText } from './agents/handoff'
 import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset } from './agents/remote'
 import { openDriver } from './db/open'
 import { deleteMyData } from './deleteMyData'
-import { appointmentAlerts } from './domain/appointmentAlerts'
 import { Appointment as AppointmentSchema, type Appointment } from './domain/appointments'
 import { buildAgenda, type CalendarEvent } from './domain/calendar'
 import { dailyStats, napOutlook } from './domain/analytics'
@@ -17,7 +16,6 @@ import type { ActivityType } from './domain/activities'
 import { DEFAULT_SETTINGS, type ListId } from './domain/options'
 import { featureFlags, type FeatureRow } from './domain/features'
 import { DraftEventSchema, type BabyEvent, type DraftEvent } from './domain/events'
-import { briefingAlert, logGapAlert, smartAlerts } from './domain/notifications'
 import { isOverdue, logGap, parseLogGap, type LogGapSetting } from './domain/logReminder'
 import { newProposals, proposalAlert } from './domain/newProposals'
 import { visitPrep, type VisitPrep } from './domain/visitPrep'
@@ -40,16 +38,10 @@ import {
   sendTestNotification,
   syncNapNotifications,
 } from './notifications'
-import type { NotificationAccess } from './notifications.model'
 import { useAccount } from './ui/accountContext'
 import type { Chat } from './ui/Agent'
-import { speakable } from './domain/replyBlocks'
-import { Listen } from './ui/Listen'
-import { Sheet } from './ui/controls'
-import { EditSheet, type EventEdit } from './ui/EditSheet'
-import { SleepWhen } from './ui/SleepWhen'
-import { DEFAULT_SLEEP_LIMIT_HOURS, type SleepPhase } from './domain/sleepWhen'
-import { ClockIcon, FaceIcon, ListIcon, LogoIcon, PlusIcon, ShareIcon, SparkIcon, TodayIcon } from './ui/icons'
+import type { EventEdit } from './ui/EditSheet'
+import { DEFAULT_SLEEP_LIMIT_HOURS } from './domain/sleepWhen'
 import { eventTitle } from './ui/kinds'
 import type { GrowthRef, Sex } from './domain/growthReference'
 import { bodyUnits, growthTiles } from './domain/growth'
@@ -65,11 +57,16 @@ import { milestoneReport, wholeMonths, type MilestoneState } from './domain/mile
 import type { Milestone } from './knowledge/milestones'
 import type { RedFlag } from './knowledge/red-flags.model'
 import type { LogTab } from './ui/Logger'
-import { applyTheme, sectionProps, ThemeContext } from './ui/themeContext'
+import { applyTheme, ThemeContext } from './ui/themeContext'
 import { babyAge, localDay, type Unit } from './ui/time'
 import { useSync } from './ui/useSync'
 import { useWidgetPrompt } from './ui/useWidgetPrompt'
-import type { Tab, Toast } from './app.model'
+import { BottomNav } from './shell/BottomNav'
+import { Overlays } from './shell/Overlays'
+import { TopBar } from './shell/TopBar'
+import { buildScheduledAlerts } from './state/alerts'
+import { canSync, createAppStateStore } from './state/appStateStore'
+import { useAppSelector } from './state/useAppState'
 import { Today } from './ui/Today'
 import { forgetPendingJoin, peekPendingJoin } from './pendingJoin'
 import { shareText } from './share'
@@ -130,7 +127,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const account = useAccount()
   const [events, setEvents] = useState(() => store.list())
   // Starting values come from the database (seeded on a fresh install), so nothing flashes a default first.
-  const [caregiver, setCaregiver] = useState(() => store.setting('caregiver') ?? account.name ?? 'Parent')
+  const [caregiver, setCaregiver] = useState(() => store.setting('caregiver') ?? account.name ?? store.setting('caregiverFallback') ?? '')
   const [baby, setBaby] = useState(() => store.setting('baby') ?? '')
   const [birth, setBirth] = useState(() => store.setting('birth') ?? '')
   const [babySex, setBabySex] = useState<Sex | undefined>(() => toSex(store.setting('babySex')))
@@ -152,8 +149,24 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [tummyGoal, setTummyGoal] = useState(() => numberSetting(store.setting('tummyGoal'), DEFAULT_SETTINGS.tummyGoal, 0))
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME)
   const [todayOrder, setTodayOrder] = useState(() => parseCardOrder(undefined))
-  const [editing, setEditing] = useState<BabyEvent[] | null>(null)
-  const [reminders, setReminders] = useState(false)
+  const [joinCode, setJoinCode] = useState(peekPendingJoin)
+  const [appState] = useState(() => createAppStateStore(joinCode ? 'profile' : 'today'))
+  const tab = useAppSelector(appState, (s) => s.tab)
+  const deleting = useAppSelector(appState, (s) => s.deleting)
+  const toast = useAppSelector(appState, (s) => s.toast)
+  const sheet = useAppSelector(appState, (s) => s.sheet)
+  const sleepPrompt = useAppSelector(appState, (s) => s.sleepPrompt)
+  const editing = useAppSelector(appState, (s) => s.editing)
+  const reminders = useAppSelector(appState, (s) => s.reminders)
+  const notifAccess = useAppSelector(appState, (s) => s.notifAccess)
+  const alertSettingsLoaded = useAppSelector(appState, (s) => s.alertSettingsLoaded)
+  const setTab = appState.setTab
+  const setToast = appState.setToast
+  const setSheet = appState.setSheet
+  const setSleepPrompt = appState.setSleepPrompt
+  const setEditing = appState.setEditing
+  const setReminders = appState.setReminders
+  const setNotifAccess = appState.setNotifAccess
   const [sleepNeeds, setSleepNeeds] = useState<SleepNeed[]>([])
   const [sleepAuto, setSleepAuto] = useState(() => store.setting('sleepGoalAuto') === 'on')
   // Off until a parent turns it on; the choice is kept on the phone like the reminders switch.
@@ -161,13 +174,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [briefingTime, setBriefingTime] = useState(() => store.setting('briefingTime') ?? DEFAULT_SETTINGS.briefingTime)
   const [logGapSetting, setLogGapSetting] = useState<LogGapSetting>(() => parseLogGap(store.setting('logGapHours')))
   const [ageNorms, setAgeNorms] = useState<AgeNorm[]>([])
-  const [notifAccess, setNotifAccess] = useState<NotificationAccess>('prompt')
-  /** True once the reminders switch, notification access and feature switches have been read. */
-  const [alertSettingsLoaded, setAlertSettingsLoaded] = useState(false)
   const [timer, setTimer] = useState<NursingTimer>(EMPTY_TIMER)
-  // An invite link opens the join box with its code filled in; the code is forgotten once the person leaves Profile.
-  const [joinCode, setJoinCode] = useState(peekPendingJoin)
-  const [tab, setTab] = useState<Tab>(joinCode ? 'profile' : 'today')
   // Only the name of the screen, and only once a parent has turned sharing on (track does nothing otherwise).
   useEffect(() => track('screen_opened', { screen: tab }), [tab])
   useEffect(() => {
@@ -176,10 +183,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setJoinCode(undefined)
   }, [tab, joinCode])
   const [logTab, setLogTab] = useState<LogTab>('feed')
-  const [sheet, setSheet] = useState<'handoff' | null>(null)
-  const [sleepPrompt, setSleepPrompt] = useState<SleepPhase | null>(null)
   const [text, setText] = useState('')
-  const [toast, setToast] = useState<Toast | null>(null)
   const [chat, setChat] = useState<Chat[]>([])
   const [asking, setAsking] = useState(false)
   const [online, setOnline] = useState<boolean>()
@@ -214,9 +218,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setNapLength(nap ?? '')
   }, [store])
 
-  // Set while erasing, so no sync puts a log back on the server between the server wipe and the phone's.
-  const [deleting, setDeleting] = useState(false)
-  const sync = useSync(store, account.signedIn === true && !deleting, onSynced)
+  const sync = useSync(store, canSync({ deleting }, account.signedIn), onSynced)
   const widgetOffer = useWidgetPrompt(store)
   const speech = useSpeech(
     (heard) => setText((t) => (t ? `${t}, ${heard}` : heard)),
@@ -263,8 +265,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     })
     void store.getSetting('nursing').then((v) => v && setTimer(JSON.parse(v) as NursingTimer))
     const accessRead = notificationAccess().then(setNotifAccess)
-    void Promise.all([featuresRead, remindersRead, accessRead]).then(() => setAlertSettingsLoaded(true))
-  }, [store, account.name, loadShared])
+    void Promise.all([featuresRead, remindersRead, accessRead]).then(() => appState.markAlertSettingsLoaded())
+  }, [store, account.name, loadShared, appState, setReminders, setNotifAccess])
 
   useEffect(() => applyTheme(document.documentElement, theme), [theme])
 
@@ -272,7 +274,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     if (!toast) return
     const id = setTimeout(() => setToast(null), 5000)
     return () => clearTimeout(id)
-  }, [toast])
+  }, [toast, setToast])
 
   const schedule = useMemo(
     () => parseSchedule({ dayStart, nightStart, wakeWindows, napLength }),
@@ -316,15 +318,19 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   useEffect(() => {
     const active = reminders && notifAccess === 'granted'
-    const at = nowMs()
-    const alerts = active
-      ? [
-          ...smartAlerts(baby, events, at, schedule, on),
-          ...(on('alertBriefing') ? [briefingAlert(baby, briefingTime, view.tonight, at)] : []),
-          ...(on('alertNoLogs') ? logGapAlert(baby, logGap(events, logGapSetting, at, schedule), at) : []),
-          ...appointmentAlerts(baby, appointments, events, at, schedule),
-        ]
-      : []
+    const alerts = buildScheduledAlerts({
+      reminders,
+      notifAccess,
+      baby,
+      events,
+      appointments,
+      at: nowMs(),
+      schedule,
+      on,
+      briefingTime,
+      tonight: view.tonight,
+      logGapSetting,
+    })
     void syncNapNotifications(active, alerts)
   }, [reminders, notifAccess, baby, events, appointments, on, briefingTime, view.tonight, logGapSetting, schedule])
 
@@ -780,11 +786,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   }
 
   async function deleteAll() {
-    setDeleting(true)
+    appState.beginDelete()
     try {
       await deleteMyData(store, account.signedIn === true)
     } catch (err) {
-      setDeleting(false)
+      appState.endDelete()
       throw err
     }
     // A reload opens the emptied database exactly as a first launch would.
@@ -913,44 +919,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     }
   }, [])
 
-  const pageName = {
-    today: 'Today',
-    timeline: 'Timeline',
-    activity: 'Activity',
-    log: 'Log',
-    analytics: 'Analytics',
-    growth: 'Growth & milestones',
-    vaccines: 'Vaccines',
-    calendar: 'Calendar',
-    agent: 'Agent',
-    profile: 'Profile',
-  }[tab]
-
   return (
     <ThemeContext.Provider value={theme}>
     <div className="app">
       <a className="skip-link" href="#main">
         Skip to main content
       </a>
-      <header className="topbar" {...sectionProps(theme, 'topbar')}>
-        <div className="topbar-left">
-          <span className="logo" aria-hidden="true">
-            <LogoIcon />
-          </span>
-          <button type="button" className="baby-switch" onClick={() => setTab('profile')} aria-label="Baby profile">
-            <b>
-              {baby}
-              {age ? ` • ${age}` : ''}
-            </b>
-            <span>{pageName}</span>
-          </button>
-        </div>
-        <div className="topbar-right">
-          <button type="button" className="avatar" aria-label={`Caregiver: ${caregiver}`} onClick={() => setTab('profile')}>
-            {caregiver.slice(0, 1).toUpperCase()}
-          </button>
-        </div>
-      </header>
+      <TopBar theme={theme} baby={baby} age={age} caregiver={caregiver} tab={tab} onOpenProfile={() => setTab('profile')} />
       {!store.persistent && <p className="warning">Not saved: entries are kept only when the app is opened over https or localhost.</p>}
 
       <main {...mainProps}>
@@ -1147,89 +1122,32 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         </Suspense>
       </main>
 
-      <nav className="nav" aria-label="Main" {...sectionProps(theme, 'nav')}>
-        <button type="button" aria-current={tab === 'today'} onClick={() => setTab('today')}>
-          <ClockIcon />
-          Today
-        </button>
-        {on('timeline') && (
-          <button type="button" aria-current={tab === 'timeline'} onClick={() => setTab('timeline')}>
-            <ListIcon />
-            Timeline
-          </button>
-        )}
-        {on('activities') && (
-          <button type="button" aria-current={tab === 'activity'} onClick={() => setTab('activity')}>
-            <FaceIcon />
-            Activity
-          </button>
-        )}
-        <button type="button" className="fab" aria-current={tab === 'log'} onClick={() => setTab('log')}>
-          <PlusIcon />
-          Log
-        </button>
-        {on('calendar') && (
-          <button type="button" aria-current={tab === 'calendar'} onClick={() => setTab('calendar')}>
-            <TodayIcon />
-            Calendar
-          </button>
-        )}
-        {on('agent') && (
-          <button type="button" aria-current={tab === 'agent'} onClick={() => setTab('agent')}>
-            <SparkIcon />
-            Agent
-          </button>
-        )}
-      </nav>
+      <BottomNav theme={theme} tab={tab} on={on} onSelect={setTab} />
 
-      {toast && (
-        <output className="toast">
-          <span>{toast.text}</span>
-          {toast.undo && (
-            <button type="button" onClick={() => void undo(toast.undo ?? [])}>
-              Undo
-            </button>
-          )}
-        </output>
-      )}
-
-      {sleepPrompt && (
-        <SleepWhen
-          phase={sleepPrompt}
-          baby={baby}
-          now={now}
-          startedAt={current?.start}
-          agoChoices={lists.sleepAgo.map(Number)}
-          limitH={sleepLimitH}
-          onPick={saveSleepTime}
-          onClose={() => setSleepPrompt(null)}
-        />
-      )}
-
-      {editing && <EditSheet events={editing} now={now} unit={unit} types={activityTypes} partner={editContext.partner} running={editContext.running} limitH={sleepLimitH} onSave={saveEdit} onClose={() => setEditing(null)} />}
-
-      {sheet === 'handoff' && (
-        <Sheet
-          title="Handoff"
-          onClose={() => setSheet(null)}
-          footer={
-            <button type="button" className="pill primary wide tall" onClick={() => void share('Baby handoff', handoffText(brief))}>
-              <ShareIcon width={20} height={20} /> Share handoff
-            </button>
-          }
-        >
-          <section className="card handoff">
-            <p className="eyebrow">Handing over from {caregiver}</p>
-            <h2>{brief.headline}</h2>
-            <Listen text={speakable(handoffText(brief))} />
-            <ul>
-              {brief.lines.map((l) => (
-                <li key={l}>{l}</li>
-              ))}
-            </ul>
-          </section>
-        </Sheet>
-      )}
+      <Overlays
+        toast={toast}
+        onUndo={(list) => void undo(list)}
+        sleepPrompt={sleepPrompt}
+        baby={baby}
+        now={now}
+        currentSleepStart={current?.start}
+        sleepAgoChoices={lists.sleepAgo.map(Number)}
+        sleepLimitH={sleepLimitH}
+        onPickSleepTime={saveSleepTime}
+        onCloseSleepPrompt={() => setSleepPrompt(null)}
+        editing={editing}
+        unit={unit}
+        activityTypes={activityTypes}
+        editPartner={editContext.partner}
+        editRunning={editContext.running}
+        onSaveEdit={saveEdit}
+        onCloseEdit={() => setEditing(null)}
+        sheet={sheet}
+        onCloseSheet={() => setSheet(null)}
+        caregiver={caregiver}
+        brief={brief}
+        onShareHandoff={() => void share('Baby handoff', handoffText(brief))}
+      />
     </div>
     </ThemeContext.Provider>
   )
