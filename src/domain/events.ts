@@ -4,6 +4,7 @@ const base = {
   id: z.string().min(1),
   at: z.number().int().positive(), // epoch ms when it happened
   loggedBy: z.string().min(1),
+  childId: z.string().min(1).max(40).optional(),
   note: z.string().optional(),
 }
 

@@ -243,6 +243,29 @@ main {
   gap: 10px;
 }
 
+.kid-switch {
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--card-line);
+  border-radius: var(--r-pill);
+  background: var(--surface-low);
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.child-manage {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--card-line);
+}
+
+.child-add-form {
+  display: grid;
+  gap: 8px;
+}
+
 /* Shared pieces */
 .card {
   background: var(--surface);

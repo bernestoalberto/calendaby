@@ -9,6 +9,16 @@ import { deleteMyData } from './deleteMyData'
 import { Appointment as AppointmentSchema, type Appointment } from './domain/appointments'
 import { buildAgenda, type CalendarEvent } from './domain/calendar'
 import { dailyStats, napOutlook } from './domain/analytics'
+import {
+  activeChildProfile,
+  addChildProfile,
+  DEFAULT_CHILD_ID,
+  eventsForChild,
+  parseChildren,
+  removeChildProfile,
+  updateChildProfile,
+} from './domain/children'
+import type { ChildProfile, NewChildInput } from './domain/children.model'
 import { findCoParentDuplicates } from './domain/duplicateEvents'
 import { parseTimingConfig } from './domain/timingConfig'
 import { goalNote, needFor, smartSleepGoal, type SleepNeed } from './domain/sleepGoal'
@@ -133,6 +143,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [caregiverPhoto, setCaregiverPhoto] = useState(() => store.setting('caregiverPhoto') ?? '')
   const [baby, setBaby] = useState(() => store.setting('baby') ?? '')
   const [babyPhoto, setBabyPhoto] = useState(() => store.setting('babyPhoto') ?? '')
+  const [childrenRaw, setChildrenRaw] = useState(() => store.setting('children'))
+  const [activeChildId, setActiveChildId] = useState(() => store.setting('activeChildId') ?? DEFAULT_CHILD_ID)
   const [birth, setBirth] = useState(() => store.setting('birth') ?? '')
   const [babySex, setBabySex] = useState<Sex | undefined>(() => toSex(store.setting('babySex')))
   const [dayStart, setDayStart] = useState(() => store.setting('dayStart') ?? DEFAULT_DAY_START)
@@ -297,59 +309,87 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     return () => clearTimeout(id)
   }, [toast, setToast])
 
+  const children = useMemo(
+    () =>
+      parseChildren(childrenRaw, {
+        id: DEFAULT_CHILD_ID,
+        name: baby,
+        birth,
+        sex: babySex ?? '',
+        dayStart,
+        nightStart,
+        wakeWindows,
+        napLength,
+        tummyGoal: String(tummyGoal),
+        photo: babyPhoto,
+      }),
+    [childrenRaw, baby, birth, babySex, dayStart, nightStart, wakeWindows, napLength, tummyGoal, babyPhoto],
+  )
+  const activeChild = useMemo(() => activeChildProfile(children, activeChildId), [children, activeChildId])
+  const curBaby = activeChild.name
+  const curBirth = activeChild.birth
+  const curSex = toSex(activeChild.sex)
+  const curDayStart = activeChild.dayStart || DEFAULT_DAY_START
+  const curNightStart = activeChild.nightStart || DEFAULT_NIGHT_START
+  const curWakeWindows = activeChild.wakeWindows
+  const curNapLength = activeChild.napLength
+  const curTummyGoal = numberSetting(activeChild.tummyGoal, DEFAULT_SETTINGS.tummyGoal, 0)
+  const curPhoto = activeChild.photo
+  const childEvents = useMemo(() => eventsForChild(events, activeChild.id), [events, activeChild.id])
+
   const schedule = useMemo(
-    () => parseSchedule({ dayStart, nightStart, wakeWindows, napLength }),
-    [dayStart, nightStart, wakeWindows, napLength],
+    () => parseSchedule({ dayStart: curDayStart, nightStart: curNightStart, wakeWindows: curWakeWindows, napLength: curNapLength }),
+    [curDayStart, curNightStart, curWakeWindows, curNapLength],
   )
   const on = useMemo(() => featureFlags(featureRows), [featureRows])
-  const brief = useMemo(() => buildHandoff(events, new Date(now)), [events, now])
-  const day = useMemo(() => summarizeDay(events, new Date(now), schedule), [events, now, schedule])
-  const sessions = useMemo(() => sleepSessions(events), [events])
-  const { forecast, napDropped } = useMemo(() => napOutlook(events, now, schedule), [events, now, schedule])
-  const weeks = weeksOld(birth, now)
-  const lastVaccine = useMemo(() => events.findLast((e): e is Extract<BabyEvent, { kind: 'vaccine' }> => e.kind === 'vaccine'), [events])
+  const brief = useMemo(() => buildHandoff(childEvents, new Date(now)), [childEvents, now])
+  const day = useMemo(() => summarizeDay(childEvents, new Date(now), schedule), [childEvents, now, schedule])
+  const sessions = useMemo(() => sleepSessions(childEvents), [childEvents])
+  const { forecast, napDropped } = useMemo(() => napOutlook(childEvents, now, schedule), [childEvents, now, schedule])
+  const weeks = weeksOld(curBirth, now)
+  const lastVaccine = useMemo(() => childEvents.findLast((e): e is Extract<BabyEvent, { kind: 'vaccine' }> => e.kind === 'vaccine'), [childEvents])
   const checkup = weeks === undefined ? undefined : nextCheckups(weeks, 'us', 1)[0]
-  const view = useMemo(() => outlook(events, normFor(ageNorms, weeks), weeks, now, schedule), [events, ageNorms, weeks, now, schedule])
+  const view = useMemo(() => outlook(childEvents, normFor(ageNorms, weeks), weeks, now, schedule), [childEvents, ageNorms, weeks, now, schedule])
   const agenda = useMemo(
-    () => buildAgenda(appointments, calEvents, sleepForecast(events, now, schedule), feedForecast(events, now), now),
-    [appointments, calEvents, events, now, schedule],
+    () => buildAgenda(appointments, calEvents, sleepForecast(childEvents, now, schedule), feedForecast(childEvents, now), now),
+    [appointments, calEvents, childEvents, now, schedule],
   )
   const pending = useMemo(() => appointments.filter((a) => a.status === 'proposed' || a.status === 'review'), [appointments])
   const current = sessions.at(-1)
   const asleep = current !== undefined && current.end === undefined
   // Editing one half of a sleep: the other half, and whether it is the one still running.
-  const editContext = sleepContext(events, editing?.length === 1 ? editing[0] : undefined)
+  const editContext = sleepContext(childEvents, editing?.length === 1 ? editing[0] : undefined)
   const lastDone = [...sessions].reverse().find((s) => s.end !== undefined)
-  const lastOf = (kind: BabyEvent['kind']) => [...events].reverse().find((e) => e.kind === kind)
-  const age = birth ? babyAge(birth, now) : undefined
+  const lastOf = (kind: BabyEvent['kind']) => [...childEvents].reverse().find((e) => e.kind === kind)
+  const age = curBirth ? babyAge(curBirth, now) : undefined
   const sleepGoal = useMemo(
     () =>
       smartSleepGoal({
         auto: sleepAuto,
         setHours: sleepGoalHours,
         need: needFor(sleepNeeds, weeks),
-        days: dailyStats(events, 8, now, schedule).slice(0, -1),
+        days: dailyStats(childEvents, 8, now, schedule).slice(0, -1),
       }),
-    [sleepAuto, sleepGoalHours, sleepNeeds, weeks, events, now, schedule],
+    [sleepAuto, sleepGoalHours, sleepNeeds, weeks, childEvents, now, schedule],
   )
-  const sleepProblems = useMemo(() => sleepIssues(events, now, sleepLimitH, schedule), [events, now, sleepLimitH, schedule])
+  const sleepProblems = useMemo(() => sleepIssues(childEvents, now, sleepLimitH, schedule), [childEvents, now, sleepLimitH, schedule])
   const timing = useMemo(() => parseTimingConfig((key) => store.setting(key)), [store])
   const coParentDuplicates = useMemo(
-    () => findCoParentDuplicates(events, timing.duplicateWindowSec * 1000),
-    [events, timing.duplicateWindowSec],
+    () => findCoParentDuplicates(childEvents, timing.duplicateWindowSec * 1000),
+    [childEvents, timing.duplicateWindowSec],
   )
   const seenDuplicates = useRef(new Set(coParentDuplicates.map((d) => d.key)))
   /** Problems already announced, so a notification is sent once per problem and not every time the app opens. */
   const announcedSleep = useRef<Set<string>>(new Set(JSON.parse(store.setting(SLEEP_NOTIFIED_KEY) ?? '[]') as string[]))
-  const quiet = useMemo(() => logGap(events, logGapSetting, now, schedule), [events, logGapSetting, now, schedule])
+  const quiet = useMemo(() => logGap(childEvents, logGapSetting, now, schedule), [childEvents, logGapSetting, now, schedule])
 
   useEffect(() => {
     const active = reminders && notifAccess === 'granted'
     const alerts = buildScheduledAlerts({
       reminders,
       notifAccess,
-      baby,
-      events,
+      baby: curBaby,
+      events: childEvents,
       appointments,
       at: nowMs(),
       schedule,
@@ -359,7 +399,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       logGapSetting,
     })
     void syncNapNotifications(active, alerts)
-  }, [reminders, notifAccess, baby, events, appointments, on, briefingTime, view.tonight, logGapSetting, schedule])
+  }, [reminders, notifAccess, curBaby, childEvents, appointments, on, briefingTime, view.tonight, logGapSetting, schedule])
 
   useEffect(() => {
     const next = sleepAnnouncement({
@@ -374,18 +414,18 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     // Marked before anything async, so a second run of this effect does not announce the same problem again.
     announcedSleep.current = new Set(next.announced)
     void store.setSetting(SLEEP_NOTIFIED_KEY, JSON.stringify(next.saved))
-    if (next.message) void notifyNow(`${baby}: check the sleep log`, next.message)
-  }, [alertSettingsLoaded, sleepProblems, reminders, notifAccess, on, baby, store])
+    if (next.message) void notifyNow(`${curBaby}: check the sleep log`, next.message)
+  }, [alertSettingsLoaded, sleepProblems, reminders, notifAccess, on, curBaby, store])
 
   const prep = useMemo(() => {
     const out: Record<string, VisitPrep> = {}
-    for (const a of appointments) if (a.status !== 'dismissed') out[a.id] = visitPrep(a, baby, birth || undefined, events, now, redFlags)
+    for (const a of appointments) if (a.status !== 'dismissed') out[a.id] = visitPrep(a, curBaby, curBirth || undefined, childEvents, now, redFlags)
     return out
-  }, [appointments, baby, birth, events, now, redFlags])
+  }, [appointments, curBaby, curBirth, childEvents, now, redFlags])
 
   /** The newest values for code that runs later (timers, listeners), which would otherwise see old ones. */
-  const latest = useRef({ reminders, notifAccess, baby })
-  latest.current = { reminders, notifAccess, baby }
+  const latest = useRef({ reminders, notifAccess, baby: curBaby })
+  latest.current = { reminders, notifAccess, baby: curBaby }
 
   /** Stores a fresh appointment list; when the email check found new ones and nobody is looking at the list, says so. */
   function receiveAppointments(list: Appointment[], announce: boolean) {
@@ -474,15 +514,15 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
    * waits for it. The try is recorded even when it fails, so a server that is down is asked once per minimum gap.
    */
   async function maybeAskInsights() {
-    const months = wholeMonths(birth || undefined, nowMs())
-    const signature = insightSignature(events, months)
+    const months = wholeMonths(curBirth || undefined, nowMs())
+    const signature = insightSignature(childEvents, months)
     const lastRun = Number(store.setting('insightsLastRun')) || undefined
     const due = shouldFetchInsights({
       loaded: alertSettingsLoaded,
       busy: insightsBusy.current,
       enabled: on('aiInsights'),
       online: online !== false && navigator.onLine,
-      hasBirth: birth !== '',
+      hasBirth: curBirth !== '',
       signature,
       lastSignature: store.setting('insightsSignature'),
       lastRun,
@@ -496,12 +536,12 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         mode: 'insights',
         prompt: 'insights',
         now: isoWithOffset(new Date(at)),
-        birth: birth || undefined,
-        sex: babySex,
-        schedule: { dayStart: dayStart || undefined, nightStart: nightStart || undefined, wakeWindows, napLength },
-        events: events.map(withoutVaccineDetails).slice(-500),
-        measures: events.filter((e) => e.kind === 'measure').slice(-200),
-        marks: events.filter((e) => e.kind === 'milestone').slice(-400),
+        birth: curBirth || undefined,
+        sex: curSex,
+        schedule: { dayStart: curDayStart || undefined, nightStart: curNightStart || undefined, wakeWindows: curWakeWindows, napLength: curNapLength },
+        events: childEvents.map(withoutVaccineDetails).slice(-500),
+        measures: childEvents.filter((e) => e.kind === 'measure').slice(-200),
+        marks: childEvents.filter((e) => e.kind === 'milestone').slice(-400),
       })
       const cards = res.insights ?? []
       if (cards.length > 0) {
@@ -522,7 +562,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const insightsBusy = useRef(false)
   const askInsights = useRef(maybeAskInsights)
   askInsights.current = maybeAskInsights
-  const insightSig = insightSignature(events, wholeMonths(birth || undefined, now))
+  const insightSig = insightSignature(childEvents, wholeMonths(curBirth || undefined, now))
 
   useEffect(() => {
     if (!alertSettingsLoaded) return
@@ -530,7 +570,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     const onVisible = () => document.visibilityState === 'visible' && void askInsights.current()
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [alertSettingsLoaded, insightSig, birth, online, on])
+  }, [alertSettingsLoaded, insightSig, curBirth, online, on])
 
   async function dismissInsight(id: string) {
     await store.dismissInsight(id)
@@ -543,7 +583,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   }
 
   function onSynced() {
-    const nextEvents = store.list()
+    const nextEvents = eventsForChild(store.list(), activeChild.id)
     const nextDups = findCoParentDuplicates(nextEvents, timing.duplicateWindowSec * 1000)
     const freshDup = nextDups.find((d) => !seenDuplicates.current.has(d.key))
     seenDuplicates.current = new Set(nextDups.map((d) => d.key))
@@ -571,7 +611,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         return
       }
       try {
-        added.push(await store.append(d, caregiver))
+        const scoped = activeChild.id === DEFAULT_CHILD_ID ? d : { ...d, childId: activeChild.id }
+        added.push(await store.append(scoped, caregiver))
         track('log_entry', { kind: d.kind })
       } catch (err) {
         problems.push(err instanceof DuplicateEventError ? err.message : `Couldn't save a ${d.kind}`)
@@ -653,14 +694,14 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   assistant.current = {
     logText: logForAssistant,
     handoff: () => handoffText(brief),
-    today: () => describeDay(day, baby),
+    today: () => describeDay(day, curBaby),
     upcoming: () =>
-      describeUpcoming(feedForecast(events, nowMs()), sleepForecast(events, nowMs(), schedule), diaperForecast(events, nowMs()), baby),
+      describeUpcoming(feedForecast(childEvents, nowMs()), sleepForecast(childEvents, nowMs(), schedule), diaperForecast(childEvents, nowMs()), curBaby),
     logMeasurement: logMeasurementForAssistant,
-    growth: () => describeGrowth(growthTiles(events, bodyUnits('ml'), babySex, birth || undefined, growthRef), baby),
-    milestones: () => describeMilestones(milestoneReport(milestones, events, wholeMonths(birth || undefined, nowMs())), baby),
-    vaccines: () => describeVaccines(vaccineReport(events.filter((e) => e.kind === 'vaccine'), weeksOld(birth || undefined, nowMs()), localDay), baby),
-    insights: () => describeInsights(insights, baby),
+    growth: () => describeGrowth(growthTiles(childEvents, bodyUnits('ml'), curSex, curBirth || undefined, growthRef), curBaby),
+    milestones: () => describeMilestones(milestoneReport(milestones, childEvents, wholeMonths(curBirth || undefined, nowMs())), curBaby),
+    vaccines: () => describeVaccines(vaccineReport(childEvents.filter((e) => e.kind === 'vaccine'), weeksOld(curBirth || undefined, nowMs()), localDay), curBaby),
+    insights: () => describeInsights(insights, curBaby),
   }
   useEffect(
     () =>
@@ -723,13 +764,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         mode: 'chat',
         prompt: q,
         now: isoWithOffset(new Date(nowMs())),
-        birth: birth || undefined,
-        sex: babySex,
-        schedule: { dayStart: dayStart || undefined, nightStart: nightStart || undefined, wakeWindows, napLength },
-        measures: events.filter((e) => e.kind === 'measure').slice(-200),
+        birth: curBirth || undefined,
+        sex: curSex,
+        schedule: { dayStart: curDayStart || undefined, nightStart: curNightStart || undefined, wakeWindows: curWakeWindows, napLength: curNapLength },
+        measures: childEvents.filter((e) => e.kind === 'measure').slice(-200),
         // Only the vaccine, dose and date leave the phone: where it was given, the lot number and notes stay on it.
-        vaccines: events.filter((e) => e.kind === 'vaccine').map(vaccineWithoutDetails).slice(-200),
-        events: events.map(withoutVaccineDetails).slice(-500),
+        vaccines: childEvents.filter((e) => e.kind === 'vaccine').map(vaccineWithoutDetails).slice(-200),
+        events: childEvents.map(withoutVaccineDetails).slice(-500),
       })
       const { added } = await logAll(res.drafts)
       setOnline(true)
@@ -759,10 +800,57 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     if ((await shareText(title, body)) === 'copied') setToast({ text: 'Copied to clipboard' })
   }
 
+  function saveChildrenList(next: ChildProfile[]) {
+    const raw = JSON.stringify(next)
+    setChildrenRaw(raw)
+    void store.setSetting('children', raw)
+  }
+
+  function selectChild(id: string) {
+    setActiveChildId(id)
+    void store.setSetting('activeChildId', id)
+  }
+
+  function addChild(input: NewChildInput) {
+    try {
+      const next = addChildProfile(children, input)
+      saveChildrenList(next)
+      const created = next.at(-1)
+      if (created) selectChild(created.id)
+    } catch (err) {
+      setToast({ text: err instanceof Error ? err.message : "Couldn't add child" })
+    }
+  }
+
+  function removeChild(id: string) {
+    const next = removeChildProfile(children, id)
+    saveChildrenList(next)
+    if (activeChildId === id) selectChild(DEFAULT_CHILD_ID)
+  }
+
+  function patchActiveChild(patch: Partial<Omit<ChildProfile, 'id'>>) {
+    saveChildrenList(updateChildProfile(children, activeChild.id, patch))
+  }
+
   function setSetting(
     key: 'baby' | 'birth' | 'babySex' | 'dayStart' | 'nightStart' | 'wakeWindows' | 'napLength' | 'caregiver' | 'briefingTime',
     value: string,
   ) {
+    if (key === 'caregiver') {
+      setCaregiver(value)
+      void store.setSetting(key, value)
+      return
+    }
+    if (key === 'briefingTime') {
+      setBriefingTime(value)
+      void store.setSetting(key, value)
+      return
+    }
+    if (activeChild.id !== DEFAULT_CHILD_ID) {
+      const field = key === 'baby' ? 'name' : key === 'babySex' ? 'sex' : key
+      patchActiveChild({ [field]: value })
+      return
+    }
     if (key === 'baby') setBaby(value)
     if (key === 'babySex') setBabySex(toSex(value))
     if (key === 'birth') setBirth(value)
@@ -770,15 +858,21 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     if (key === 'nightStart') setNightStart(value)
     if (key === 'wakeWindows') setWakeWindows(value)
     if (key === 'napLength') setNapLength(value)
-    if (key === 'caregiver') setCaregiver(value)
-    if (key === 'briefingTime') setBriefingTime(value)
     void store.setSetting(key, value).then(() => isSharedKey(key) && sync.soon())
   }
 
   function changePhoto(key: 'babyPhoto' | 'caregiverPhoto', value: string) {
-    if (key === 'babyPhoto') setBabyPhoto(value)
-    else setCaregiverPhoto(value)
-    void store.setSetting(key, value).then(() => key === 'babyPhoto' && sync.soon())
+    if (key === 'caregiverPhoto') {
+      setCaregiverPhoto(value)
+      void store.setSetting(key, value)
+      return
+    }
+    if (activeChild.id !== DEFAULT_CHILD_ID) {
+      patchActiveChild({ photo: value })
+      return
+    }
+    setBabyPhoto(value)
+    void store.setSetting(key, value).then(() => sync.soon())
   }
 
   function changeTheme(next: Theme) {
@@ -924,6 +1018,10 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   }
 
   function changeTummyGoal(minutes: number) {
+    if (activeChild.id !== DEFAULT_CHILD_ID) {
+      patchActiveChild({ tummyGoal: String(minutes) })
+      return
+    }
     setTummyGoal(minutes)
     void store.setSetting('tummyGoal', String(minutes)).then(sync.soon)
   }
@@ -933,7 +1031,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setTab('log')
   }
 
-  const lastFeedMethod = events.findLast((e): e is Extract<BabyEvent, { kind: 'feed' }> => e.kind === 'feed')?.method
+  const lastFeedMethod = childEvents.findLast((e): e is Extract<BabyEvent, { kind: 'feed' }> => e.kind === 'feed')?.method
 
   function handleWidgetAction(action: WidgetAction) {
     setEditing(null)
@@ -951,8 +1049,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   onWidget.current = handleWidgetAction
 
   useEffect(() => {
-    void updateWidget(buildWidgetSnapshot(events, nowMs()))
-  }, [events])
+    void updateWidget(buildWidgetSnapshot(childEvents, nowMs()))
+  }, [childEvents])
 
   useEffect(() => {
     const check = () => {
@@ -978,8 +1076,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       </a>
       <TopBar
         theme={theme}
-        baby={baby}
-        babyPhoto={babyPhoto}
+        baby={curBaby}
+        babyPhoto={curPhoto}
+        kids={children}
+        activeChildId={activeChild.id}
+        onSelectChild={selectChild}
         age={age}
         caregiver={caregiver}
         caregiverPhoto={caregiverPhoto}
@@ -995,8 +1096,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
           <Today
             {...widgetOffer}
             on={on}
-            baby={baby}
-            babyPhoto={babyPhoto}
+            baby={curBaby}
+            babyPhoto={curPhoto}
             now={now}
             schedule={schedule}
             unit={unit}
@@ -1013,7 +1114,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             napDropped={napDropped}
             outlook={view}
             logGap={on('logNudge') && isOverdue(quiet, now, schedule) ? quiet : undefined}
-            checkup={checkup && { ...checkup, around: new Date(`${birth}T00:00`).getTime() + checkup.at * 7 * 86_400_000 }}
+            checkup={checkup && { ...checkup, around: new Date(`${curBirth}T00:00`).getTime() + checkup.at * 7 * 86_400_000 }}
             lastFeed={lastOf('feed')}
             lastDiaper={lastOf('diaper')}
             lastMed={lastOf('med')}
@@ -1035,7 +1136,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             lastVaccine={lastVaccine}
             insights={insights}
             onDismissInsight={(id) => void dismissInsight(id)}
-            growth={growthTiles(events, bodyUnits(unit), babySex, birth || undefined, growthRef)}
+            growth={growthTiles(childEvents, bodyUnits(unit), curSex, curBirth || undefined, growthRef)}
             onShareHandoff={() => setSheet('handoff')}
             onAsk={(prompt) => {
               setTab('agent')
@@ -1046,7 +1147,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         {tab === 'log' && (
           <Logger
             limitH={sleepLimitH}
-            baby={baby}
+            baby={curBaby}
             now={now}
             unit={unit}
             activityTypes={activityTypes}
@@ -1069,11 +1170,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         )}
         {tab === 'timeline' && on('timeline') && (
           <Timeline
-            events={events}
+            events={childEvents}
             now={now}
             schedule={schedule}
             unit={unit}
-            baby={baby}
+            baby={curBaby}
             caregiver={caregiver}
             caregiverPhoto={caregiverPhoto}
             activityTypes={activityTypes}
@@ -1085,19 +1186,19 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         )}
         {tab === 'activity' && on('activities') && (
           <Activity
-            baby={baby}
-            events={events}
+            baby={curBaby}
+            events={childEvents}
             now={now}
             types={activityTypes}
             quickMinutes={lists.activityMinutes.map(Number)}
-            goalMin={tummyGoal}
+            goalMin={curTummyGoal}
             onGoal={changeTummyGoal}
             onLog={(draft) => void quickLog(draft)}
             onEdit={setEditing}
           />
         )}
         {tab === 'analytics' && on('analytics') && (
-          <Analytics events={events} now={now} schedule={schedule} unit={unit} baby={baby} onShare={(body) => void share(`${baby} summary`, body)} />
+          <Analytics events={childEvents} now={now} schedule={schedule} unit={unit} baby={curBaby} onShare={(body) => void share(`${curBaby} summary`, body)} />
         )}
         {tab === 'growth' && (
           <div className="stack">
@@ -1105,12 +1206,12 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             {on('aiInsights') && <InsightCards cards={insights} onDismiss={(id) => void dismissInsight(id)} />}
             {on('growth') && (
               <Growth
-                baby={baby}
-                events={events}
+                baby={curBaby}
+                events={childEvents}
                 unit={unit}
                 now={now}
-                birth={birth || undefined}
-                sex={babySex}
+                birth={curBirth || undefined}
+                sex={curSex}
                 reference={growthRef}
                 onAdd={() => {
                   setLogTab('growth')
@@ -1119,13 +1220,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
                 onEdit={setEditing}
               />
             )}
-            {on('milestones') && <Milestones baby={baby} milestones={milestones} events={events} months={wholeMonths(birth || undefined, now)} onMark={(m, state) => void markMilestone(m, state)} />}
+            {on('milestones') && <Milestones baby={curBaby} milestones={milestones} events={childEvents} months={wholeMonths(curBirth || undefined, now)} onMark={(m, state) => void markMilestone(m, state)} />}
           </div>
         )}
         {tab === 'vaccines' && on('vaccines') && (
           <Vaccines
-            baby={baby}
-            events={events}
+            baby={curBaby}
+            events={childEvents}
             types={vaccineTypes}
             ageWeeks={weeks}
             onAdd={() => {
@@ -1148,21 +1249,27 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onDecide={(id, status) => void decide(id, status)}
           />
         )}
-        {tab === 'agent' && on('agent') && <Agent baby={baby} chat={chat} busy={asking} online={online} onSend={(q) => void ask(q)} />}
+        {tab === 'agent' && on('agent') && <Agent baby={curBaby} chat={chat} busy={asking} online={online} onSend={(q) => void ask(q)} />}
         {tab === 'profile' && (
           <Profile
+            key={activeChild.id}
             features={featureRows}
             handoffOn={on('handoff')}
             onToggleFeature={(id, enabled) => void toggleFeature(id, enabled)}
             now={now}
-            baby={baby}
-            babyPhoto={babyPhoto}
-            birth={birth}
-            sex={babySex ?? ''}
-            dayStart={dayStart}
-            nightStart={nightStart}
-            wakeWindows={wakeWindows}
-            napLength={napLength}
+            baby={curBaby}
+            babyPhoto={curPhoto}
+            kids={children}
+            activeChildId={activeChild.id}
+            onSelectChild={selectChild}
+            onAddChild={addChild}
+            onRemoveChild={removeChild}
+            birth={curBirth}
+            sex={curSex ?? ''}
+            dayStart={curDayStart}
+            nightStart={curNightStart}
+            wakeWindows={curWakeWindows}
+            napLength={curNapLength}
             caregiver={caregiver}
             caregiverPhoto={caregiverPhoto}
             onPhoto={changePhoto}
@@ -1208,7 +1315,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         toast={toast}
         onUndo={(list) => void undo(list)}
         sleepPrompt={sleepPrompt}
-        baby={baby}
+        baby={curBaby}
         now={now}
         currentSleepStart={current?.start}
         sleepAgoChoices={lists.sleepAgo.map(Number)}

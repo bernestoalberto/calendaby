@@ -1,5 +1,6 @@
 import type { HandoffBrief } from '../agents/handoff'
 import type { ActivityType } from '../domain/activities'
+import type { ChildProfile } from '../domain/children.model'
 import type { BabyEvent } from '../domain/events'
 import type { SleepPhase } from '../domain/sleepWhen'
 import type { Theme } from '../domain/theme'
@@ -13,6 +14,9 @@ export type TopBarProps = Readonly<{
   theme: Theme
   baby: string
   babyPhoto?: string
+  kids?: readonly ChildProfile[]
+  activeChildId?: string
+  onSelectChild?: (id: string) => void
   age: string | undefined
   caregiver: string
   caregiverPhoto?: string

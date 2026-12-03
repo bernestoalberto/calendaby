@@ -19,7 +19,20 @@ const PAGE_NAMES: Record<Tab, string> = {
 const LOG_TAB: Tab = 'log'
 const LOG_LABEL = PAGE_NAMES[LOG_TAB]
 
-export function TopBar({ theme, baby, babyPhoto, age, caregiver, caregiverPhoto, tab, onOpenProfile, onOpenLog }: Readonly<TopBarProps>) {
+export function TopBar({
+  theme,
+  baby,
+  babyPhoto,
+  kids,
+  activeChildId,
+  onSelectChild,
+  age,
+  caregiver,
+  caregiverPhoto,
+  tab,
+  onOpenProfile,
+  onOpenLog,
+}: Readonly<TopBarProps>) {
   return (
     <header className="topbar" {...sectionProps(theme, 'topbar')}>
       <div className="topbar-left">
@@ -33,6 +46,15 @@ export function TopBar({ theme, baby, babyPhoto, age, caregiver, caregiverPhoto,
           </b>
           <span>{PAGE_NAMES[tab]}</span>
         </button>
+        {kids && kids.length > 1 && onSelectChild && (
+          <select className="kid-switch" aria-label="Active child" value={activeChildId} onChange={(e) => onSelectChild(e.target.value)}>
+            {kids.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       <div className="topbar-right">
         <button

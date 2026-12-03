@@ -22,7 +22,14 @@ function subjectOf(e: DraftEvent | BabyEvent): string {
 /** First existing event of the same kind and subject within `windowMs`, or undefined. */
 export function findDuplicate(events: readonly BabyEvent[], draft: DraftEvent, windowMs: number): BabyEvent | undefined {
   const subject = subjectOf(draft)
-  return events.find((e) => e.kind === draft.kind && Math.abs(e.at - draft.at) < windowMs && subjectOf(e) === subject)
+  const child = draft.childId ?? 'default'
+  return events.find(
+    (e) =>
+      e.kind === draft.kind &&
+      (e.childId ?? 'default') === child &&
+      Math.abs(e.at - draft.at) < windowMs &&
+      subjectOf(e) === subject,
+  )
 }
 
 /** Pairs of entries from two different caregivers that match in kind and subject within `windowMs`, newest first. */
@@ -36,7 +43,9 @@ export function findCoParentDuplicates(events: readonly BabyEvent[], windowMs: n
     for (let j = i + 1; j < sorted.length; j++) {
       const b = sorted[j]
       if (b.at - a.at >= windowMs) break
-      if (a.kind !== b.kind || a.loggedBy === b.loggedBy || subjectOf(b) !== subject) continue
+      if (a.kind !== b.kind || a.loggedBy === b.loggedBy || (a.childId ?? 'default') !== (b.childId ?? 'default') || subjectOf(b) !== subject) {
+        continue
+      }
       out.push({
         key: `${a.id}:${b.id}`,
         eventIds: [a.id, b.id],

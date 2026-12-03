@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import type { ChildProfile, NewChildInput } from '../domain/children.model'
 import type { FeatureRow } from '../domain/features'
 import { parseSchedule, type WakeWindows } from '../domain/schedule'
 import { blurName, changedNapLength, changedWakeWindows, hoursError, hoursMessage, syncDraft } from './scheduleDrafts'
@@ -27,6 +28,11 @@ interface Props {
   now: number
   baby: string
   babyPhoto: string
+  kids?: readonly ChildProfile[]
+  activeChildId?: string
+  onSelectChild?: (id: string) => void
+  onAddChild?: (input: NewChildInput) => void
+  onRemoveChild?: (id: string) => void
   birth: string
   /** 'girl', 'boy' or '' when not set; only used to show WHO growth percentiles. */
   sex: string
@@ -81,6 +87,9 @@ function reminderStatusLabel(reminders: boolean, access: NotificationAccess): st
 }
 
 export function Profile(p: Readonly<Props>) {
+  const [addingChild, setAddingChild] = useState(false)
+  const [newChildName, setNewChildName] = useState('')
+  const [newChildBirth, setNewChildBirth] = useState('')
   const age = p.birth ? babyAge(p.birth, p.now) : undefined
   const alerts = p.features.filter((f) => f.group === 'Notifications')
   const screens = p.features.filter((f) => f.group !== 'Notifications')
@@ -117,6 +126,15 @@ export function Profile(p: Readonly<Props>) {
       <section className="card">
         <div className="card-head">
           <h3>Baby</h3>
+          {p.kids && p.kids.length > 1 && p.onSelectChild && (
+            <select className="kid-switch" aria-label="Selected child" value={p.activeChildId} onChange={(e) => p.onSelectChild?.(e.target.value)}>
+              {p.kids.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <PhotoPicker label="Baby photo" value={p.babyPhoto} fallbackText={p.baby.slice(0, 1).toUpperCase() || 'B'} onChange={(v) => p.onPhoto('babyPhoto', v)} />
         <label className="field">
@@ -154,6 +172,51 @@ export function Profile(p: Readonly<Props>) {
           napLength={p.napLength}
           onSetting={p.onSetting}
         />
+        {p.onAddChild && (
+          <div className="child-manage">
+            {addingChild ? (
+              <div className="child-add-form">
+                <label className="field">
+                  <span className="field-label">Child's name</span>
+                  <input value={newChildName} onChange={(e) => setNewChildName(e.target.value)} placeholder="Leo" />
+                </label>
+                <label className="field">
+                  <span className="field-label">Birth date (optional)</span>
+                  <input type="date" max={localDay(p.now)} value={newChildBirth} onChange={(e) => setNewChildBirth(e.target.value)} />
+                </label>
+                <div className="photo-actions">
+                  <button
+                    type="button"
+                    className="pill primary"
+                    disabled={!newChildName.trim()}
+                    onClick={() => {
+                      p.onAddChild?.({ name: newChildName.trim(), birth: newChildBirth })
+                      setNewChildName('')
+                      setNewChildBirth('')
+                      setAddingChild(false)
+                    }}
+                  >
+                    Add child
+                  </button>
+                  <button type="button" className="link muted" onClick={() => setAddingChild(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="photo-actions">
+                <button type="button" className="pill quiet" onClick={() => setAddingChild(true)}>
+                  + Add another child
+                </button>
+                {p.activeChildId && p.activeChildId !== 'default' && p.onRemoveChild && (
+                  <button type="button" className="link muted" onClick={() => p.onRemoveChild?.(p.activeChildId ?? 'default')}>
+                    Remove {p.baby}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ? <Account /> : null}
