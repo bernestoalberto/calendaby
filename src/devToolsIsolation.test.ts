@@ -10,7 +10,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SELF = 'src/devToolsIsolation.test.ts'
 const DB_VARIABLE_PREFIX = 'CALENDABY_MEMORY_DB'
 const SOURCE_DIRS = ['src', 'api', 'agent', 'backend', 'scripts']
-const SOURCE_FILES = ['index.html', 'vite.config.ts', 'capacitor.config.ts']
+const SOURCE_FILES = ['index.html', 'vite.config.ts', 'capacitor.config.json']
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'])
 /** The quoted path after `from`, `import`, `require(`, either `resolve(` or `new URL(`, past any comments. */
 const LOAD = /(?:\bfrom|\bimport(?:\.meta\.resolve)?|\brequire(?:\.resolve)?\s*\(|\bnew\s+URL\s*\()\s*\(?(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*(['"`])([^'"`\n]+)\1/g
