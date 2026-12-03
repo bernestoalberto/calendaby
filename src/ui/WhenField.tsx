@@ -18,64 +18,102 @@ interface Props {
   anyDay?: boolean
 }
 
+function AgoChips({ label, value, ago, untouched, onPick }: Readonly<{ label: string; value: When | null; ago: number[]; untouched: string; onPick: (value: When | null) => void }>) {
+  const chosen = value !== null && 'ago' in value ? value.ago : undefined
+  return (
+    <fieldset className="presets when-chips">
+      <legend className="visually-hidden">{label}: how long ago</legend>
+      <button type="button" aria-pressed={value === null} onClick={() => onPick(null)}>
+        {untouched}
+      </button>
+      {ago.map((m) => (
+        <button key={m} type="button" aria-pressed={chosen === m} onClick={() => onPick({ ago: m })}>
+          {m} min ago
+        </button>
+      ))}
+    </fieldset>
+  )
+}
+
+/** What the box holds: the typed text while a clock time is chosen, otherwise the time that choice means. */
+function timeText(value: When | null, at: number | undefined): string {
+  if (value !== null && 'clock' in value) return value.clock
+  return at === undefined ? '' : toLocalInput(at).slice(11)
+}
+
+/** The ids that describe the box: the day beside it and the error under it. */
+function describedBy(id: string, hasDay: boolean, unreadable: boolean): string | undefined {
+  return [hasDay && `${id}-day`, unreadable && `${id}-error`].filter(Boolean).join(' ') || undefined
+}
+
+/** Whether only the time is asked (null) or the full date and time, and what each action does to the choice. */
+function useDated(at: number | undefined, onChange: (value: When | null) => void) {
+  const [dated, setDated] = useState<string | null>(null)
+  return {
+    dated,
+    choose(next: When | null) {
+      setDated(null)
+      onChange(next)
+    },
+    anotherDay() {
+      setDated(at === undefined ? '' : toLocalInput(at))
+      // Pinned, so the moment on screen stops following the clock.
+      if (at !== undefined) onChange({ at })
+    },
+    type(text: string) {
+      if (dated === null) return onChange({ clock: text })
+      setDated(text)
+      const picked = fromLocalInput(text)
+      onChange(picked === undefined ? { clock: '' } : { at: picked })
+    },
+  }
+}
+
+interface BoxProps {
+  id: string
+  label: string
+  dated: string | null
+  value: When | null
+  at: number | undefined
+  now: number
+  unreadable: boolean
+  onType: (text: string) => void
+}
+
+/** The label, the box and, beside a bare time, the day it landed on. */
+function WhenRow({ id, label, dated, value, at, now, unreadable, onType }: Readonly<BoxProps>) {
+  const timeOnly = dated === null
+  const day = timeOnly && at !== undefined ? dayWord(at, now) : undefined
+  return (
+    <div className="when-row">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        type={timeOnly ? 'time' : 'datetime-local'}
+        value={dated ?? timeText(value, at)}
+        max={timeOnly ? undefined : toLocalInput(now)}
+        aria-invalid={unreadable || undefined}
+        aria-describedby={describedBy(id, day !== undefined, unreadable)}
+        onChange={(e) => onType(e.target.value)}
+      />
+      {day && (
+        <span id={`${id}-day`} className="muted">
+          {day}
+        </span>
+      )}
+    </div>
+  )
+}
+
 export function WhenField({ label, value, at, now, onChange, ago, untouched = 'Now', anyDay }: Readonly<Props>) {
   const id = useId()
-  // The date-and-time text once "Another day" is chosen; null while only the time is asked.
-  const [dated, setDated] = useState<string | null>(null)
+  const { dated, choose, anotherDay, type } = useDated(at, onChange)
   const unreadable = value !== null && at === undefined
-  const day = dated === null && at !== undefined ? dayWord(at, now) : undefined
-  const typed = value !== null && 'clock' in value ? value.clock : undefined
-  const time = typed ?? (at === undefined ? '' : toLocalInput(at).slice(11))
-  const described = [day && `${id}-day`, unreadable && `${id}-error`].filter(Boolean).join(' ')
-
-  function choose(next: When | null) {
-    setDated(null)
-    onChange(next)
-  }
-
-  function anotherDay() {
-    setDated(at === undefined ? '' : toLocalInput(at))
-    // Pinned, so the moment on screen stops following the clock.
-    if (at !== undefined) onChange({ at })
-  }
-
-  function pickDate(text: string) {
-    setDated(text)
-    const picked = fromLocalInput(text)
-    onChange(picked === undefined ? { clock: '' } : { at: picked })
-  }
 
   return (
     <div className="when">
-      {ago && (
-        <div className="presets when-chips" role="group" aria-label={`${label}: how long ago`}>
-          <button type="button" aria-pressed={value === null} onClick={() => choose(null)}>
-            {untouched}
-          </button>
-          {ago.map((m) => (
-            <button key={m} type="button" aria-pressed={value !== null && 'ago' in value && value.ago === m} onClick={() => choose({ ago: m })}>
-              {m} min ago
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="when-row">
-        <label htmlFor={id}>{label}</label>
-        <input
-          id={id}
-          type={dated === null ? 'time' : 'datetime-local'}
-          value={dated ?? time}
-          max={dated === null ? undefined : toLocalInput(now)}
-          aria-invalid={unreadable || undefined}
-          aria-describedby={described || undefined}
-          onChange={(e) => (dated === null ? onChange({ clock: e.target.value }) : pickDate(e.target.value))}
-        />
-        {day && (
-          <span id={`${id}-day`} className="muted">
-            {day}
-          </span>
-        )}
-      </div>
+      {ago && <AgoChips label={label} value={value} ago={ago} untouched={untouched} onPick={choose} />}
+      <WhenRow id={id} label={label} dated={dated} value={value} at={at} now={now} unreadable={unreadable} onType={type} />
       {anyDay && dated === null && (
         <button type="button" className="link strong underline when-day" aria-label={`Another day for ${label}`} onClick={anotherDay}>
           Another day

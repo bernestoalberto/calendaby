@@ -1204,6 +1204,23 @@ main {
   color: var(--on-lilac);
 }
 
+/* A fieldset only groups these buttons for a screen reader; its own box would change the layout. */
+fieldset.chips,
+fieldset.presets {
+  min-width: 0;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset.chips {
+  margin-block: 0;
+}
+
+fieldset.presets {
+  margin-block: 12px 0;
+}
+
 /* Time choices wrap rather than share five columns, and are tall enough for a thumb. */
 .presets.when-chips {
   display: flex;

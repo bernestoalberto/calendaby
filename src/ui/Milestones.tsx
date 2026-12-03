@@ -30,7 +30,8 @@ function Checklist({ band, onMark }: Readonly<{ band: Band; onMark: Props['onMar
               {items.map(({ milestone, state }) => (
                 <li key={milestone.id} className="stack">
                   <span>{milestone.text}</span>
-                  <div className="chips" role="group" aria-label={`Answer for: ${milestone.text}`}>
+                  <fieldset className="chips">
+                    <legend className="visually-hidden">Answer for: {milestone.text}</legend>
                     {CHOICES.map((c) => (
                       <button
                         key={c.state}
@@ -42,7 +43,7 @@ function Checklist({ band, onMark }: Readonly<{ band: Band; onMark: Props['onMar
                         {c.label}
                       </button>
                     ))}
-                  </div>
+                  </fieldset>
                 </li>
               ))}
             </ul>

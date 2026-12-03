@@ -64,14 +64,17 @@ function CardTitle({ tone, icon, children }: Readonly<{ tone: 'lilac' | 'sage'; 
 
 /** A row of one-choice chips. */
 function Chips<T extends string | number>({ options, value, onPick, label }: Readonly<{ options: { value: T; label: string }[]; value: T | null; onPick: (value: T) => void; label?: string }>) {
+  const buttons = options.map((o) => (
+    <button key={o.value} type="button" aria-pressed={value === o.value} className={value === o.value ? 'chip on' : 'chip'} onClick={() => onPick(o.value)}>
+      {o.label}
+    </button>
+  ))
+  if (!label) return <div className="chips">{buttons}</div>
   return (
-    <div className="chips" role={label ? 'group' : undefined} aria-label={label}>
-      {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={value === o.value} className={value === o.value ? 'chip on' : 'chip'} onClick={() => onPick(o.value)}>
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <fieldset className="chips">
+      <legend className="visually-hidden">{label}</legend>
+      {buttons}
+    </fieldset>
   )
 }
 
@@ -256,22 +259,26 @@ function BottleCard({ baby, unit, lists, form, set, onUnit }: Readonly<LogCardPr
   )
 }
 
+function sleepLine(baby: string, asleep: boolean, from: number | undefined): string {
+  if (from === undefined) return 'Tap Fell asleep, then pick the time'
+  return asleep ? `${baby} fell asleep at ${clock(from)}` : `Up since ${clock(from)}`
+}
+
+const ASLEEP = { state: 'SLEEPING', button: 'pill sage wide', Icon: StopIcon, label: 'Woke up' }
+const AWAKE = { state: 'AWAKE', button: 'pill primary wide', Icon: PlayIcon, label: 'Fell asleep' }
+
 /** How long the baby has been asleep or up, and the button that changes it. */
 function SleepNow({ baby, now, asleep, current, awakeSince, onToggleSleep }: Readonly<LogCardProps>) {
-  const since = asleep && current ? current.start : undefined
-  const upSince = since === undefined ? awakeSince : undefined
-  const from = since ?? upSince
-  let line = 'Tap Fell asleep, then pick the time'
-  if (since !== undefined) line = `${baby} fell asleep at ${clock(since)}`
-  else if (upSince !== undefined) line = `Up since ${clock(upSince)}`
+  const from = asleep ? current?.start : awakeSince
+  const { state, button, Icon, label } = asleep ? ASLEEP : AWAKE
   return (
     <section className="card sleep-card">
-      <p className="side-label">{asleep ? 'SLEEPING' : 'AWAKE'}</p>
+      <p className="side-label">{state}</p>
       <span className="timer-num big">{from === undefined ? '00:00' : stopwatch(now - from)}</span>
-      <p className="muted">{line}</p>
-      <button type="button" className={asleep ? 'pill sage wide' : 'pill primary wide'} onClick={onToggleSleep}>
-        {asleep ? <StopIcon width={20} height={20} /> : <PlayIcon width={20} height={20} />}
-        {asleep ? 'Woke up' : 'Fell asleep'}
+      <p className="muted">{sleepLine(baby, asleep, from)}</p>
+      <button type="button" className={button} onClick={onToggleSleep}>
+        <Icon width={20} height={20} />
+        {label}
       </button>
     </section>
   )
