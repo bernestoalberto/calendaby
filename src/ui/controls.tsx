@@ -20,6 +20,8 @@ export function Sheet(props: Readonly<{ title: string; onClose: () => void; foot
       className="sheet"
       aria-labelledby={titleId}
       onClose={() => {
+        // StrictMode's dev remount closes and reopens the dialog; the queued close event then lands on an open dialog.
+        if (ref.current?.open) return
         if (ref.current) ref.current.returnValue = ''
         props.onClose()
       }}

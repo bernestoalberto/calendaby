@@ -16,7 +16,7 @@ async function setBaby(page: import('@playwright/test').Page, birth: string, sex
 
 test('a measurement logged from the Log tab shows on Today, with its WHO percentile', async ({ page }) => {
   await setBaby(page, '2026-07-29', 'girl')
-  await nav(page).getByRole('button', { name: 'Log' }).click()
+  await page.getByRole('banner').getByRole('button', { name: 'Log', exact: true }).click()
   await page.getByRole('tab', { name: 'Growth' }).click()
   await page.getByLabel(/Weight/).fill('13.7')
   await page.getByLabel(/Length/).fill('24.4')
@@ -38,7 +38,7 @@ test('a measurement logged from the Log tab shows on Today, with its WHO percent
 
 test('without a sex set the screen says why there is no percentile', async ({ page }) => {
   await setBaby(page, '2026-07-29', '')
-  await nav(page).getByRole('button', { name: 'Log' }).click()
+  await page.getByRole('banner').getByRole('button', { name: 'Log', exact: true }).click()
   await page.getByRole('tab', { name: 'Growth' }).click()
   await page.getByLabel(/Weight/).fill('6.2')
   await page.getByRole('button', { name: 'Save Growth' }).click()

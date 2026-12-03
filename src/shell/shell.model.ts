@@ -16,6 +16,7 @@ export type TopBarProps = Readonly<{
   caregiver: string
   tab: Tab
   onOpenProfile: () => void
+  onOpenLog: () => void
 }>
 
 export type BottomNavProps = Readonly<{

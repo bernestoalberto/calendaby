@@ -1,4 +1,4 @@
-import { ClockIcon, FaceIcon, ListIcon, PlusIcon, SparkIcon, TodayIcon } from '../ui/icons'
+import { ClockIcon, FaceIcon, ListIcon, SparkIcon, TodayIcon } from '../ui/icons'
 import { sectionProps } from '../ui/themeContext'
 import type { BottomNavProps } from './shell.model'
 
@@ -21,10 +21,6 @@ export function BottomNav({ theme, tab, on, onSelect }: Readonly<BottomNavProps>
           Activity
         </button>
       )}
-      <button type="button" className="fab" aria-current={tab === 'log'} onClick={() => onSelect('log')}>
-        <PlusIcon />
-        Log
-      </button>
       {on('calendar') && (
         <button type="button" aria-current={tab === 'calendar'} onClick={() => onSelect('calendar')}>
           <TodayIcon />

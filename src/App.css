@@ -79,6 +79,13 @@ main {
   border-radius: 12px;
   background: var(--lilac);
   color: var(--primary);
+  overflow: hidden;
+}
+
+.logo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .baby-switch {
@@ -116,6 +123,40 @@ main {
 
 .icon-button:disabled {
   opacity: 0.3;
+}
+
+/* Small "+" for Log: 36px disc drawn inside a 48px tap target. */
+.log-plus {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: -6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--on-primary);
+}
+
+.log-plus::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  z-index: -1;
+  border-radius: var(--r-round);
+  background: var(--primary-2);
+}
+
+.log-plus svg {
+  width: 20px;
+  height: 20px;
+}
+
+.log-plus[aria-current='page']::before {
+  background: var(--primary);
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--primary);
 }
 
 .avatar {
@@ -1272,6 +1313,18 @@ fieldset.presets {
   min-height: 48px;
 }
 
+/* Back to the untouched time, tall enough for a thumb. */
+.when-reset {
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 0 18px;
+}
+
+/* The bottle amount chips sit above the stepper. */
+.presets + .stepper {
+  margin-top: 12px;
+}
+
 .sleep-card {
   display: grid;
   justify-items: center;
@@ -1868,7 +1921,7 @@ button.insight-row {
   color: var(--text-2);
 }
 
-/* Bottom nav with the center Log button */
+/* Bottom nav: the Log entry lives in the top bar as .log-plus */
 .nav {
   position: fixed;
   left: 0;
@@ -1901,25 +1954,6 @@ button.insight-row {
 
 .nav button[aria-current='true'] {
   color: var(--primary);
-}
-
-.nav .fab {
-  align-self: start;
-  justify-self: center;
-  width: 64px;
-  height: 64px;
-  margin-top: -28px;
-  border-radius: var(--r-round);
-  background: var(--primary-2);
-  color: #fff;
-  box-shadow: var(--shadow-up);
-  font-size: 0.6875rem;
-  align-content: center;
-}
-
-.nav .fab[aria-current='true'] {
-  color: #fff;
-  background: var(--primary);
 }
 
 /* Toast */
@@ -2236,14 +2270,24 @@ main:focus {
   backdrop-filter: none;
 }
 
-.nav[data-look='solid'] .fab {
+[data-sec='topbar'][data-look='solid'] .log-plus {
+  color: var(--fill);
+}
+
+[data-sec='topbar'][data-look='solid'] .log-plus::before,
+[data-sec='topbar'][data-look='solid'] .avatar {
   background: #fff;
   color: var(--fill);
 }
 
-[data-sec='topbar'][data-look='solid'] .avatar {
-  background: #fff;
-  color: var(--fill);
+/* On the solid bar the current page is a white ring with a white "+", the reverse of the resting white disc. */
+[data-sec='topbar'][data-look='solid'] .log-plus[aria-current='page'] {
+  color: #fff;
+}
+
+[data-sec='topbar'][data-look='solid'] .log-plus[aria-current='page']::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px #fff;
 }
 
 .nav[data-look='solid'] button[aria-current='true'] {
@@ -2317,7 +2361,6 @@ main:focus {
   letter-spacing: 0.12em;
   font-variant-numeric: tabular-nums;
 }
-
 
 .sleep-warning {
   display: block;

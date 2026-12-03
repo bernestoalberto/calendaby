@@ -2,6 +2,9 @@ import type { SVGProps } from 'react'
 
 type IconProps = Readonly<SVGProps<SVGSVGElement>>
 
+/** Header logo size in CSS px; the PNG is 96 px so it stays sharp on 2-3x screens. */
+const LOGO_SIZE = 36
+
 function Base({ children, ...props }: IconProps) {
   return (
     <svg
@@ -186,12 +189,8 @@ export const CheckIcon = (p: IconProps) => (
     <path d="M8 12.5l2.5 2.5L16 9.5" />
   </Base>
 )
-export const LogoIcon = (p: IconProps) => (
-  <Base {...p} strokeWidth="1.6">
-    <path d="M15.5 4.5A7.5 7.5 0 1 0 19.5 16 6 6 0 0 1 15.5 4.5z" fill="currentColor" fillOpacity="0.18" />
-    <path d="M17.5 3.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z" />
-  </Base>
-)
+/** The owner's pram logo, rendered by scripts/make-icons.mjs; decorative next to the app name. */
+export const LogoIcon = () => <img className="logo-img" src="/logo-96.png" alt="" width={LOGO_SIZE} height={LOGO_SIZE} />
 export const ChevronUpIcon = (p: IconProps) => (
   <Base {...p}>
     <path d="M6 15l6-6 6 6" />

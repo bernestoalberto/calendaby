@@ -246,7 +246,6 @@ function BottleCard({ baby, unit, lists, form, set, onUnit }: Readonly<LogCardPr
             ]}
           />
         </div>
-        <BottleStepper unit={unit} presets={presets} form={form} set={set} onUnit={onUnit} />
         <div className="presets">
           {presets.map((v) => (
             <button key={v} type="button" aria-pressed={form.amount === v} onClick={() => set({ amount: v })}>
@@ -255,6 +254,7 @@ function BottleCard({ baby, unit, lists, form, set, onUnit }: Readonly<LogCardPr
             </button>
           ))}
         </div>
+        <BottleStepper unit={unit} presets={presets} form={form} set={set} onUnit={onUnit} />
       </section>
 
       <TagsCard title="Symptoms & Tags" options={lists.feedTags} form={form} set={set} placeholder={`e.g. ${baby} burped twice, drifted off quickly…`} />

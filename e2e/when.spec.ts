@@ -18,7 +18,8 @@ test.afterEach(() => {
 })
 
 async function open(page: Page, screen: 'Log' | 'Timeline') {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: screen }).click()
+  const bar = screen === 'Log' ? page.getByRole('banner') : page.getByRole('navigation', { name: 'Main' })
+  await bar.getByRole('button', { name: screen, exact: true }).click()
 }
 
 async function logTab(page: Page, tab: string) {
@@ -32,16 +33,27 @@ const seed = (page: Page, events: object[]) => page.addInitScript((data) => loca
 const tooWide = (page: Page, root: string) =>
   page.locator(root).evaluate((el) => [...el.querySelectorAll('.when, .when *, .save-bar *')].filter((c) => c.getBoundingClientRect().right > window.innerWidth).map((c) => c.outerHTML.slice(0, 80)))
 
-test('one chip logs a diaper 15 minutes ago, and the time field corrects it', async ({ page }) => {
+test('a picked time logs a diaper, Now resets it, and the edit sheet corrects it', async ({ page }) => {
   await page.goto('/')
   await logTab(page, 'Diaper')
   await page.getByRole('button', { name: 'Wet', exact: true }).click()
-  await page.getByRole('button', { name: '15 min ago' }).click()
-  await expect(page.getByLabel('Time', { exact: true })).toHaveValue('18:25')
+  const time = page.getByLabel('Time', { exact: true })
+  const reset = page.getByRole('button', { name: 'Now for Time', exact: true })
+  await expect(page.getByRole('button', { name: /min ago/ })).toHaveCount(0)
+  await expect(reset).toHaveCount(0)
+  await time.fill('18:00')
+  await reset.click()
+  // The reset button removes itself, so focus lands on the time it reset, not on the page.
+  await expect(time).toBeFocused()
+  await expect(time).toHaveValue('18:40')
+  await expect(reset).toHaveCount(0)
+  await time.fill('18:25')
+  await expect(reset).toBeVisible()
   await page.screenshot({ path: 'test-results/when-log.png' })
   expect(await tooWide(page, 'body')).toEqual([])
   await page.getByRole('button', { name: 'Save Diaper' }).click()
-  await expect(page.getByRole('button', { name: 'Now', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(time).toHaveValue('18:40')
+  await expect(reset).toHaveCount(0)
 
   await open(page, 'Timeline')
   await expect(page.locator('.event time')).toHaveText(/(6|18):25/)

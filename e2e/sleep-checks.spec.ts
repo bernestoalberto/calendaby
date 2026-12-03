@@ -29,7 +29,7 @@ const tooWide = (page: Page, root: string) =>
   page.locator(root).evaluate((el) => [...el.querySelectorAll('.when, .when *, .save-bar *')].filter((c) => c.getBoundingClientRect().right > window.innerWidth).map((c) => c.outerHTML.slice(0, 80)))
 
 const logSleepTab = async (page: import('@playwright/test').Page) => {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Log' }).click()
+  await page.getByRole('banner').getByRole('button', { name: 'Log', exact: true }).click()
   await page.getByRole('tab', { name: 'Sleep', exact: true }).click()
 }
 

@@ -933,7 +933,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       <a className="skip-link" href="#main">
         Skip to main content
       </a>
-      <TopBar theme={theme} baby={baby} age={age} caregiver={caregiver} tab={tab} onOpenProfile={() => setTab('profile')} />
+      <TopBar theme={theme} baby={baby} age={age} caregiver={caregiver} tab={tab} onOpenProfile={() => setTab('profile')} onOpenLog={() => setTab('log')} />
       {!store.persistent && <p className="warning">Not saved: entries are kept only when the app is opened over https or localhost.</p>}
 
       <main {...mainProps}>

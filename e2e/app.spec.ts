@@ -1,5 +1,5 @@
 import { networkInterfaces } from 'node:os'
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
 const errors: string[] = []
 
@@ -15,12 +15,28 @@ test.afterEach(() => {
   expect(errors).toEqual([])
 })
 
-for (const screen of ['Today', 'Timeline', 'Log', 'Analytics', 'Agent']) {
+const openLog = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Log', exact: true }).click()
+
+for (const screen of ['Today', 'Timeline', 'Analytics', 'Agent']) {
   test(`${screen} opens`, async ({ page }) => {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: screen }).click()
     await expect(page.getByRole('heading').first()).toBeVisible()
   })
 }
+
+test('Log opens from the top bar plus button, not the bottom bar', async ({ page }) => {
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  await expect(nav.getByRole('button', { name: 'Log', exact: true })).toHaveCount(0)
+  await expect(nav.getByRole('button')).toHaveText(['Today', 'Timeline', 'Activity', 'Calendar', 'Agent'])
+  const plus = page.getByRole('banner').getByRole('button', { name: 'Log', exact: true })
+  await expect(plus).not.toHaveAttribute('aria-current', 'page')
+  const box = await plus.boundingBox()
+  expect(box?.width).toBeGreaterThanOrEqual(48)
+  expect(box?.height).toBeGreaterThanOrEqual(48)
+  await plus.click()
+  await expect(plus).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading').first()).toBeVisible()
+})
 
 test('profile opens', async ({ page }) => {
   await page.getByRole('button', { name: 'Baby profile' }).click()
@@ -35,7 +51,7 @@ test('agent answers a baby question', async ({ page }) => {
 })
 
 test('works across two open tabs sharing the database', async ({ page, context }) => {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Log' }).click()
+  await openLog(page)
   await page.getByText('Diaper', { exact: true }).click()
   await page.getByRole('button', { name: 'Wet', exact: true }).click()
   await page.getByRole('button', { name: 'Save Diaper' }).click()
@@ -55,7 +71,7 @@ test('works over a plain http LAN address with a warning', async ({ page, baseUR
   test.skip(!lan, 'no LAN address')
   await page.goto(`http://${lan?.address}:${new URL(baseURL ?? '').port}`)
   await expect(page.locator('.warning')).toBeVisible()
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Log' }).click()
+  await openLog(page)
   await page.getByText('Diaper', { exact: true }).click()
   await page.getByRole('button', { name: 'Wet', exact: true }).click()
   await page.getByRole('button', { name: 'Save Diaper' }).click()

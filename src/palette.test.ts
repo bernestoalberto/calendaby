@@ -41,6 +41,10 @@ describe.each(Object.entries(palettes))('%s palette', (_, tokens) => {
     expect(contrast(value(`--on-${kind}`), value(`--${kind}`))).toBeGreaterThanOrEqual(4.5)
   })
 
+  it.each(['--primary', '--primary-2'])('shows the top-bar "+" icon on %s', (fill) => {
+    expect(contrast(value('--on-primary'), value(fill))).toBeGreaterThanOrEqual(3)
+  })
+
   it.each(KINDS)('shows the %s mark on the day map', (kind) => {
     expect(contrast(value(`--${kind}-mark`), value('--surface-high'))).toBeGreaterThanOrEqual(3)
   })
@@ -61,6 +65,12 @@ it('keeps page text readable on the darkest gingham square, where two stripes cr
 
 it('never lets a picked colour repaint feed, diaper or sleep', () => {
   expect([...block(':is(:root, [data-sec])[data-accent] {').keys()].filter((name) => KINDS.some((k) => name.includes(k)))).toEqual([])
+})
+
+it('draws the top-bar "+" icon in the on-primary colour, not a fixed white', () => {
+  const app = readFileSync(new URL('./App.css', import.meta.url), 'utf8')
+  const rule = /\.log-plus \{([^}]*)\}/.exec(app)?.[1] ?? ''
+  expect(rule).toMatch(/color:\s*var\(--on-primary\)/)
 })
 
 const WIDGET_COLOR_MAP: readonly [string, string][] = [

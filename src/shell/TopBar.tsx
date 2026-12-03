@@ -1,5 +1,5 @@
 import type { Tab } from '../app.model'
-import { LogoIcon } from '../ui/icons'
+import { LogoIcon, PlusIcon } from '../ui/icons'
 import { sectionProps } from '../ui/themeContext'
 import type { TopBarProps } from './shell.model'
 
@@ -16,7 +16,10 @@ const PAGE_NAMES: Record<Tab, string> = {
   profile: 'Profile',
 }
 
-export function TopBar({ theme, baby, age, caregiver, tab, onOpenProfile }: Readonly<TopBarProps>) {
+const LOG_TAB: Tab = 'log'
+const LOG_LABEL = PAGE_NAMES[LOG_TAB]
+
+export function TopBar({ theme, baby, age, caregiver, tab, onOpenProfile, onOpenLog }: Readonly<TopBarProps>) {
   return (
     <header className="topbar" {...sectionProps(theme, 'topbar')}>
       <div className="topbar-left">
@@ -32,6 +35,15 @@ export function TopBar({ theme, baby, age, caregiver, tab, onOpenProfile }: Read
         </button>
       </div>
       <div className="topbar-right">
+        <button
+          type="button"
+          className="log-plus"
+          aria-label={LOG_LABEL}
+          aria-current={tab === LOG_TAB ? 'page' : undefined}
+          onClick={onOpenLog}
+        >
+          <PlusIcon />
+        </button>
         <button type="button" className="avatar" aria-label={`Caregiver: ${caregiver}`} onClick={onOpenProfile}>
           {caregiver.slice(0, 1).toUpperCase()}
         </button>

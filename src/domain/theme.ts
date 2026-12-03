@@ -5,14 +5,14 @@ export const CORNERS_ONLY: ReadonlySet<string> = new Set(['last'])
 
 /** Where a parent can restyle the app. The ids match the `data-sec` hooks in the UI. */
 export const SECTIONS = [
-  { id: 'topbar', label: 'Top bar', hint: 'Baby name and avatar' },
+  { id: 'topbar', label: 'Top bar', hint: 'Baby name, avatar and the Log button' },
   { id: 'nap', label: 'Next nap card', hint: 'Prediction and ring' },
   { id: 'composer', label: 'Say-it box', hint: 'Type or speak to log' },
   { id: 'last', label: 'Last sleep / feed / diaper cards', hint: 'The summary cards' },
   { id: 'totals', label: "Today's totals", hint: 'Sleep goal, feeds and diapers' },
   { id: 'advice', label: 'Advice', hint: 'Predictions and tips' },
   { id: 'handoff', label: 'Handoff card', hint: 'Share with the next caregiver' },
-  { id: 'nav', label: 'Bottom bar', hint: 'Tabs and the Log button' },
+  { id: 'nav', label: 'Bottom bar', hint: 'The main tabs' },
 ] as const
 
 export type SectionId = (typeof SECTIONS)[number]['id']

@@ -55,11 +55,37 @@ describe('the Log screen', () => {
 
   it('shows the fields of each tab, with Save off until there is something to save', () => {
     for (const [tab, mark] of Object.entries(marks) as [LogTab, string][]) {
-      const html = log({ tab })
-      expect(html, tab).toContain(mark)
-      expect(html.includes('how long ago'), tab).toBe(true)
+      expect(log({ tab }), tab).toContain(mark)
     }
     expect(log({ tab: 'diaper' })).toMatch(/disabled=""[^>]*>.*Save Diaper/)
+  })
+
+  it('puts the main card first and the time card under it, without "min ago" chips or a reset while untouched', () => {
+    for (const [tab, mark] of Object.entries(marks) as [LogTab, string][]) {
+      if (tab === 'sleep') continue
+      const html = log({ tab })
+      const time = html.search(/>(Time|Started)<\/label>/)
+      expect(time, tab).toBeGreaterThan(html.indexOf(mark))
+      expect(time, tab).toBeLessThan(html.indexOf('save-bar'))
+      expect(html, tab).not.toContain('how long ago')
+      expect(html, tab).not.toContain('min ago')
+      expect(html, tab).not.toContain('>Now</button>')
+      expect(html, tab).toContain('Another day for')
+    }
+  })
+
+  it('labels the nursing time Started', () => {
+    expect(log({ tab: 'breast' })).toContain('>Started</label>')
+  })
+
+  it('keeps the "min ago" chips on the past sleep wake-up', () => {
+    expect(log({ tab: 'sleep' })).toContain('how long ago')
+  })
+
+  it('puts the bottle amount chips above the stepper', () => {
+    const html = log({ tab: 'feed' })
+    expect(html.indexOf('class="presets"')).toBeGreaterThan(0)
+    expect(html.indexOf('class="presets"')).toBeLessThan(html.indexOf('class="stepper"'))
   })
 
   it('says how long the baby has been asleep or up', () => {

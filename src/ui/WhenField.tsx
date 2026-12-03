@@ -14,6 +14,8 @@ interface Props {
   ago?: number[]
   /** What going back to the untouched time is called. */
   untouched?: string
+  /** Offers one button back to the untouched time, shown only once the time was changed. */
+  resettable?: boolean
   /** Offers a full date and time for entries older than yesterday. */
   anyDay?: boolean
 }
@@ -105,7 +107,7 @@ function WhenRow({ id, label, dated, value, at, now, unreadable, onType }: Reado
   )
 }
 
-export function WhenField({ label, value, at, now, onChange, ago, untouched = 'Now', anyDay }: Readonly<Props>) {
+export function WhenField({ label, value, at, now, onChange, ago, untouched = 'Now', resettable, anyDay }: Readonly<Props>) {
   const id = useId()
   const { dated, choose, anotherDay, type } = useDated(at, onChange)
   const unreadable = value !== null && at === undefined
@@ -114,6 +116,14 @@ export function WhenField({ label, value, at, now, onChange, ago, untouched = 'N
     <div className="when">
       {ago && <AgoChips label={label} value={value} ago={ago} untouched={untouched} onPick={choose} />}
       <WhenRow id={id} label={label} dated={dated} value={value} at={at} now={now} unreadable={unreadable} onType={type} />
+      {resettable && value !== null && (
+        <button type="button" className="pill when-reset" aria-label={`${untouched} for ${label}`} onClick={() => {
+            choose(null)
+            document.getElementById(id)?.focus()
+          }}>
+          {untouched}
+        </button>
+      )}
       {anyDay && dated === null && (
         <button type="button" className="link strong underline when-day" aria-label={`Another day for ${label}`} onClick={anotherDay}>
           Another day

@@ -10,6 +10,7 @@ import type { When } from '../domain/when'
 import { Badge, Segmented } from './controls'
 import { BottleIcon, BreastIcon, CheckIcon, DiaperIcon, FaceIcon, MoonIcon, NoteIcon, PillIcon, PumpIcon, RulerIcon } from './icons'
 import { LogCards, type LogCardProps } from './LogCards'
+import { tabChanged } from './logEntry'
 import { clearedForm, emptyForm, logDrafts, logTimes, sleepRangeOk, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
 import { duration, type Unit } from './time'
 import { WhenField } from './WhenField'
@@ -79,6 +80,14 @@ function useLogEntry(p: Readonly<Props>) {
   const [chosen, setChosen] = useState(UNTOUCHED)
   // Remounts the time fields after a save, so none stays on "Another day".
   const [round, setRound] = useState(0)
+  const [seenTab, setSeenTab] = useState(p.tab)
+  if (tabChanged(seenTab, p.tab)) {
+    // The tab can change from outside (widget, Growth, Vaccines), so reset here, not only on a tab press.
+    setSeenTab(p.tab)
+    setForm(clearedForm)
+    setChosen(UNTOUCHED)
+    setRound((n) => n + 1)
+  }
   const nursing = nursingDraft(p.timer, p.now)
   const stopwatchStart = p.tab === 'breast' ? nursing?.at : undefined
 
@@ -128,11 +137,6 @@ export function Logger(p: Readonly<Props>) {
   const { fellAt, wokeAt } = entry.shown
   const longSleep = p.tab === 'sleep' && sleepRangeOk(fellAt, wokeAt, p.now) && sleepLengthWarning(fellAt, wokeAt, p.limitH) !== undefined
 
-  function switchTab(t: LogTab) {
-    entry.reset()
-    p.onTab(t)
-  }
-
   function save() {
     const drafts = entry.drafts(nowMs())
     if (drafts.length === 0) return
@@ -166,7 +170,7 @@ export function Logger(p: Readonly<Props>) {
           variant="pills"
           label="What to log"
           value={p.tab}
-          onChange={switchTab}
+          onChange={p.onTab}
           options={TABS.filter((t) => !t.feature || p.on(t.feature)).map(({ value, label, Icon }) => ({
             value,
             label: (
@@ -178,6 +182,8 @@ export function Logger(p: Readonly<Props>) {
         />
       </div>
 
+      <LogCards tab={p.tab} {...cardProps} />
+
       {p.tab !== 'sleep' && (
         <section className="card">
           <WhenField
@@ -187,14 +193,12 @@ export function Logger(p: Readonly<Props>) {
             at={entry.shown.at}
             now={p.now}
             onChange={entry.setTime('when')}
-            ago={agoChoices}
             untouched={entry.stopwatchStart === undefined ? 'Now' : 'Stopwatch start'}
+            resettable
             anyDay
           />
         </section>
       )}
-
-      <LogCards tab={p.tab} {...cardProps} />
 
       <div className="save-bar">
         <button type="button" className="pill primary wide tall" disabled={entry.drafts(p.now).length === 0} onClick={save}>
