@@ -48,7 +48,10 @@ import {
   requestNotificationAccess,
   sendTestNotification,
   syncNapNotifications,
+  rescheduleForLockScreen,
 } from './notifications'
+import { bindNotificationPrivacy, shownLockScreenChoices } from './notificationPrivacy'
+import { hydrateLockScreen, saveLockScreenChoice } from './state/lockScreen'
 import { useAccount } from './ui/accountContext'
 import type { Chat } from './ui/Agent'
 import type { EventEdit } from './ui/EditSheet'
@@ -77,6 +80,9 @@ import { Overlays } from './shell/Overlays'
 import { TopBar } from './shell/TopBar'
 import { buildScheduledAlerts } from './state/alerts'
 import { canSync, createAppStateStore } from './state/appStateStore'
+import type { AppStateStore } from './state/appState.model'
+import type { LockScreenChoiceProps } from './ui/LockScreenChoice.model'
+import type { NapAlert } from './domain/notifications'
 import { evaluateAppointmentAnnounce, evaluateInsightsAnnounce, shouldFetchInsights } from './state/backgroundGates'
 import { useAppSelector } from './state/useAppState'
 import { Today } from './ui/Today'
@@ -109,9 +115,38 @@ const nowMs = () => Date.now()
 const TWO_WEEKS = 14 * 24 * 3_600_000
 const GMAIL_CHECK_MS = 30 * 60_000
 
+const ALERTS_NOT_UPDATED_TOAST = 'Alerts could not be updated. They will be tried again.'
+/** Settings whose child profile field has another name; every other setting key is the field name itself. */
+const CHILD_FIELD_BY_SETTING: Readonly<Partial<Record<string, keyof ChildProfile>>> = { baby: 'name', babySex: 'sex' }
+/** Syncs the reminders; a failure is logged and told to the parent, and the next sync tries again. */
+function syncAlertsOrWarn(active: boolean, alerts: NapAlert[], setToast: AppStateStore['setToast']): void {
+  syncNapNotifications(active, alerts).catch((err: unknown) => {
+    console.warn('Could not update alerts', err)
+    setToast({ text: ALERTS_NOT_UPDATED_TOAST })
+  })
+}
+
+/** The Profile's lock screen control: Android choices, the state it reads, and its save handler. */
+function lockScreenProps(store: SqliteEventStore, state: AppStateStore): LockScreenChoiceProps {
+  return {
+    choices: shownLockScreenChoices(store),
+    state,
+    onSave: (choice) => void saveLockScreenChoice(choice, { store, state, reschedule: rescheduleForLockScreen }),
+  }
+}
+
+/** The child profile field a setting key writes to. */
+const childFieldOf = (key: string): string => CHILD_FIELD_BY_SETTING[key] ?? key
+
 let opened: Promise<SqliteEventStore> | undefined
 function storeOpen(): Promise<SqliteEventStore> {
-  opened ??= openDriver().then((driver) => SqliteEventStore.open(driver, localStorage))
+  // The privacy rule is bound before the store reaches React, so no notification is ever built without it.
+  opened ??= openDriver()
+    .then((driver) => SqliteEventStore.open(driver, localStorage))
+    .then((store) => {
+      bindNotificationPrivacy(store)
+      return store
+    })
   return opened
 }
 
@@ -278,6 +313,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.getSetting('theme').then((v) => setTheme(parseTheme(v)))
     void store.listActivityTypes().then(setActivityTypes)
     void store.listVaccineTypes().then(setVaccineTypes)
+    hydrateLockScreen(store, appState)
     const remindersRead = store.getSetting('reminders').then((v) => setReminders(v === 'on'))
     void store.getSetting('analytics').then((v) => {
       setShareUsage(v === 'on')
@@ -398,8 +434,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       tonight: view.tonight,
       logGapSetting,
     })
-    void syncNapNotifications(active, alerts)
-  }, [reminders, notifAccess, curBaby, childEvents, appointments, on, briefingTime, view.tonight, logGapSetting, schedule])
+    syncAlertsOrWarn(active, alerts, setToast)
+  }, [reminders, notifAccess, curBaby, childEvents, appointments, on, briefingTime, view.tonight, logGapSetting, schedule, setToast])
 
   useEffect(() => {
     const next = sleepAnnouncement({
@@ -847,7 +883,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       return
     }
     if (activeChild.id !== DEFAULT_CHILD_ID) {
-      const field = key === 'baby' ? 'name' : key === 'babySex' ? 'sex' : key
+      const field = childFieldOf(key)
       patchActiveChild({ [field]: value })
       return
     }
@@ -1303,6 +1339,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onUnit={changeUnit}
             onToggleReminders={() => void toggleReminders()}
             onTestReminder={() => void testReminder()}
+            lockScreen={lockScreenProps(store, appState)}
             onHandoff={() => setSheet('handoff')}
             onDeleteAll={deleteAll}
           />

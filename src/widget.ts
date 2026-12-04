@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { z } from 'zod'
 import { parseWidgetAction, type WidgetAction, type WidgetSnapshot } from './domain/widgetSnapshot'
 import type { WidgetStatus } from './domain/widgetPrompt.model'
@@ -9,7 +9,9 @@ const CalendabyWidget = registerPlugin<CalendabyWidgetPlugin>('CalendabyWidget')
 const statusSchema = z.object({ placed: z.boolean(), canPin: z.boolean() })
 const pinSchema = z.object({ requested: z.boolean() })
 
-export const isAndroidNative = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
+import { isAndroidNative } from './platform'
+
+export { isAndroidNative }
 
 export async function updateWidget(snapshot: WidgetSnapshot): Promise<void> {
   if (!isAndroidNative()) return

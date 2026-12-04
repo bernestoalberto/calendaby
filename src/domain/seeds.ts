@@ -40,6 +40,20 @@ const HALF_NAP_CARD_SQL = `UPDATE today_card SET size = 'half', sort = ${MED_CAR
 const MOVE_NAP_IN_SAVED_ORDER_SQL = `UPDATE settings SET value = REPLACE(REPLACE(REPLACE(value, ',"nap"', ''), '"nap",', ''), '"med"', '"nap","med"')
   WHERE key = 'todayOrder' AND value LIKE '%"med"%' AND value LIKE '%"nap"%'`
 
+/**
+ * lockScreen-v1: how alerts appear on a locked Android phone. Sort order is strictness: show < hide < off, so a move to a
+ * higher sort is a move to a stricter choice. Only "hide" carries generic texts; every alert then shows them in place of
+ * its own title and text, also after unlocking.
+ */
+const LOCK_SCREEN_DEFAULT = 'show'
+const INSERT_LOCK_SCREEN_CHOICE_SQL = 'INSERT OR IGNORE INTO lock_screen_choice (id, label, hint, sort, generic_title, generic_body) VALUES'
+const LOCK_SCREEN_CHOICES_SQL = [
+  `${INSERT_LOCK_SCREEN_CHOICE_SQL} ('show', 'Show details', 'Alerts show the baby''s name and what is due, also on the lock screen', 0, NULL, NULL)`,
+  `${INSERT_LOCK_SCREEN_CHOICE_SQL} ('hide', 'Hide details', 'Every alert says only "You have a reminder", also after unlocking', 1, 'Calendaby', 'You have a reminder')`,
+  `${INSERT_LOCK_SCREEN_CHOICE_SQL} ('off', 'Keep off the lock screen', 'Alerts appear only after unlocking the phone', 2, NULL, NULL)`,
+]
+const LOCK_SCREEN_SETTING_SQL = `INSERT OR IGNORE INTO settings (key, value) VALUES ('lockScreen', ${sqlText(LOCK_SCREEN_DEFAULT)})`
+
 function featureRows(rows: typeof DEFAULT_FEATURES, firstSort: number): string[] {
   return rows.map(
     (f, i) =>
@@ -223,5 +237,11 @@ export const SEEDS: Seed[] = [
       `INSERT OR IGNORE INTO settings (key, value) VALUES ('insightsMinGapHours', '6')`,
       `INSERT OR IGNORE INTO settings (key, value) VALUES ('insightsDailyHours', '24')`,
     ],
+  },
+  // A per-phone choice, kept in settings only (never shared_setting).
+  {
+    id: 'lockScreen-v1',
+    since: Infinity,
+    statements: [...LOCK_SCREEN_CHOICES_SQL, LOCK_SCREEN_SETTING_SQL],
   },
 ]

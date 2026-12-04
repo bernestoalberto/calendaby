@@ -78,7 +78,7 @@ The reviewer's change: the first draft would have broken `fed at 3:30,90 ml`, `6
 
 **Owner decisions:**
 
-- The lock screen shows baby details.
+- The lock screen shows baby details by default. On Android each phone can change it (Profile > Smart Reminders > On the lock screen: Show details, Hide details, Keep off the lock screen), stored in `lock_screen_choice` and the per-phone `lockScreen` setting.
 - The baby's night hours silence notifications, except visit "leave now" and "in 2 hours".
 - No daily limit.
 - No alerts for the other parent's entries while the app is closed.

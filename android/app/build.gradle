@@ -65,6 +65,21 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
+// The lock screen choice depends on scripts/patch-local-notifications.mjs (npm postinstall). Refuse to build without it.
+def lockScreenPatchFile = rootProject.file('../node_modules/@capacitor/local-notifications/android/src/main/kotlin/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.kt')
+def lockScreenPatchBegin = '// calendaby-lock-screen-patch begin'
+def lockScreenPatchEnd = '// calendaby-lock-screen-patch end'
+def lockScreenPrivateLine = 'mBuilder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)'
+tasks.register('checkLockScreenPatch') {
+    doLast {
+        def text = lockScreenPatchFile.text
+        if (!text.contains(lockScreenPatchBegin) || !text.contains(lockScreenPatchEnd) || text.contains(lockScreenPrivateLine)) {
+            throw new GradleException('The lock screen patch of @capacitor/local-notifications is missing. Run: node scripts/patch-local-notifications.mjs')
+        }
+    }
+}
+preBuild.dependsOn('checkLockScreenPatch')
+
 try {
     def servicesJSON = file('google-services.json')
     if (servicesJSON.text) {

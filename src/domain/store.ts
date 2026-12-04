@@ -11,6 +11,7 @@ import { InsightCard } from './insights'
 import type { SleepNeed } from './sleepGoal'
 import { vaccineId, vaccineProblem, type VaccineType } from './vaccines'
 import type { Milestone } from '../knowledge/milestones'
+import { LockScreenChoiceRowSchema, type LockScreenChoice, type LockScreenChoiceDbRow } from '../notifications.model'
 import { RedFlagSchema, type RedFlag, type RedFlagDbRow } from '../knowledge/red-flags.model'
 import { DEFAULT_LISTS, OPTION_LISTS, optionProblem, type ListId } from './options'
 import { PhotoSetting } from './photo'
@@ -50,7 +51,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 18
+const SCHEMA_VERSION = 19
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -118,6 +119,16 @@ const sqlText = (v: string) => `'${v.replaceAll("'", "''")}'`
 
 // The Last cards became the way to log, so the switch that could hide them goes.
 const RETIRE_LAST_CARDS_SWITCH_SQL = "DELETE FROM features WHERE id = 'lastCards'"
+
+const CREATE_LOCK_SCREEN_CHOICE_SQL = `CREATE TABLE IF NOT EXISTS lock_screen_choice (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      hint TEXT NOT NULL,
+      sort INTEGER NOT NULL,
+      generic_title TEXT,
+      generic_body TEXT
+    )`
+const LIST_LOCK_SCREEN_CHOICES_SQL = 'SELECT id, label, hint, sort, generic_title, generic_body FROM lock_screen_choice ORDER BY sort, id'
 
 const MIGRATIONS: Record<number, string[]> = {
   1: [
@@ -274,6 +285,8 @@ const MIGRATIONS: Record<number, string[]> = {
       enabled INTEGER NOT NULL
     )`,
   ],
+  // How alerts look on a locked Android phone, planted by the lockScreen-v1 seed.
+  19: [CREATE_LOCK_SCREEN_CHOICE_SQL],
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
@@ -322,6 +335,7 @@ export class SqliteEventStore implements EventStore {
   private readonly settings = new Map<string, string>()
   private readonly lists = new Map<string, string[]>()
   private cards: TodayCardRow[] = []
+  private lockChoices: LockScreenChoice[] = []
   private readonly db: SqlDriver
   private readonly newId: () => string
 
@@ -402,7 +416,22 @@ export class SqliteEventStore implements EventStore {
     for (const r of await this.db.query<{ key: string; value: string }>(LIST_SETTINGS_SQL)) this.settings.set(r.key, r.value)
     await this.loadLists()
     await this.loadTodayCards()
+    await this.loadLockScreenChoices()
     await this.reloadEvents()
+  }
+
+  private async loadLockScreenChoices(): Promise<void> {
+    const rows = await this.db.query<LockScreenChoiceDbRow>(LIST_LOCK_SCREEN_CHOICES_SQL)
+    // A row that does not fit is left out; the policy then falls back to off for it.
+    this.lockChoices = rows.flatMap((r) => {
+      const parsed = LockScreenChoiceRowSchema.safeParse(r)
+      return parsed.success ? [parsed.data] : []
+    })
+  }
+
+  /** The lock screen choices in strictness order (show, hide, off), read from memory. */
+  lockScreenChoices(): LockScreenChoice[] {
+    return this.lockChoices.map((c) => ({ ...c }))
   }
 
   private async loadTodayCards(): Promise<void> {
@@ -711,6 +740,7 @@ export class SqliteEventStore implements EventStore {
     await this.db.exec(setSchemaVersionSql(0))
     this.events = []
     this.cards = []
+    this.lockChoices = []
     this.settings.clear()
     this.lists.clear()
   }
@@ -797,8 +827,9 @@ export class SqliteEventStore implements EventStore {
   }
 
   private async putSetting(key: string, value: string): Promise<void> {
-    this.settings.set(key, value)
+    // Written first, so a failed write never leaves memory claiming the new value.
     await this.db.exec(PUT_SETTING_SQL, [key, value])
+    this.settings.set(key, value)
   }
 
   /** Shared settings with an edit not yet sent. */

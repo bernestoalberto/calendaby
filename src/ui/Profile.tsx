@@ -5,6 +5,8 @@ import { parseSchedule, type WakeWindows } from '../domain/schedule'
 import { blurName, changedNapLength, changedWakeWindows, hoursError, hoursMessage, syncDraft } from './scheduleDrafts'
 import type { Theme } from '../domain/theme'
 import type { NotificationAccess } from '../notifications.model'
+import type { LockScreenChoiceProps } from './LockScreenChoice.model'
+import { LockScreenChoice } from './LockScreenChoice'
 import { Account } from './Account'
 import { AddWidgetSection } from './AddWidgetSection'
 import { Appearance } from './Appearance'
@@ -76,6 +78,8 @@ interface Props {
   onToggleAnalytics: () => void
   onToggleReminders: () => void
   onTestReminder: () => void
+  /** The lock screen control; its choices are empty off Android, which hides it. */
+  lockScreen: LockScreenChoiceProps
   onHandoff: () => void
   onDeleteAll: () => Promise<void>
 }
@@ -290,6 +294,7 @@ export function Profile(p: Readonly<Props>) {
             </button>
           )}
         </div>
+        <LockScreenChoice {...p.lockScreen} />
         {p.reminders && (
           <>
             <FeatureGroup rows={alerts} onToggle={p.onToggleFeature} />

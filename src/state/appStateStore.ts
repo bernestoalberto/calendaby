@@ -11,6 +11,9 @@ const DEFAULT_STATE: AppState = {
   reminders: false,
   notifAccess: 'prompt',
   alertSettingsLoaded: false,
+  // Fail closed until the stored choice is read.
+  lockScreen: 'off',
+  lockScreenRetry: false,
 }
 
 /** Sync is allowed only when signed in and not erasing data. */
@@ -48,5 +51,7 @@ export function createAppStateStore(initialTab: Tab = 'today'): AppStateStore {
     setReminders: (reminders) => update({ reminders }),
     setNotifAccess: (notifAccess) => update({ notifAccess }),
     markAlertSettingsLoaded: () => update({ alertSettingsLoaded: true }),
+    setLockScreen: (lockScreen) => update({ lockScreen }),
+    setLockScreenRetry: (lockScreenRetry) => update({ lockScreenRetry }),
   }
 }

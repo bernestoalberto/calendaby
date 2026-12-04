@@ -78,6 +78,52 @@ describe('SqliteEventStore', () => {
     expect(reloaded.find((f) => f.id === 'jaundice')?.say).toBe('Updated advice')
   })
 
+  it('upgrades a v18 phone to three lock screen choices with show as the default, other settings unchanged', async () => {
+    const db = new NodeSqlDriver()
+    const first = await SqliteEventStore.open(db)
+    await first.setSetting('longestSleepHours', '11')
+    await db.exec('DROP TABLE lock_screen_choice')
+    await db.exec("DELETE FROM seed_applied WHERE id = 'lockScreen-v1'")
+    await db.exec("DELETE FROM settings WHERE key = 'lockScreen'")
+    await db.exec('PRAGMA user_version = 18')
+
+    const upgraded = await SqliteEventStore.open(db)
+    expect(upgraded.lockScreenChoices().map((c) => c.id)).toEqual(['show', 'hide', 'off'])
+    expect(upgraded.setting('lockScreen')).toBe('show')
+    expect(upgraded.setting('longestSleepHours')).toBe('11')
+    const hide = upgraded.lockScreenChoices().find((c) => c.id === 'hide')
+    expect(hide?.genericTitle).toBe('Calendaby')
+    expect(hide?.genericBody).toBe('You have a reminder')
+    expect(upgraded.lockScreenChoices().filter((c) => c.genericTitle !== null)).toHaveLength(1)
+  })
+
+  it('drops unreadable lock screen rows, and keeps the old setting in memory when a save fails', async () => {
+    const db = new NodeSqlDriver()
+    await SqliteEventStore.open(db)
+    await db.exec("INSERT INTO lock_screen_choice (id, label, hint, sort, generic_title, generic_body) VALUES ('bad', 'Bad', 'x', 'not-a-number', NULL, NULL)")
+    const store = await SqliteEventStore.open(db)
+    expect(store.lockScreenChoices().map((c) => c.id)).toEqual(['show', 'hide', 'off'])
+
+    vi.spyOn(db, 'exec').mockRejectedValueOnce(new Error('disk'))
+    await expect(store.setSetting('lockScreen', 'off')).rejects.toThrow('disk')
+    expect(store.setting('lockScreen')).toBe('show')
+  })
+
+  it('keeps a changed lock screen choice across reopen, never syncs it, and wipe restores the default', async () => {
+    const db = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(db)
+    await store.setSetting('lockScreen', 'off')
+    expect((await store.pendingSettings()).changes).toEqual([])
+    const reopened = await SqliteEventStore.open(db)
+    expect(reopened.setting('lockScreen')).toBe('off')
+
+    await reopened.wipe()
+    expect(reopened.lockScreenChoices()).toEqual([])
+    const fresh = await SqliteEventStore.open(db)
+    expect(fresh.setting('lockScreen')).toBe('show')
+    expect(fresh.lockScreenChoices()).toHaveLength(3)
+  })
+
   it('seeds timing defaults and uses stored duplicateWindowSec at runtime', async () => {
     const db = new NodeSqlDriver()
     const store = await SqliteEventStore.open(db)

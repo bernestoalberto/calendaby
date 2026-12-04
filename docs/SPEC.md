@@ -23,3 +23,11 @@ Calendaby helps a parent, especially a dad mid-shift, keep the baby's day straig
 Google Calendar write-back of predicted naps, gap detection for missed logs, Gmail ingestion of daycare reports, sign-in and sync between both parents' phones.
 
 Both parents' phones share the entries, the baby's profile, the day and nap schedule, the feed unit, the sleep goal and the quick-pick lists; look and reminders stay on each phone.
+
+On Android each phone chooses how alerts appear on the lock screen (Profile > Smart Reminders), default Show details:
+
+- **Show details**: alerts show the baby's name and what is due, also on the lock screen.
+- **Hide details**: every alert says only "Calendaby" / "You have a reminder", also after unlocking.
+- **Keep off the lock screen**: alerts appear only after unlocking, with their full text.
+
+Moving to a stricter choice also clears alerts already shown. iPhone and web keep their own rules.

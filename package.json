@@ -18,6 +18,7 @@
     "preview": "vite preview",
     "check": "npm run lint && npm run build && npm test",
     "prepare": "husky",
+    "postinstall": "node scripts/patch-local-notifications.mjs",
     "screenshots": "node scripts/make-screenshots.mjs",
     "evals:webmcp": "npx --yes webmcp-evals@0.0.4 local -t evals/webmcp/schema.json -e evals/webmcp/evals.json",
     "evals:webmcp:smoke": "npx --yes webmcp-evals@0.0.4 smoke -u http://localhost:5173 -e evals/webmcp/evals.json -v"
@@ -28,7 +29,7 @@
     "@capacitor/android": "^8.5.3",
     "@capacitor/core": "^8.5.3",
     "@capacitor/ios": "^8.5.3",
-    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/local-notifications": "8.3.1",
     "@capacitor/share": "^8.0.3",
     "@capgo/capacitor-speech-recognition": "^8.4.4",
     "@clerk/backend": "^3.26.1",

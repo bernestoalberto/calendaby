@@ -562,6 +562,60 @@ main {
   background-repeat: no-repeat;
 }
 
+/* A group of radio choices (lock screen): one tap row per choice, radio and label inline, hint below. Theme tokens only, so light and dark follow. */
+.choice-group {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border: 1.5px solid var(--oat);
+  border-radius: 16px;
+  min-inline-size: 0;
+}
+
+.choice-group legend {
+  padding: 0 6px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.choice-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 12px;
+  min-block-size: 44px;
+  padding-block: 6px;
+}
+
+.choice-radio {
+  inline-size: 22px;
+  block-size: 22px;
+  margin: 0;
+  accent-color: var(--primary-2);
+}
+
+.choice-radio:focus-visible {
+  outline: 3px solid var(--primary-2);
+  outline-offset: 3px;
+}
+
+.choice-row label {
+  min-block-size: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.choice-hint {
+  grid-column: 2;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+}
+
 .field input:focus,
 .field select:focus,
 .field textarea:focus,

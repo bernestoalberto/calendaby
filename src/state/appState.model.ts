@@ -21,6 +21,10 @@ export type AppState = {
   readonly reminders: boolean
   readonly notifAccess: NotificationAccess
   readonly alertSettingsLoaded: boolean
+  /** The lock_screen_choice id this phone uses for Android alerts. */
+  readonly lockScreen: string
+  /** The choice was saved but alerts were not updated; the control offers Try again. */
+  readonly lockScreenRetry: boolean
 }
 
 export type AppStateListener = () => void
@@ -38,4 +42,6 @@ export interface AppStateStore {
   setReminders(on: boolean): void
   setNotifAccess(access: NotificationAccess): void
   markAlertSettingsLoaded(): void
+  setLockScreen(choice: string): void
+  setLockScreenRetry(retry: boolean): void
 }
