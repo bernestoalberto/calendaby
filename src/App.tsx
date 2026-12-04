@@ -1097,7 +1097,6 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             {...widgetOffer}
             on={on}
             baby={curBaby}
-            babyPhoto={curPhoto}
             now={now}
             schedule={schedule}
             unit={unit}

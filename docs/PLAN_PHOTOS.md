@@ -14,7 +14,7 @@ Goal: each caregiver can set their own picture, and the family has one baby pict
 ## Phases
 
 1. **Caregiver picture, on the phone.** Change photo and Remove photo on the Caregiver card; shown in the top bar avatar and on the caregiver's log lines. Done when: choosing a large photo stores a small square, a reload keeps it, and removing it brings back the initial.
-2. **Baby picture, on the phone.** Same control on the baby card in Profile; shown next to the baby's name in the top bar and on Today. Done when: it survives a reload and shows signed out.
+2. **Baby picture, on the phone.** Same control on the baby card in Profile; shown next to the baby's name in the top bar only (a second copy on Today read as a double and was removed on 2026-12-03). Done when: it survives a reload and shows signed out.
 3. **Baby picture shared.** Server table and two routes (`getBabyPhoto`, `setBabyPhoto`), pulled with the settings sync and pushed when changed. Done when, in `backend/sync.test.ts`: Mom sets a photo, Dad's phone shows it after one sync; Dad changes it, Mom sees the change; a non-member cannot read or set it; an oversized or non-image value is rejected.
 
 ## Not in scope

@@ -21,7 +21,6 @@ type QuickKind = 'feed' | 'breast' | 'diaper' | 'med' | 'note'
 export interface TodayProps {
   on: (feature: string) => boolean
   baby: string
-  babyPhoto?: string
   now: number
   schedule: Schedule
   unit: Unit

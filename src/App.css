@@ -182,24 +182,6 @@ main {
   border-radius: var(--r-round);
 }
 
-.today-baby-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.today-baby-photo {
-  width: 40px;
-  height: 40px;
-  object-fit: cover;
-  border-radius: var(--r-round);
-}
-
-.today-baby-name {
-  font-weight: 700;
-  font-size: 1rem;
-}
-
 .by-avatar {
   width: 16px;
   height: 16px;
