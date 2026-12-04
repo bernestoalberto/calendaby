@@ -1130,6 +1130,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onOrder={changeTodayOrder}
             onResetOrder={resetTodayOrder}
             onQuick={openLog}
+            bottleAmounts={(unit === 'ml' ? lists.amountsMl : lists.amountsOz).slice(0, 3)}
+            onQuickLog={(draft) => void quickLog(draft)}
             onFullStats={() => setTab('analytics')}
             onGrowth={() => setTab('growth')}
             onVaccines={() => setTab('vaccines')}

@@ -9,9 +9,27 @@ const LEGACY_CANCEL_IDS = [...ALL_ALERT_IDS, ...Array.from({ length: APPT_ID_COU
 
 const TEST_ID = 199
 const NOW_ID_BASE = 5000
+const ALERT_CHANNEL_ID = 'calendaby-alerts'
 const webTimers: ReturnType<typeof setTimeout>[] = []
 let lastScheduled: NapAlert[] = []
 let cleanedLegacy = false
+let channelReady = false
+
+async function ensurePublicChannel(): Promise<void> {
+  if (channelReady || !Capacitor.isNativePlatform()) return
+  try {
+    await LocalNotifications.createChannel({
+      id: ALERT_CHANNEL_ID,
+      name: 'Baby reminders & alerts',
+      description: 'Predicted naps, feeds, diaper checks, and sleep alerts',
+      importance: 4,
+      visibility: 1,
+    })
+    channelReady = true
+  } catch {
+    // Web/older Android without channels ignores channel creation.
+  }
+}
 
 function mapNativePermission(display: string): NotificationAccess {
   if (display === 'granted') return 'granted'
@@ -84,11 +102,13 @@ async function syncNativeNotifications(
     }
     const { display } = await LocalNotifications.checkPermissions()
     if (display !== 'granted') return
+    await ensurePublicChannel()
     await LocalNotifications.schedule({
       notifications: diff.toSchedule.map((a) => ({
         id: a.id,
         title: a.title,
         body: a.body,
+        channelId: ALERT_CHANNEL_ID,
         schedule: { at: new Date(a.at), allowWhileIdle: true },
         isExactNotification: false,
       })),
@@ -142,6 +162,7 @@ export async function notifyNow(title: string, body: string): Promise<boolean> {
     try {
       const { display } = await LocalNotifications.checkPermissions()
       if (display !== 'granted') return false
+      await ensurePublicChannel()
       await LocalNotifications.schedule({
         notifications: [
           {
@@ -149,6 +170,7 @@ export async function notifyNow(title: string, body: string): Promise<boolean> {
             id: NOW_ID_BASE + (Date.now() % 100_000),
             title,
             body,
+            channelId: ALERT_CHANNEL_ID,
             schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true },
             isExactNotification: false,
             foreground: true,
@@ -173,12 +195,14 @@ export async function sendTestNotification(baby: string): Promise<boolean> {
   const body = `Calendaby will alert you for ${baby}'s predicted naps, wake-ups, feeds, and diaper checks.`
 
   if (Capacitor.isNativePlatform()) {
+    await ensurePublicChannel()
     await LocalNotifications.schedule({
       notifications: [
         {
           id: TEST_ID,
           title,
           body,
+          channelId: ALERT_CHANNEL_ID,
           schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true },
           isExactNotification: false,
           foreground: true,

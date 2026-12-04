@@ -1010,6 +1010,19 @@ main {
   white-space: nowrap;
 }
 
+.quick-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.quick-chip {
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 0.8125rem;
+}
+
 /* The Last cards are filled with their kind's colour; what sits on them goes neutral so it still reads. */
 .card.last.feed {
   --chip: var(--surface);

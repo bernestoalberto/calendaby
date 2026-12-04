@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { HandoffBrief } from '../agents/handoff'
 import type { NapForecast } from '../domain/analytics.model'
 import type { CardId } from '../domain/cardOrder'
-import type { BabyEvent } from '../domain/events'
+import type { BabyEvent, DraftEvent } from '../domain/events'
 import type { GrowthTile } from '../domain/growth'
 import type { LogGap } from '../domain/logReminder'
 import type { Outlook } from '../domain/outlook.model'
@@ -67,6 +67,8 @@ export interface TodayProps {
   speech: SpeechControl
   onToggleSleep: () => void
   onQuick: (k: QuickKind) => void
+  bottleAmounts?: readonly string[]
+  onQuickLog?: (draft: DraftEvent) => void
   onFullStats: () => void
   onGrowth: () => void
   onVaccines: () => void
@@ -83,8 +85,8 @@ export interface TodayProps {
 
 export type SayItProps = Pick<TodayProps, 'text' | 'onText' | 'onSubmitText' | 'onAssistantText' | 'speech'>
 export type LogGapCardProps = Pick<TodayProps, 'baby' | 'now' | 'onQuick'> & { gap: LogGap }
-export type FeedCardProps = Pick<TodayProps, 'lastFeed' | 'unit' | 'now' | 'onQuick'>
-export type DiaperCardProps = Pick<TodayProps, 'lastDiaper' | 'unit' | 'now' | 'onQuick'>
+export type FeedCardProps = Pick<TodayProps, 'lastFeed' | 'unit' | 'now' | 'onQuick' | 'bottleAmounts' | 'onQuickLog'>
+export type DiaperCardProps = Pick<TodayProps, 'lastDiaper' | 'unit' | 'now' | 'onQuick' | 'onQuickLog'>
 export type SleepCardProps = Pick<TodayProps, 'asleep' | 'current' | 'lastDone' | 'now' | 'onToggleSleep'>
 export type MedCardProps = Pick<TodayProps, 'lastMed' | 'unit' | 'now' | 'onQuick'>
 export type NapCardProps = Pick<TodayProps, 'baby' | 'forecast' | 'napDropped' | 'now' | 'onToggleSleep'>

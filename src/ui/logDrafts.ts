@@ -76,7 +76,7 @@ function withNote(note: string, tags: string[] = []): { note?: string } {
   return text ? { note: text } : {}
 }
 
-const millilitres = (value: number, unit: Unit) => Math.round(unit === 'oz' ? value * OZ : value)
+export const millilitres = (value: number, unit: Unit) => Math.round(unit === 'oz' ? value * OZ : value)
 
 type Build = (form: LogForm, at: number, context: LogContext) => DraftEvent | undefined
 
