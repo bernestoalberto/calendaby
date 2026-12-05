@@ -4,6 +4,8 @@ import type { BabyEvent } from './events.js'
 import type { Schedule } from './schedule.js'
 import { sleepLengthWarning } from './sleepWhen.js'
 import { formatMinutes } from './summary.js'
+import { DEFAULT_TIMING_CONFIG } from './timingConfig.js'
+import type { TimingConfig } from './timingConfig.model.js'
 
 type SleepIssueKind = 'double_start' | 'orphan_end' | 'too_long' | 'still_open' | 'day_total'
 
@@ -16,9 +18,6 @@ export interface SleepIssue {
   at: number
   message: string
 }
-
-/** More than this in one calendar day cannot be right: sleep was logged twice or a wake-up was missed. */
-const DAY_TOTAL_H = 20
 
 const clock = (ms: number) => new Date(ms).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 const dayName = (ms: number) => new Date(ms).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })
@@ -52,11 +51,11 @@ const stillOpen = (start: SleepEvent, now: number) =>
   issue('still_open', [start.id], start.at, `Asleep since ${clock(start.at)} (${formatMinutes(minutesBetween(start.at, now))}). Log the wake-up if they are up.`)
 
 /** Days before today only: today is still being logged. */
-function dayTotalIssues(events: BabyEvent[], now: number, schedule: Schedule): SleepIssue[] {
+function dayTotalIssues(events: BabyEvent[], now: number, schedule: Schedule, maxDayHours: number): SleepIssue[] {
   return dailyStats(events, 14, now, schedule)
     .slice(0, -1)
     .map((d) => ({ day: d.day, hours: (d.nightMin + d.dayMin) / 60 }))
-    .filter(({ hours }) => hours > DAY_TOTAL_H)
+    .filter(({ hours }) => hours > maxDayHours)
     .map(({ day, hours }) => issue('day_total', [], day, `${dayName(day)} shows ${formatMinutes(Math.round(hours * 60))} of sleep. A sleep entry may be doubled or a wake-up missing.`))
 }
 
@@ -64,11 +63,17 @@ function dayTotalIssues(events: BabyEvent[], now: number, schedule: Schedule): S
  * Entries in the sleep log that cannot all be true, so the parent can fix them. Nothing is changed or guessed: a problem is
  * pointed at, and the totals that depend on it are the parent's to correct.
  */
-export function sleepIssues(events: BabyEvent[], now: number, limitH: number, schedule: Schedule): SleepIssue[] {
+export function sleepIssues(
+  events: BabyEvent[],
+  now: number,
+  limitH: number,
+  schedule: Schedule,
+  timing: Pick<TimingConfig, 'sleepMaxDayHours'> = DEFAULT_TIMING_CONFIG,
+): SleepIssue[] {
   const sleeps = events.filter((e): e is SleepEvent => e.kind === 'sleep' && e.at <= now).sort((a, b) => a.at - b.at)
   const found = entryIssues(sleeps, now, limitH)
   // A missing wake-up inflates the totals after it, so the root cause is shown first and the totals only when it is clean.
-  const issues = found.length > 0 ? found : dayTotalIssues(events, now, schedule)
+  const issues = found.length > 0 ? found : dayTotalIssues(events, now, schedule, timing.sleepMaxDayHours)
   return issues.sort((a, b) => b.at - a.at)
 }
 

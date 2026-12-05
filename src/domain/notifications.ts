@@ -47,10 +47,17 @@ export function sleepCheckAlert(
   usualNapMin: number | undefined,
   now: number,
   schedule: Schedule,
+  timing: Pick<TimingConfig, 'sleepCheckNapMinHours' | 'sleepCheckNapMaxHours' | 'sleepCheckNapDefaultHours' | 'sleepCheckNightHours'> = DEFAULT_TIMING_CONFIG,
 ): NapAlert | undefined {
   const night = !isDaytime(start, schedule)
-  const napMs = Math.min(4 * HOUR, Math.max(2 * HOUR, usualNapMin === undefined ? 3 * HOUR : usualNapMin * 2 * 60_000))
-  const at = start + (night ? 12 * HOUR : napMs)
+  const napMs = Math.min(
+    timing.sleepCheckNapMaxHours * HOUR,
+    Math.max(
+      timing.sleepCheckNapMinHours * HOUR,
+      usualNapMin === undefined ? timing.sleepCheckNapDefaultHours * HOUR : usualNapMin * 2 * 60_000,
+    ),
+  )
+  const at = start + (night ? timing.sleepCheckNightHours * HOUR : napMs)
   if (at <= now) return undefined
   return {
     id: SLEEP_CHECK_ID,
@@ -123,7 +130,10 @@ export function smartAlerts(
   now: number,
   schedule: Schedule,
   on: (feature: string) => boolean = () => true,
-  timing: Pick<TimingConfig, 'napWindDownMin'> = DEFAULT_TIMING_CONFIG,
+  timing: Pick<
+    TimingConfig,
+    'napWindDownMin' | 'sleepCheckNapMinHours' | 'sleepCheckNapMaxHours' | 'sleepCheckNapDefaultHours' | 'sleepCheckNightHours'
+  > = DEFAULT_TIMING_CONFIG,
 ): NapAlert[] {
   const sessions = sleepSessions(events)
   const currentSleep = sessions.at(-1)
@@ -142,7 +152,7 @@ export function smartAlerts(
   }
 
   if (asleep && currentSleep) {
-    const check = sleepCheckAlert(baby, currentSleep.start, sleep.usualNapMin, now, schedule)
+    const check = sleepCheckAlert(baby, currentSleep.start, sleep.usualNapMin, now, schedule, timing)
     if (check) out.push(check)
   }
 

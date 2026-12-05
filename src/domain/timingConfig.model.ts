@@ -7,4 +7,10 @@ export type TimingConfig = {
   readonly predictionMinSamples: number
   readonly insightsMinGapHours: number
   readonly insightsDailyHours: number
+  readonly sleepMaxDayHours: number
+  readonly sleepCheckNapMinHours: number
+  readonly sleepCheckNapMaxHours: number
+  readonly sleepCheckNapDefaultHours: number
+  readonly sleepCheckNightHours: number
+  readonly bedtimeWindowMin: number
 }

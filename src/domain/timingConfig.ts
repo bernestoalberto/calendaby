@@ -9,6 +9,12 @@ export const DEFAULT_TIMING_CONFIG: TimingConfig = {
   predictionMinSamples: 3,
   insightsMinGapHours: 6,
   insightsDailyHours: 24,
+  sleepMaxDayHours: 20,
+  sleepCheckNapMinHours: 2,
+  sleepCheckNapMaxHours: 4,
+  sleepCheckNapDefaultHours: 3,
+  sleepCheckNightHours: 12,
+  bedtimeWindowMin: 300,
 }
 
 function boundedInt(raw: string | undefined, min: number, max: number, fallback: number): number {
@@ -22,6 +28,11 @@ export function parseTimingConfig(read: (key: string) => string | undefined): Ti
   const daily = boundedInt(read('insightsDailyHours'), 12, 168, DEFAULT_TIMING_CONFIG.insightsDailyHours)
   const validGaps = daily >= minGap
 
+  const napMin = boundedInt(read('sleepCheckNapMinHours'), 1, 6, DEFAULT_TIMING_CONFIG.sleepCheckNapMinHours)
+  const napMax = boundedInt(read('sleepCheckNapMaxHours'), 2, 12, DEFAULT_TIMING_CONFIG.sleepCheckNapMaxHours)
+  const napDefault = boundedInt(read('sleepCheckNapDefaultHours'), 1, 8, DEFAULT_TIMING_CONFIG.sleepCheckNapDefaultHours)
+  const validNapCheck = napMin <= napDefault && napDefault <= napMax
+
   return {
     duplicateWindowSec: boundedInt(read('duplicateWindowSec'), 1, 3600, DEFAULT_TIMING_CONFIG.duplicateWindowSec),
     napWindDownMin: boundedInt(read('napWindDownMin'), 5, 60, DEFAULT_TIMING_CONFIG.napWindDownMin),
@@ -31,5 +42,11 @@ export function parseTimingConfig(read: (key: string) => string | undefined): Ti
     predictionMinSamples: boundedInt(read('predictionMinSamples'), 2, 10, DEFAULT_TIMING_CONFIG.predictionMinSamples),
     insightsMinGapHours: validGaps ? minGap : DEFAULT_TIMING_CONFIG.insightsMinGapHours,
     insightsDailyHours: validGaps ? daily : DEFAULT_TIMING_CONFIG.insightsDailyHours,
+    sleepMaxDayHours: boundedInt(read('sleepMaxDayHours'), 12, 24, DEFAULT_TIMING_CONFIG.sleepMaxDayHours),
+    sleepCheckNapMinHours: validNapCheck ? napMin : DEFAULT_TIMING_CONFIG.sleepCheckNapMinHours,
+    sleepCheckNapMaxHours: validNapCheck ? napMax : DEFAULT_TIMING_CONFIG.sleepCheckNapMaxHours,
+    sleepCheckNapDefaultHours: validNapCheck ? napDefault : DEFAULT_TIMING_CONFIG.sleepCheckNapDefaultHours,
+    sleepCheckNightHours: boundedInt(read('sleepCheckNightHours'), 6, 18, DEFAULT_TIMING_CONFIG.sleepCheckNightHours),
+    bedtimeWindowMin: boundedInt(read('bedtimeWindowMin'), 120, 480, DEFAULT_TIMING_CONFIG.bedtimeWindowMin),
   }
 }

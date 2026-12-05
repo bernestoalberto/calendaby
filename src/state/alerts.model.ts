@@ -30,7 +30,7 @@ export type ScheduledAlertsInput = {
   readonly briefingTime: string
   readonly tonight: Parameters<typeof briefingAlert>[2]
   readonly logGapSetting: LogGapSetting
-  readonly timing?: Pick<TimingConfig, 'visitLeaveLeadMin' | 'calendarMarginMin' | 'napWindDownMin'>
+  readonly timing?: TimingConfig
 }
 
 export type AlertSyncInput = ScheduledAlertsInput & {

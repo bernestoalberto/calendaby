@@ -89,6 +89,16 @@ describe('napAlerts', () => {
     const nap = insights.find((i) => i.id === 'nap-prediction')
     expect(nap?.advice).toContain('20-minute wind-down')
   })
+
+  it('uses sleepCheck bounds for sleepCheckAlert', () => {
+    const start = new Date(2026, 9, 22, 10, 0, 0).getTime()
+    const custom = { sleepCheckNapMinHours: 1, sleepCheckNapMaxHours: 5, sleepCheckNapDefaultHours: 2, sleepCheckNightHours: 10 }
+    expect(sleepCheckAlert('Maya', start, undefined, start + 1000, DEFAULT_SCHEDULE, custom)?.at).toBe(start + 2 * 3_600_000)
+    expect(sleepCheckAlert('Maya', start, 30, start + 1000, DEFAULT_SCHEDULE, custom)?.at).toBe(start + 1 * 3_600_000)
+    expect(sleepCheckAlert('Maya', start, 180, start + 1000, DEFAULT_SCHEDULE, custom)?.at).toBe(start + 5 * 3_600_000)
+    const nightStart = new Date(2026, 9, 22, 21, 0, 0).getTime()
+    expect(sleepCheckAlert('Maya', nightStart, undefined, nightStart + 1000, DEFAULT_SCHEDULE, custom)?.at).toBe(nightStart + 10 * 3_600_000)
+  })
 })
 
 describe('smart predictions, deductions, and alerts', () => {

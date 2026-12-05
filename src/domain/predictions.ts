@@ -82,9 +82,11 @@ export function sleepForecast(
   events: BabyEvent[],
   now: number,
   schedule: Schedule,
-  timing: Pick<TimingConfig, 'predictionLookbackDays'> = DEFAULT_TIMING_CONFIG,
+  timing: Pick<TimingConfig, 'predictionLookbackDays'> & Partial<Pick<TimingConfig, 'predictionMinSamples'>> = DEFAULT_TIMING_CONFIG,
 ): SleepForecast {
-  const nap = napForecast(events, now, schedule)
+  const nap = napForecast(events, now, schedule, {
+    predictionMinSamples: timing.predictionMinSamples ?? DEFAULT_TIMING_CONFIG.predictionMinSamples,
+  })
   const since = now - timing.predictionLookbackDays * DAY_MS
   const sessions = sleepSessions(events).filter((s) => s.start >= since && s.start <= now)
 

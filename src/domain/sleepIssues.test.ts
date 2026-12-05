@@ -56,4 +56,18 @@ describe('sleepIssues', () => {
     const events = [sleep(0, 'start'), sleep(2, 'start')]
     expect(sleepIssues(events, now, 13, DEFAULT_SCHEDULE)[0].key).toBe(sleepIssues(events, now + H, 13, DEFAULT_SCHEDULE)[0].key)
   })
+
+  it('uses sleepMaxDayHours for the day total limit', () => {
+    n = 0
+    // Oct 20: 9h + 8h = 17h (between 16h and 20h), all on one calendar day.
+    const day = new Date('2026-10-21T00:00:00').getTime()
+    const events: BabyEvent[] = [
+      { id: 'd1', kind: 'sleep', at: day + 1 * H, loggedBy: 'a', phase: 'start' },
+      { id: 'd2', kind: 'sleep', at: day + 10 * H, loggedBy: 'a', phase: 'end' },
+      { id: 'd3', kind: 'sleep', at: day + 12 * H, loggedBy: 'a', phase: 'start' },
+      { id: 'd4', kind: 'sleep', at: day + 20 * H, loggedBy: 'a', phase: 'end' },
+    ]
+    expect(sleepIssues(events, now, 13, DEFAULT_SCHEDULE).some((i) => i.kind === 'day_total')).toBe(false)
+    expect(sleepIssues(events, now, 13, DEFAULT_SCHEDULE, { sleepMaxDayHours: 16 }).some((i) => i.kind === 'day_total')).toBe(true)
+  })
 })

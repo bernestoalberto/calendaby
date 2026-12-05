@@ -250,6 +250,22 @@ export const SEEDS: Seed[] = [
     since: Infinity,
     statements: [`UPDATE settings SET value = '20' WHERE key = 'calendarMarginMin' AND value = '30'`],
   },
+  {
+    id: 'sleepRules-v1',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('sleepMaxDayHours', '20')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('sleepCheckNapMinHours', '2')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('sleepCheckNapMaxHours', '4')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('sleepCheckNapDefaultHours', '3')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('sleepCheckNightHours', '12')`,
+    ],
+  },
+  {
+    id: 'predictionRules-v1',
+    since: Infinity,
+    statements: [`INSERT OR IGNORE INTO settings (key, value) VALUES ('bedtimeWindowMin', '300')`],
+  },
   // Frozen: only the timelineFilter and mapScale groups. A later batch of option lists gets a new seed id.
   {
     id: 'uiChoices-v1',

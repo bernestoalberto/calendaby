@@ -34,6 +34,12 @@ describe('parseTimingConfig', () => {
       predictionMinSamples: 10,
       insightsMinGapHours: 24,
       insightsDailyHours: 168,
+      sleepMaxDayHours: 20,
+      sleepCheckNapMinHours: 2,
+      sleepCheckNapMaxHours: 4,
+      sleepCheckNapDefaultHours: 3,
+      sleepCheckNightHours: 12,
+      bedtimeWindowMin: 300,
     })
 
     const tooLow = parseTimingConfig((key) =>

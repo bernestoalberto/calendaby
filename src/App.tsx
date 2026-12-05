@@ -413,7 +413,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       }),
     [sleepAuto, sleepGoalHours, sleepNeeds, weeks, childEvents, now, schedule],
   )
-  const sleepProblems = useMemo(() => sleepIssues(childEvents, now, sleepLimitH, schedule), [childEvents, now, sleepLimitH, schedule])
+  const sleepProblems = useMemo(() => sleepIssues(childEvents, now, sleepLimitH, schedule, timing), [childEvents, now, sleepLimitH, schedule, timing])
   const coParentDuplicates = useMemo(
     () => findCoParentDuplicates(childEvents, timing.duplicateWindowSec * 1000),
     [childEvents, timing.duplicateWindowSec],

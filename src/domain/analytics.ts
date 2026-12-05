@@ -3,8 +3,8 @@ import { PAST_WEEK_MS, RECENT_DAYS_MS } from './durations.js'
 import type { BabyEvent } from './events.js'
 import { activeWindow, atMinute, isDaytime, setWindowTarget, type Schedule } from './schedule.js'
 import { overlap, sleepSessions, type SleepSession } from './summary.js'
-
-const MIN_WINDOWS = 3
+import { DEFAULT_TIMING_CONFIG } from './timingConfig.js'
+import type { TimingConfig } from './timingConfig.model.js'
 
 export function startOfDay(ms: number): number {
   const d = new Date(ms)
@@ -80,7 +80,7 @@ export function usualNapLength(sessions: SleepSession[], now: number, schedule: 
 }
 
 /** The baby's own recent wake window, and what applies after the last sleep ended (nothing while asleep). */
-function afterLastSleep(events: BabyEvent[], now: number, schedule: Schedule) {
+function afterLastSleep(events: BabyEvent[], now: number, schedule: Schedule, minSamples: number) {
   const sessions = sleepSessions(events)
   const since = now - RECENT_DAYS_MS
   const gaps: number[] = []
@@ -93,7 +93,7 @@ function afterLastSleep(events: BabyEvent[], now: number, schedule: Schedule) {
     if (gap >= 15 * 60_000 && gap <= 6 * 3_600_000) gaps.push(gap)
   }
   const autoWakeMin =
-    gaps.length >= MIN_WINDOWS
+    gaps.length >= minSamples
       ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length / 60_000)
       : undefined
   const last = sessions.at(-1)
@@ -107,8 +107,13 @@ function afterLastSleep(events: BabyEvent[], now: number, schedule: Schedule) {
 }
 
 /** The forecast, and whether a parent-set window applies now but the day and night hours rule it out. */
-export function napOutlook(events: BabyEvent[], now: number, schedule: Schedule): NapOutlook {
-  const { autoWakeMin, awake } = afterLastSleep(events, now, schedule)
+export function napOutlook(
+  events: BabyEvent[],
+  now: number,
+  schedule: Schedule,
+  timing: Pick<TimingConfig, 'predictionMinSamples'> = DEFAULT_TIMING_CONFIG,
+): NapOutlook {
+  const { autoWakeMin, awake } = afterLastSleep(events, now, schedule, timing.predictionMinSamples)
   if (!awake) {
     const forecast: NapForecast | undefined = autoWakeMin === undefined ? undefined : { wakeWindowMin: autoWakeMin, basis: 'own' }
     return { forecast, napDropped: false }
@@ -125,6 +130,11 @@ export function napOutlook(events: BabyEvent[], now: number, schedule: Schedule)
 }
 
 /** Next nap or bedtime from the parent's set window or this baby's own recent wake windows. */
-export function napForecast(events: BabyEvent[], now: number, schedule: Schedule): NapForecast | undefined {
-  return napOutlook(events, now, schedule).forecast
+export function napForecast(
+  events: BabyEvent[],
+  now: number,
+  schedule: Schedule,
+  timing: Pick<TimingConfig, 'predictionMinSamples'> = DEFAULT_TIMING_CONFIG,
+): NapForecast | undefined {
+  return napOutlook(events, now, schedule, timing).forecast
 }

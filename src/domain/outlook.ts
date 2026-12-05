@@ -11,7 +11,6 @@ import type { TimingConfig } from './timingConfig.model.js'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
-const BEDTIME_WINDOW_MIN = 300
 const windDownAdvice = (min: number) => `Start a calm ${min}-minute wind-down (dim light, fresh diaper) as the window opens; yawning or rubbing eyes means now.`
 const BEDTIME_ROUTINE_ADVICE = 'Start your bedtime routine 20–30 minutes before.'
 const NEXT_FEED_ADVICE = 'Good window to get the next feed ready.'
@@ -193,16 +192,16 @@ function feedItem(events: BabyEvent[], now: number): OutlookItem | undefined {
 }
 
 /** Minutes after (nightStartMin - 60) of evening sleep starts over the last 7 days, wrap-safe across midnight. */
-function bedtimeOffsets(sessions: SleepSession[], now: number, schedule: Schedule): number[] {
+function bedtimeOffsets(sessions: SleepSession[], now: number, schedule: Schedule, bedtimeWindowMin: number): number[] {
   const anchorMin = ((schedule.nightStartMin - 60) % 1440 + 1440) % 1440
   return sessions
     .filter((s) => s.start >= now - PAST_WEEK_MS)
     .map((s) => (minuteOfDay(s.start) - anchorMin + 1440) % 1440)
-    .filter((offset) => offset < BEDTIME_WINDOW_MIN)
+    .filter((offset) => offset < bedtimeWindowMin)
 }
 
-function bedtimeItem(sessions: SleepSession[], now: number, schedule: Schedule): OutlookItem | undefined {
-  const offsets = bedtimeOffsets(sessions, now, schedule)
+function bedtimeItem(sessions: SleepSession[], now: number, schedule: Schedule, bedtimeWindowMin: number): OutlookItem | undefined {
+  const offsets = bedtimeOffsets(sessions, now, schedule, bedtimeWindowMin)
   if (offsets.length < 2) return undefined
   const [lo, hi] = middleHalf(offsets)
   const anchor = atMinute(startOfDay(now), schedule.nightStartMin - 60)
@@ -218,7 +217,12 @@ function bedtimeItem(sessions: SleepSession[], now: number, schedule: Schedule):
 }
 
 /** Night feeds and the longest sleep stretch over the last 5 nights, as medians. */
-export function tonight(events: BabyEvent[], now: number, schedule: Schedule): Tonight | undefined {
+export function tonight(
+  events: BabyEvent[],
+  now: number,
+  schedule: Schedule,
+  timing: Pick<TimingConfig, 'bedtimeWindowMin'> = DEFAULT_TIMING_CONFIG,
+): Tonight | undefined {
   const sessions = sleepSessions(events)
   const today = startOfDay(now)
   const feeds: number[] = []
@@ -234,7 +238,7 @@ export function tonight(events: BabyEvent[], now: number, schedule: Schedule): T
     feeds.push(events.filter((e) => e.kind === 'feed' && e.at > asleep && e.at < to).length)
   }
   if (stretches.length < 2) return undefined
-  const bed = bedtimeItem(sessions, now, schedule)
+  const bed = bedtimeItem(sessions, now, schedule, timing.bedtimeWindowMin)
   return {
     nights: stretches.length,
     bedtimeFrom: bed?.from,
@@ -254,15 +258,16 @@ export function outlook(
   weeks: number | undefined,
   now: number,
   schedule: Schedule,
-  timing: Pick<TimingConfig, 'napWindDownMin' | 'predictionMinSamples'> = DEFAULT_TIMING_CONFIG,
+  timing: Pick<TimingConfig, 'napWindDownMin' | 'predictionMinSamples'> & Partial<Pick<TimingConfig, 'bedtimeWindowMin'>> = DEFAULT_TIMING_CONFIG,
 ): Outlook {
+  const bedtimeWindowMin = timing.bedtimeWindowMin ?? DEFAULT_TIMING_CONFIG.bedtimeWindowMin
   const sessions = sleepSessions(events)
   const nextSleep = napItem(sessions, norm, weeks, now, schedule, timing)
-  const historicalBed = nextSleep?.id === 'bedtime' ? undefined : bedtimeItem(sessions, now, schedule)
+  const historicalBed = nextSleep?.id === 'bedtime' ? undefined : bedtimeItem(sessions, now, schedule, bedtimeWindowMin)
   const items = [nextSleep, wakeItem(sessions, now, schedule), feedItem(events, now), historicalBed]
     .filter((i): i is OutlookItem => i !== undefined && i.to + (i.basis === 'set' ? HOUR : 0) >= now)
     .sort((a, b) => a.from - b.from)
-  return { items, tonight: tonight(events, now, schedule) }
+  return { items, tonight: tonight(events, now, schedule, { bedtimeWindowMin }) }
 }
 
 export function rangeText(item: { from: number; to: number }, clock: (ms: number) => string): string {
