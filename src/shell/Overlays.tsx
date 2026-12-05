@@ -6,6 +6,7 @@ import { ShareIcon } from '../ui/icons'
 import { Listen } from '../ui/Listen'
 import { SleepWhen } from '../ui/SleepWhen'
 import { TourSpotlight, WhatsNewSheet } from '../ui/WhatsNew'
+import { TrackersSheet } from '../ui/Trackers'
 import type { OverlaysProps } from './shell.model'
 
 export function Overlays({
@@ -36,6 +37,13 @@ export function Overlays({
   onMarkWhatsNewSeen = () => undefined,
   spotlight = null,
   onDismissSpotlight = () => undefined,
+  trackers = [],
+  trackerIcons = [],
+  trackerColors = [],
+  measureTypes = [],
+  onCreateTracker = async () => undefined,
+  onUpdateTracker = async () => undefined,
+  onPinTracker = async () => undefined,
 }: Readonly<OverlaysProps>) {
   return (
     <>
@@ -104,6 +112,18 @@ export function Overlays({
           items={whatsNewItems}
           onVisitTab={onVisitWhatsNew}
           onMarkSeen={onMarkWhatsNewSeen}
+          onClose={onCloseSheet}
+        />
+      )}
+      {sheet === 'trackers' && (
+        <TrackersSheet
+          trackers={trackers}
+          icons={trackerIcons}
+          colors={trackerColors}
+          measures={measureTypes}
+          onCreate={onCreateTracker}
+          onUpdate={onUpdateTracker}
+          onPin={onPinTracker}
           onClose={onCloseSheet}
         />
       )}

@@ -1,0 +1,214 @@
+import type { SqlDriver } from '../db/driver.js'
+import { activityId } from './activities.js'
+import type { MeasureTypeOption, NewTrackerInput, TrackerColor, TrackerDbRow, TrackerDef, TrackerIcon } from './trackerStore.model.js'
+import { TrackerFieldChange } from './trackerSync.js'
+import { MEASURE_TYPES, TRACKER_FIELDS, TRACKER_STATES, type MeasureType, type TrackerField, type TrackerFieldRow, type TrackerState } from './trackerSync.model.js'
+
+export const MIGRATE_TRACKERS_24_SQL = [
+  "ALTER TABLE activity_types ADD COLUMN measure TEXT NOT NULL DEFAULT 'minutes'",
+  "ALTER TABLE activity_types ADD COLUMN unit TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE activity_types ADD COLUMN icon TEXT NOT NULL DEFAULT 'face'",
+  "ALTER TABLE activity_types ADD COLUMN color TEXT NOT NULL DEFAULT 'sage'",
+  "ALTER TABLE activity_types ADD COLUMN quick TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE activity_types ADD COLUMN goal TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE activity_types ADD COLUMN state TEXT NOT NULL DEFAULT 'active'",
+  'ALTER TABLE activity_types ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0',
+  `CREATE TABLE IF NOT EXISTS tracker_icon (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    sort INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS tracker_color (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    hex TEXT NOT NULL,
+    sort INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS measure_type (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    hint TEXT NOT NULL,
+    sort INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS tracker_sync (
+    tracker_id TEXT NOT NULL,
+    field TEXT NOT NULL,
+    dirty INTEGER NOT NULL DEFAULT 1,
+    fill INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (tracker_id, field)
+  )`,
+]
+
+const LIST_TRACKERS_SQL =
+  'SELECT id, label, measure, unit, icon, color, quick, goal, state, pinned, sort FROM activity_types ORDER BY sort, label'
+const GET_TRACKER_SQL =
+  'SELECT id, label, measure, unit, icon, color, quick, goal, state, pinned, sort FROM activity_types WHERE id = ?'
+const LIST_ICONS_SQL = 'SELECT id, label FROM tracker_icon ORDER BY sort, id'
+const LIST_COLORS_SQL = 'SELECT id, label, hex FROM tracker_color ORDER BY sort, id'
+const LIST_MEASURES_SQL = 'SELECT id, label, hint FROM measure_type ORDER BY sort, id'
+const INSERT_TRACKER_SQL = `INSERT INTO activity_types (id, label, measure, unit, icon, color, quick, goal, state, pinned, sort)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, (SELECT COALESCE(MAX(sort), -1) + 1 FROM activity_types))`
+const UPSERT_SYNC_SQL = 'INSERT OR REPLACE INTO tracker_sync (tracker_id, field, dirty, fill) VALUES (?, ?, ?, ?)'
+const CLEAR_SYNC_SQL = 'UPDATE tracker_sync SET dirty = 0, fill = 0 WHERE tracker_id = ? AND field = ?'
+const OFFER_EXISTING_TRACKERS_SQL = 'UPDATE tracker_sync SET fill = 1 WHERE dirty = 1'
+const LIST_DIRTY_TRACKER_FIELDS_SQL = 'SELECT tracker_id AS trackerId, field, fill FROM tracker_sync WHERE dirty = 1'
+const LIST_ALL_DIRTY_KEYS_SQL = 'SELECT tracker_id AS trackerId, field FROM tracker_sync WHERE dirty = 1'
+const INSERT_REMOTE_TRACKER_SQL = `INSERT OR IGNORE INTO activity_types (id, label, sort)
+  VALUES (?, ?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM activity_types))`
+
+const FIELD_COLUMN: Record<TrackerField, string> = {
+  label: 'label',
+  measure: 'measure',
+  unit: 'unit',
+  icon: 'icon',
+  color: 'color',
+  quick: 'quick',
+  goal: 'goal',
+  state: 'state',
+  sort: 'sort',
+}
+const updateFieldSql = (field: TrackerField) => `UPDATE activity_types SET ${FIELD_COLUMN[field]} = ? WHERE id = ?`
+const SET_PINNED_SQL = 'UPDATE activity_types SET pinned = ? WHERE id = ?'
+
+function parseQuick(raw: string): number[] {
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((n): n is number => typeof n === 'number' && n > 0) : []
+  } catch {
+    return []
+  }
+}
+
+function toTrackerDef(r: TrackerDbRow): TrackerDef {
+  const measure: MeasureType = (MEASURE_TYPES as readonly string[]).includes(r.measure) ? (r.measure as MeasureType) : 'minutes'
+  const state: TrackerState = (TRACKER_STATES as readonly string[]).includes(r.state) ? (r.state as TrackerState) : 'active'
+  const goalNum = Number(r.goal)
+  return {
+    id: r.id,
+    label: r.label,
+    measure,
+    unit: r.unit,
+    icon: r.icon || 'face',
+    color: r.color || 'sage',
+    quick: parseQuick(r.quick),
+    goal: r.goal !== '' && Number.isFinite(goalNum) && goalNum > 0 ? goalNum : null,
+    state,
+    pinned: r.pinned === 1,
+    sort: r.sort,
+  }
+}
+
+export async function listTrackerIcons(db: SqlDriver): Promise<TrackerIcon[]> {
+  return db.query<TrackerIcon>(LIST_ICONS_SQL)
+}
+
+export async function listTrackerColors(db: SqlDriver): Promise<TrackerColor[]> {
+  return db.query<TrackerColor>(LIST_COLORS_SQL)
+}
+
+export async function listMeasureTypes(db: SqlDriver): Promise<MeasureTypeOption[]> {
+  return db.query<MeasureTypeOption>(LIST_MEASURES_SQL)
+}
+
+export async function listTrackers(db: SqlDriver): Promise<TrackerDef[]> {
+  const rows = await db.query<TrackerDbRow>(LIST_TRACKERS_SQL)
+  return rows.map(toTrackerDef)
+}
+
+export async function createTracker(db: SqlDriver, input: NewTrackerInput): Promise<TrackerDef> {
+  const label = input.label.trim()
+  const id = activityId(label)
+  if (!id) throw new Error('Enter a tracker name')
+  const existing = await db.query<TrackerDbRow>(GET_TRACKER_SQL, [id])
+  if (existing.length > 0) throw new Error(`A tracker named "${existing[0].label}" already exists`)
+
+  const quick = input.quick && input.quick.length > 0 ? JSON.stringify(input.quick) : ''
+  const goal = input.goal && input.goal > 0 ? String(Math.round(input.goal)) : ''
+  const unit = (input.unit ?? '').trim()
+  const icon = input.icon ?? 'face'
+  const color = input.color ?? 'sage'
+
+  await db.exec(INSERT_TRACKER_SQL, [id, label, input.measure, unit, icon, color, quick, goal])
+  const [row] = await db.query<TrackerDbRow>(GET_TRACKER_SQL, [id])
+  const created = toTrackerDef(row)
+  for (const field of TRACKER_FIELDS) {
+    await db.exec(UPSERT_SYNC_SQL, [id, field, 1, 0])
+  }
+  return created
+}
+
+export async function updateTrackerField(db: SqlDriver, trackerId: string, field: TrackerField, value: string): Promise<void> {
+  if (field === 'measure') return
+  const valid = TrackerFieldChange.parse({ trackerId, field, value })
+  await db.exec(updateFieldSql(valid.field), [valid.field === 'sort' ? Number(valid.value) : valid.value, valid.trackerId])
+  await db.exec(UPSERT_SYNC_SQL, [valid.trackerId, valid.field, 1, 0])
+}
+
+export async function setTrackerPinned(db: SqlDriver, trackerId: string, pinned: boolean): Promise<void> {
+  await db.exec(SET_PINNED_SQL, [pinned ? 1 : 0, trackerId])
+}
+
+export async function pendingTrackerChanges(db: SqlDriver): Promise<TrackerFieldChange[]> {
+  const dirty = await db.query<{ trackerId: string; field: string; fill: number }>(LIST_DIRTY_TRACKER_FIELDS_SQL)
+  if (dirty.length === 0) return []
+  const trackers = await db.query<TrackerDbRow>(LIST_TRACKERS_SQL)
+  const byId = new Map(trackers.map((t) => [t.id, t]))
+  const out: TrackerFieldChange[] = []
+  for (const d of dirty) {
+    const row = byId.get(d.trackerId)
+    if (!row || !(TRACKER_FIELDS as readonly string[]).includes(d.field)) continue
+    const field = d.field as TrackerField
+    const raw = field === 'sort' ? String(row.sort) : String(row[field])
+    const parsed = TrackerFieldChange.safeParse({ trackerId: d.trackerId, field, value: raw, ...(d.fill === 1 ? { fill: true } : {}) })
+    if (parsed.success) out.push(parsed.data)
+  }
+  return out
+}
+
+export async function markTrackerChangesSynced(db: SqlDriver, sent: readonly Pick<TrackerFieldChange, 'trackerId' | 'field'>[]): Promise<void> {
+  for (const s of sent) await db.exec(CLEAR_SYNC_SQL, [s.trackerId, s.field])
+}
+
+export async function applyRemoteTrackerFields(db: SqlDriver, fields: readonly TrackerFieldRow[]): Promise<boolean> {
+  if (fields.length === 0) return false
+  const dirtyRows = await db.query<{ trackerId: string; field: string }>(LIST_ALL_DIRTY_KEYS_SQL)
+  const dirty = new Set(dirtyRows.map((d) => `${d.trackerId}:${d.field}`))
+  const current = new Map((await db.query<TrackerDbRow>(LIST_TRACKERS_SQL)).map((t) => [t.id, t]))
+  let changed = false
+
+  for (const f of fields) {
+    if (dirty.has(`${f.trackerId}:${f.field}`)) continue
+    const parsed = TrackerFieldChange.safeParse({ trackerId: f.trackerId, field: f.field, value: f.value })
+    if (!parsed.success) continue
+    if (!current.has(f.trackerId)) {
+      const label = fields.find((x) => x.trackerId === f.trackerId && x.field === 'label')?.value ?? f.trackerId
+      await db.exec(INSERT_REMOTE_TRACKER_SQL, [f.trackerId, label])
+      const [inserted] = await db.query<TrackerDbRow>(GET_TRACKER_SQL, [f.trackerId])
+      if (inserted) current.set(f.trackerId, inserted)
+      changed = true
+    }
+    const existing = current.get(f.trackerId)
+    const curVal = existing ? String(existing[parsed.data.field]) : undefined
+    if (curVal === parsed.data.value) continue
+    await db.exec(updateFieldSql(parsed.data.field), [
+      parsed.data.field === 'sort' ? Number(parsed.data.value) : parsed.data.value,
+      parsed.data.trackerId,
+    ])
+    changed = true
+  }
+  return changed
+}
+
+export async function resetTrackerSync(db: SqlDriver): Promise<void> {
+  const rows = await db.query<TrackerDbRow>(LIST_TRACKERS_SQL)
+  for (const row of rows) {
+    for (const field of TRACKER_FIELDS) {
+      await db.exec(UPSERT_SYNC_SQL, [row.id, field, 1, 1])
+    }
+  }
+}
+
+export async function offerTrackerChanges(db: SqlDriver): Promise<void> {
+  await db.exec(OFFER_EXISTING_TRACKERS_SQL)
+}

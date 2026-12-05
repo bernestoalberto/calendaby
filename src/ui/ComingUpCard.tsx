@@ -8,7 +8,7 @@ import { checkupNote, shortDate, tonightFor } from './todayRules'
 import { TodayCard } from './TodayCard'
 
 // Three items at most and advice behind a tap, so the screen stays calm.
-export function ComingUpCard({ on, baby, now, schedule, outlook, checkup, onAsk }: Readonly<ComingUpProps>) {
+export function ComingUpCard({ on, baby, now, schedule, outlook, checkup, onAsk, onSharePlan }: Readonly<ComingUpProps>) {
   const [open, setOpen] = useState<string>()
   const sec = useSection('advice')
   const items = outlook.items.slice(0, 3)
@@ -22,6 +22,10 @@ export function ComingUpCard({ on, baby, now, schedule, outlook, checkup, onAsk 
       title="Coming up"
       section={sec}
       actions={[
+        Boolean(onSharePlan) && {
+          label: 'Share plan',
+          onClick: () => onSharePlan?.(),
+        },
         on('agent') && {
           label: 'Ask the coach',
           onClick: () => onAsk(`Predict the rest of ${baby}'s day and give me advice based on recent sleep, feeding, and diaper logs.`),

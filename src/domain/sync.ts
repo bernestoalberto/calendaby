@@ -3,6 +3,7 @@ import { BUILD_LABEL } from '../buildInfo'
 import { BabyEvent } from './events'
 import { isSharedKey, SHARED_KEYS, SharedSetting } from './sharedSettings'
 import type { SqliteEventStore } from './store'
+import { TRACKER_FIELDS } from './trackerSync.model'
 import type { SyncPosition, SyncProgress, SyncResult } from './sync.model'
 
 // Everything from the server is checked before it touches the phone's database.
@@ -28,6 +29,10 @@ const SettingsResponse = z.object({
   settings: z.array(z.object({ key: z.string(), value: z.string() })),
 })
 const BabyPhotoResponse = z.object({ photo: z.string() })
+const TrackersResponse = z.object({
+  household: z.string().min(1),
+  fields: z.array(z.object({ trackerId: z.string().min(1), field: z.enum(TRACKER_FIELDS), value: z.string() })),
+})
 
 /** One backend call by operation id; throws when the server says no. */
 export type Call = (operationId: string, body: unknown) => Promise<unknown>
@@ -197,6 +202,19 @@ async function run(store: SqliteEventStore, call: Call, progress: SyncProgress, 
   } else if (await store.applyRemoteBabyPhoto(remotePhoto.photo)) {
     progress.settingsChanged = true
   }
+  const trackerChanges = await store.pendingTrackerChanges()
+  try {
+    const trackers = TrackersResponse.parse(
+      await call('syncTrackers', { changes: trackerChanges, ...(state.household ? { household: state.household } : {}) }),
+    )
+    await adopt(store, state, trackers.household)
+    await store.markTrackerChangesSynced(trackerChanges)
+    if (await store.applyRemoteTrackerFields(trackers.fields)) progress.settingsChanged = true
+  } catch (err) {
+    // Older servers or test stubs without syncTrackers stay working while no local tracker changes wait.
+    if (trackerChanges.length > 0 && !(err instanceof Error && /unexpected syncTrackers|404/i.test(err.message))) throw err
+  }
+
   const waiting = await store.pendingCount()
   const heldBack = state.rejected.size + state.unreadable
   return { pushed, pulled, fromOthers: state.fromOthers, settingsChanged: progress.settingsChanged, heldBack, skipped: state.skipped, waiting, seq: state.seq, household: state.household }

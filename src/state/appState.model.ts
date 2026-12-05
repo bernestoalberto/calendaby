@@ -10,7 +10,7 @@ import type { Tab, Toast } from '../app.model'
  * Forbidden: `src/ui/*`, `src/shell/*` (UI depends on state, never the reverse).
  */
 
-export type SheetId = 'handoff' | 'whatsNew' | null
+export type SheetId = 'handoff' | 'whatsNew' | 'trackers' | null
 
 export type AppState = {
   readonly tab: Tab

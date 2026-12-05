@@ -82,6 +82,7 @@ export interface TodayProps {
   insights: StoredInsight[]
   onDismissInsight: (id: string) => void
   onShareHandoff: () => void
+  onSharePlan?: () => void
   onAsk: (prompt?: string) => void
 }
 
@@ -96,7 +97,7 @@ export type SleepIssuesProps = Pick<TodayProps, 'sleepIssues' | 'onReviewSleep'>
 export type GrowthCardProps = Pick<TodayProps, 'growth' | 'onGrowth'>
 export type VaccineCardProps = Pick<TodayProps, 'lastVaccine' | 'onVaccines'>
 export type TotalsCardProps = Pick<TodayProps, 'on' | 'day' | 'unit' | 'sleepGoalHours' | 'sleepGoalNote' | 'onFullStats'>
-export type ComingUpProps = Pick<TodayProps, 'on' | 'baby' | 'now' | 'schedule' | 'outlook' | 'checkup' | 'onAsk'>
+export type ComingUpProps = Pick<TodayProps, 'on' | 'baby' | 'now' | 'schedule' | 'outlook' | 'checkup' | 'onAsk' | 'onSharePlan'>
 export type HandoffCardProps = Pick<TodayProps, 'on' | 'brief' | 'onShareHandoff' | 'onAsk'>
 
 /** The colour of a card's logo; each is a `.round-icon` class. */

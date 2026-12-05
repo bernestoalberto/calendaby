@@ -16,4 +16,5 @@ export interface ActivityProps {
   onGoal: (minutes: number) => void
   onLog: (draft: DraftEvent) => void
   onEdit: (events: BabyEvent[]) => void
+  onManageTrackers?: () => void
 }

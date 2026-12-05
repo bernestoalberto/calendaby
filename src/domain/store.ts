@@ -18,6 +18,24 @@ import { PhotoSetting } from './photo'
 import { CREATE_UI_CHOICE_SQL, listChoices } from './choiceStore'
 import { CREATE_WHATS_NEW_SQL, MIGRATE_WHATS_NEW_23_SQL, listWhatsNew, markWhatsNewSeen as saveWhatsNewSeen } from './whatsNewStore'
 import type { WhatsNewItem } from './whatsNew.model'
+import {
+  MIGRATE_TRACKERS_24_SQL,
+  applyRemoteTrackerFields,
+  createTracker as createTrackerRow,
+  listMeasureTypes,
+  listTrackerColors,
+  listTrackerIcons,
+  listTrackers as listTrackerRows,
+  markTrackerChangesSynced as markTrackersSynced,
+  offerTrackerChanges,
+  pendingTrackerChanges as listPendingTrackers,
+  resetTrackerSync,
+  setTrackerPinned as saveTrackerPinned,
+  updateTrackerField as saveTrackerField,
+} from './trackerStore'
+import type { MeasureTypeOption, NewTrackerInput, TrackerColor, TrackerDef, TrackerIcon } from './trackerStore.model'
+import type { TrackerFieldChange } from './trackerSync'
+import type { TrackerField, TrackerFieldRow } from './trackerSync.model'
 import { resolveChoices } from './choices'
 import { ALWAYS_ON } from './featureList'
 import type { ChoiceGroup, FeatureOn, UiChoice } from './choices.model'
@@ -58,7 +76,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 23
+const SCHEMA_VERSION = 24
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -300,6 +318,7 @@ const MIGRATIONS: Record<number, string[]> = {
   // Rolled-out feature highlights, planted by whatsNew-v1 and future whatsNew-vN seeds.
   22: [CREATE_WHATS_NEW_SQL],
   23: MIGRATE_WHATS_NEW_23_SQL,
+  24: MIGRATE_TRACKERS_24_SQL,
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
@@ -352,6 +371,9 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
   /** Undefined until loaded and after wipe(); an empty list still falls back to the seed rows. */
   private uiChoices: UiChoice[] | undefined
   private whatsNewItems: WhatsNewItem[] = []
+  private icons: TrackerIcon[] = []
+  private colors: TrackerColor[] = []
+  private measures: MeasureTypeOption[] = []
   private readonly db: SqlDriver
   private readonly newId: () => string
 
@@ -435,6 +457,9 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     await this.loadLockScreenChoices()
     this.uiChoices = await listChoices(this.db)
     this.whatsNewItems = await listWhatsNew(this.db)
+    this.icons = await listTrackerIcons(this.db)
+    this.colors = await listTrackerColors(this.db)
+    this.measures = await listMeasureTypes(this.db)
     await this.reloadEvents()
   }
 
@@ -688,6 +713,7 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
   /** The first household this phone ever meets: offer its unsent settings without overriding what the family already has. */
   async offerSettings(): Promise<void> {
     await this.db.exec(OFFER_SETTINGS_SQL)
+    await offerTrackerChanges(this.db)
   }
 
   /**
@@ -706,6 +732,7 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     for (const key of this.settings.keys()) if (key.startsWith(BASE_PREFIX)) this.settings.delete(key)
     await inOrder(SHARED_LIST_IDS.filter((id) => this.isCustomized(id)), (id) => this.db.exec(ADD_SYNCED_SETTING_SQL, [`list.${id}`]))
     await this.db.exec(RESEND_SETTINGS_SQL)
+    await resetTrackerSync(this.db)
     await this.putSetting('babyPhotoDirty', this.settings.get('babyPhoto') ? 'fill' : '0')
     await this.setSyncState(household, 0)
   }
@@ -827,6 +854,47 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     await this.db.exec(ADD_ACTIVITY_TYPE_SQL, [id, label.trim()])
     const [row] = await this.db.query<ActivityType>(GET_ACTIVITY_TYPE_SQL, [id])
     return row
+  }
+
+  /** Tracker icons, colors, and measure types from SQLite. */
+  trackerIcons(): TrackerIcon[] {
+    return this.icons.map((i) => ({ ...i }))
+  }
+
+  trackerColors(): TrackerColor[] {
+    return this.colors.map((c) => ({ ...c }))
+  }
+
+  measureTypes(): MeasureTypeOption[] {
+    return this.measures.map((m) => ({ ...m }))
+  }
+
+  listTrackers(): Promise<TrackerDef[]> {
+    return listTrackerRows(this.db)
+  }
+
+  createTracker(input: NewTrackerInput): Promise<TrackerDef> {
+    return createTrackerRow(this.db, input)
+  }
+
+  updateTrackerField(trackerId: string, field: TrackerField, value: string): Promise<void> {
+    return saveTrackerField(this.db, trackerId, field, value)
+  }
+
+  setTrackerPinned(trackerId: string, pinned: boolean): Promise<void> {
+    return saveTrackerPinned(this.db, trackerId, pinned)
+  }
+
+  pendingTrackerChanges(): Promise<TrackerFieldChange[]> {
+    return listPendingTrackers(this.db)
+  }
+
+  markTrackerChangesSynced(sent: readonly Pick<TrackerFieldChange, 'trackerId' | 'field'>[]): Promise<void> {
+    return markTrackersSynced(this.db, sent)
+  }
+
+  applyRemoteTrackerFields(fields: readonly TrackerFieldRow[]): Promise<boolean> {
+    return applyRemoteTrackerFields(this.db, fields)
   }
 
   async listVaccineTypes(): Promise<VaccineType[]> {

@@ -11,7 +11,7 @@ import type { ActivityProps } from './activity.model'
 /** Stands in for a day with nothing logged, so lookups need no undefined checks. */
 const NO_MINUTES: Readonly<Record<string, number>> = {}
 
-export function Activity({ baby, events, now, types, quickMinutes, goalMin, timing, onGoal, onLog, onEdit }: Readonly<ActivityProps>) {
+export function Activity({ baby, events, now, types, quickMinutes, goalMin, timing, onGoal, onLog, onEdit, onManageTrackers }: Readonly<ActivityProps>) {
   const historyDays = timing?.activityHistoryDays ?? DEFAULT_TIMING_CONFIG.activityHistoryDays
   const recentCount = timing?.activityRecentCount ?? DEFAULT_TIMING_CONFIG.activityRecentCount
   const days = useMemo(() => activityDays(events, historyDays, now), [events, historyDays, now])
@@ -58,7 +58,13 @@ export function Activity({ baby, events, now, types, quickMinutes, goalMin, timi
       <section className="card">
         <div className="card-head">
           <h3>Log now</h3>
-          <span className="muted small">One tap</span>
+          {onManageTrackers ? (
+            <button type="button" className="chip-button" onClick={onManageTrackers}>
+              Manage
+            </button>
+          ) : (
+            <span className="muted small">One tap</span>
+          )}
         </div>
         {types.map((t) => (
           <div key={t.id} className="row-field">

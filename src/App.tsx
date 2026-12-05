@@ -26,11 +26,14 @@ import { goalNote, needFor, smartSleepGoal, type SleepNeed } from './domain/slee
 import { SLEEP_NOTIFIED_KEY, deliverSleepAnnouncement, sleepAnnouncement } from './domain/sleepAnnounce'
 import { sleepIssues } from './domain/sleepIssues'
 import type { ActivityType } from './domain/activities'
+import type { NewTrackerInput, TrackerDef } from './domain/trackerStore.model'
+import type { TrackerField } from './domain/trackerSync.model'
 import { DEFAULT_SETTINGS, type ListId } from './domain/options'
 import { featureFlags, type FeatureRow } from './domain/features'
 import { DraftEventSchema, type BabyEvent, type DraftEvent } from './domain/events'
 import { isOverdue, logGap, parseLogGap, type LogGapSetting } from './domain/logReminder'
 import { visitPrep, type VisitPrep } from './domain/visitPrep'
+import { buildDayPlan, formatDayPlan } from './domain/dayPlan'
 import { outlook } from './domain/outlook'
 import { normFor, type AgeNorm } from './domain/ageNorms'
 import { nextCheckups, weeksOld } from './knowledge/index'
@@ -192,6 +195,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [sleepLimitH, setSleepLimitH] = useState(() => numberSetting(store.setting('longestSleepHours'), DEFAULT_SLEEP_LIMIT_HOURS, 1))
   const [featureRows, setFeatureRows] = useState<FeatureRow[]>([])
   const [activityTypes, setActivityTypes] = useState<ActivityType[]>([])
+  const [trackers, setTrackers] = useState<TrackerDef[]>([])
   const [vaccineTypes, setVaccineTypes] = useState<VaccineType[]>([])
   const [tummyGoal, setTummyGoal] = useState(() => numberSetting(store.setting('tummyGoal'), DEFAULT_SETTINGS.tummyGoal, 0))
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME)
@@ -321,6 +325,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.getSetting('theme').then((v) => setTheme(parseTheme(v)))
     void backgroundPhoto.load()
     void store.listActivityTypes().then(setActivityTypes)
+    void store.listTrackers().then(setTrackers)
     void store.listVaccineTypes().then(setVaccineTypes)
     hydrateLockScreen(store, appState)
     const remindersRead = () => store.getSetting('reminders').then((v) => setReminders(v === 'on'))
@@ -638,6 +643,30 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     reload()
     void loadShared()
     void loadSharedChoices()
+    void store.listActivityTypes().then(setActivityTypes)
+    void store.listTrackers().then(setTrackers)
+  }
+
+  async function reloadTrackers() {
+    setActivityTypes(await store.listActivityTypes())
+    setTrackers(await store.listTrackers())
+  }
+
+  async function createTracker(input: NewTrackerInput) {
+    await store.createTracker(input)
+    await reloadTrackers()
+    sync.soon()
+  }
+
+  async function updateTracker(trackerId: string, field: TrackerField, value: string) {
+    await store.updateTrackerField(trackerId, field, value)
+    await reloadTrackers()
+    sync.soon()
+  }
+
+  async function pinTracker(trackerId: string, pinned: boolean) {
+    await store.setTrackerPinned(trackerId, pinned)
+    await reloadTrackers()
   }
 
   // Every local change goes up shortly after it is saved.
@@ -1207,6 +1236,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onDismissInsight={(id) => void dismissInsight(id)}
             growth={growthTiles(childEvents, bodyUnits(unit), curSex, curBirth || undefined, growthRef)}
             onShareHandoff={() => setSheet('handoff')}
+            onSharePlan={() => {
+              const plan = buildDayPlan(childEvents, normFor(ageNorms, weeks), weeks, nowMs(), schedule, timing)
+              const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+              void share(`${curBaby}'s Plan`, formatDayPlan(plan, clock))
+            }}
             onAsk={(prompt) => {
               setTab('agent')
               if (prompt) void ask(prompt)
@@ -1267,6 +1301,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onGoal={changeTummyGoal}
             onLog={(draft) => void quickLog(draft)}
             onEdit={setEditing}
+            onManageTrackers={() => setSheet('trackers')}
           />
         )}
         {tab === 'analytics' && on('analytics') && (
@@ -1422,6 +1457,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         onMarkWhatsNewSeen={markWhatsNewSeen}
         spotlight={spotlight}
         onDismissSpotlight={() => setSpotlight(null)}
+        trackers={trackers}
+        trackerIcons={store.trackerIcons()}
+        trackerColors={store.trackerColors()}
+        measureTypes={store.measureTypes()}
+        onCreateTracker={createTracker}
+        onUpdateTracker={updateTracker}
+        onPinTracker={pinTracker}
       />
     </div>
     </ChoicesContext>

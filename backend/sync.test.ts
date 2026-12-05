@@ -516,5 +516,19 @@ describe('two phones, two accounts, one household', () => {
     const afterForget = (await callAs('tok_mom')('syncTrackers', { changes: [] })) as { fields: unknown[] }
     expect(afterForget.fields).toEqual([])
   })
+
+  it('syncs custom trackers end-to-end between two phones via syncOnce', async () => {
+    const mom = await phone()
+    const dad = await phone()
+    await join(callAs('tok_mom'), callAs('tok_dad'), 'Dad')
+
+    await mom.createTracker({ label: 'Vitamin D', measure: 'done', icon: 'pill', color: 'sage' })
+    await syncOnce(mom, callAs('tok_mom'))
+
+    const dadRes = await syncOnce(dad, callAs('tok_dad'))
+    expect(dadRes.settingsChanged).toBe(true)
+    const dadTracker = (await dad.listTrackers()).find((t) => t.id === 'vitamin-d')
+    expect(dadTracker).toMatchObject({ label: 'Vitamin D', measure: 'done', icon: 'pill', color: 'sage' })
+  })
 })
 
