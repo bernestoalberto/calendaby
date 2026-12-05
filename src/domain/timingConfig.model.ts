@@ -13,4 +13,8 @@ export type TimingConfig = {
   readonly sleepCheckNapDefaultHours: number
   readonly sleepCheckNightHours: number
   readonly bedtimeWindowMin: number
+  readonly activityRecentCount: number
+  readonly activityHistoryDays: number
+  readonly wakeWindowMaxHours: number
+  readonly recentLookbackDays: number
 }

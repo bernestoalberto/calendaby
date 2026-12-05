@@ -45,7 +45,7 @@ function filterOption(choice: UiChoice): FilterOption[] {
   return [{ value: choice.value, label }]
 }
 
-export function Timeline({ events, on, ...ctx }: Readonly<TimelineProps>) {
+export function Timeline({ events, on, timing, ...ctx }: Readonly<TimelineProps>) {
   const { now, schedule } = ctx
   const today = startOfDay(now)
   // null means "today", so the view follows midnight instead of sticking to the day it was opened on.
@@ -62,7 +62,7 @@ export function Timeline({ events, on, ...ctx }: Readonly<TimelineProps>) {
   }
 
   const summary = useMemo(() => summarizeDay(events, new Date(to), schedule), [events, to, schedule])
-  const items = useMemo(() => buildDayItems(events, day, now), [events, day, now])
+  const items = useMemo(() => buildDayItems(events, day, now, timing), [events, day, now, timing])
   const map = useMemo(() => buildDayMap(events, day, now, today), [events, day, now, today])
   const filterOptions = useChoices('timelineFilter', on).flatMap(filterOption)
   const active = visibleFilter(

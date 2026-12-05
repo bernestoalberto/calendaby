@@ -15,6 +15,10 @@ export const DEFAULT_TIMING_CONFIG: TimingConfig = {
   sleepCheckNapDefaultHours: 3,
   sleepCheckNightHours: 12,
   bedtimeWindowMin: 300,
+  activityRecentCount: 8,
+  activityHistoryDays: 7,
+  wakeWindowMaxHours: 8,
+  recentLookbackDays: 3,
 }
 
 function boundedInt(raw: string | undefined, min: number, max: number, fallback: number): number {
@@ -48,5 +52,9 @@ export function parseTimingConfig(read: (key: string) => string | undefined): Ti
     sleepCheckNapDefaultHours: validNapCheck ? napDefault : DEFAULT_TIMING_CONFIG.sleepCheckNapDefaultHours,
     sleepCheckNightHours: boundedInt(read('sleepCheckNightHours'), 6, 18, DEFAULT_TIMING_CONFIG.sleepCheckNightHours),
     bedtimeWindowMin: boundedInt(read('bedtimeWindowMin'), 120, 480, DEFAULT_TIMING_CONFIG.bedtimeWindowMin),
+    activityRecentCount: boundedInt(read('activityRecentCount'), 3, 30, DEFAULT_TIMING_CONFIG.activityRecentCount),
+    activityHistoryDays: boundedInt(read('activityHistoryDays'), 3, 30, DEFAULT_TIMING_CONFIG.activityHistoryDays),
+    wakeWindowMaxHours: boundedInt(read('wakeWindowMaxHours'), 4, 16, DEFAULT_TIMING_CONFIG.wakeWindowMaxHours),
+    recentLookbackDays: boundedInt(read('recentLookbackDays'), 1, 14, DEFAULT_TIMING_CONFIG.recentLookbackDays),
   }
 }

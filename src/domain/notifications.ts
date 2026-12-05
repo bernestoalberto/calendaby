@@ -6,7 +6,7 @@ import { nightFeedsText } from './outlook.js'
 import type { FeedForecast } from './predictions.model.js'
 import { clockText, diaperForecast, feedForecast, sleepForecast } from './predictions.js'
 import { isDaytime, type Schedule } from './schedule.js'
-import { formatMinutes, sleepSessions } from './summary.js'
+import { formatMinutes, sleepSessions, type DaySummary } from './summary.js'
 import { DEFAULT_TIMING_CONFIG } from './timingConfig.js'
 import type { TimingConfig } from './timingConfig.model.js'
 import type { NapAlert } from './notifications.model.js'
@@ -21,7 +21,8 @@ export const DIAPER_CHECK_ID = 105
 export const BRIEFING_ID = 106
 export const SLEEP_CHECK_ID = 107
 export const NO_LOGS_ID = 108
-export const ALL_ALERT_IDS = [NAP_SOON_ID, NAP_DUE_ID, WAKE_SOON_ID, FEED_DUE_ID, DIAPER_CHECK_ID, BRIEFING_ID, SLEEP_CHECK_ID, NO_LOGS_ID] as const
+export const NIGHT_BRIEFING_ID = 109
+export const ALL_ALERT_IDS = [NAP_SOON_ID, NAP_DUE_ID, WAKE_SOON_ID, FEED_DUE_ID, DIAPER_CHECK_ID, BRIEFING_ID, SLEEP_CHECK_ID, NO_LOGS_ID, NIGHT_BRIEFING_ID] as const
 
 /** The `features` row that switches each alert on or off. */
 const ALERT_FEATURE: Record<number, string> = {
@@ -33,6 +34,7 @@ const ALERT_FEATURE: Record<number, string> = {
   [BRIEFING_ID]: 'alertBriefing',
   [SLEEP_CHECK_ID]: 'alertSleepCheck',
   [NO_LOGS_ID]: 'alertNoLogs',
+  [NIGHT_BRIEFING_ID]: 'alertNightBriefing',
 }
 export const NAP_LEAD_MS = 15 * 60_000
 const HOUR = 3_600_000
@@ -181,11 +183,15 @@ export function smartAlerts(
   return out.filter((a) => on(ALERT_FEATURE[a.id]))
 }
 
-/** One note a day at `time` ("07:30"), with what recent nights looked like. */
-export function briefingAlert(baby: string, time: string, recent: Tonight | undefined, now: number): NapAlert {
+function nextDailyOccurrence(time: string, now: number): number {
   const [h, m] = time.split(':').map(Number)
   const today = new Date(now).setHours(h, m, 0, 0)
-  const at = today > now ? today : new Date(today).setDate(new Date(today).getDate() + 1)
+  return today > now ? today : new Date(today).setDate(new Date(today).getDate() + 1)
+}
+
+/** One note a day at `time` ("07:30"), with what recent nights looked like. */
+export function briefingAlert(baby: string, time: string, recent: Tonight | undefined, now: number): NapAlert {
+  const at = nextDailyOccurrence(time, now)
   const lately = recent
     ? ` Lately: ${nightFeedsText(recent.nightFeeds)}, longest stretch ~${formatMinutes(recent.longestStretchMin)}.`
     : ''
@@ -195,6 +201,28 @@ export function briefingAlert(baby: string, time: string, recent: Tonight | unde
     title: `${baby}: good morning`,
     body: `Log the wake-up and Today will lay out the naps, feeds and bedtime ahead.${lately}`,
     kind: ROUTINE,
+  }
+}
+
+/** One evening note a day at `time` ("19:30"), with today's summary and tonight's outlook. */
+export function nightBriefingAlert(
+  baby: string,
+  time: string,
+  summary: DaySummary | undefined,
+  recent: Tonight | undefined,
+  now: number,
+): NapAlert {
+  const at = nextDailyOccurrence(time, now)
+  const dayParts = summary
+    ? `${formatMinutes(summary.daySleepMinutes)} day sleep, ${summary.naps} naps, ${summary.feeds} feeds, ${summary.changes} diapers.`
+    : 'Review today on Timeline and log bedtime when ready.'
+  const tonightNote = recent?.bedtimeFrom ? ` Typical bedtime ~${clockText(recent.bedtimeFrom)}.` : ''
+  return {
+    id: NIGHT_BRIEFING_ID,
+    at,
+    title: `${baby}: evening summary`,
+    body: `Today: ${dayParts}${tonightNote}`,
+    kind: 'night-briefing',
   }
 }
 

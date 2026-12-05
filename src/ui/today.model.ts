@@ -68,6 +68,9 @@ export interface TodayProps {
   onQuick: (k: QuickKind) => void
   bottleAmounts?: readonly string[]
   onQuickLog?: (draft: DraftEvent) => void
+  unseenWhatsNewCount?: number
+  onOpenWhatsNew?: () => void
+  onDismissWhatsNew?: () => void
   onFullStats: () => void
   onGrowth: () => void
   onVaccines: () => void

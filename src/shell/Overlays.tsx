@@ -5,6 +5,7 @@ import { EditSheet } from '../ui/EditSheet'
 import { ShareIcon } from '../ui/icons'
 import { Listen } from '../ui/Listen'
 import { SleepWhen } from '../ui/SleepWhen'
+import { WhatsNewSheet } from '../ui/WhatsNew'
 import type { OverlaysProps } from './shell.model'
 
 export function Overlays({
@@ -30,6 +31,9 @@ export function Overlays({
   caregiver,
   brief,
   onShareHandoff,
+  whatsNewItems = [],
+  onVisitWhatsNew = () => undefined,
+  onMarkWhatsNewSeen = () => undefined,
 }: Readonly<OverlaysProps>) {
   return (
     <>
@@ -92,6 +96,14 @@ export function Overlays({
             </ul>
           </section>
         </Sheet>
+      )}
+      {sheet === 'whatsNew' && whatsNewItems.length > 0 && (
+        <WhatsNewSheet
+          items={whatsNewItems}
+          onVisitTab={onVisitWhatsNew}
+          onMarkSeen={onMarkWhatsNewSeen}
+          onClose={onCloseSheet}
+        />
       )}
     </>
   )

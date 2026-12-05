@@ -2,17 +2,17 @@ import { addDays } from '../domain/analytics'
 import { ALL_FILTER } from '../domain/choices'
 import type { BabyEvent } from '../domain/events'
 import { sleepSessions, type SleepSession } from '../domain/summary'
+import { DEFAULT_TIMING_CONFIG } from '../domain/timingConfig'
+import type { TimingConfig } from '../domain/timingConfig.model'
 import type { DayMapMarks, MapTickStyle, TimelineFilter, TimelineItem } from './timelineItems.model'
 
 const HOURS_PER_DAY = 24
 
 const HOUR_MS = 3_600_000
 const MINUTE_MS = 60_000
-/** A gap between sleeps longer than this is not shown as a wake window. */
-const WAKE_WINDOW_MAX_MS = 8 * HOUR_MS
 const PERCENT = 100
 
-function sleepItems(sessions: SleepSession[], sleepEvents: BabyEvent[], day: number, now: number): TimelineItem[] {
+function sleepItems(sessions: SleepSession[], sleepEvents: BabyEvent[], day: number, now: number, wakeWindowMaxMs: number): TimelineItem[] {
   const next = addDays(day, 1)
   const out: TimelineItem[] = []
   let prevEnd: number | undefined
@@ -21,7 +21,7 @@ function sleepItems(sessions: SleepSession[], sleepEvents: BabyEvent[], day: num
     if (s.start < next && (end ?? now) >= day) {
       const own = sleepEvents.filter((e) => e.at === s.start || e.at === end)
       out.push({ type: 'sleep', at: s.start, start: s.start, end, events: own })
-      if (prevEnd !== undefined && s.start - prevEnd < WAKE_WINDOW_MAX_MS && prevEnd >= day) {
+      if (prevEnd !== undefined && s.start - prevEnd < wakeWindowMaxMs && prevEnd >= day) {
         out.push({ type: 'wake', at: prevEnd + 1, minutes: Math.round((s.start - prevEnd) / MINUTE_MS) })
       }
     }
@@ -31,7 +31,12 @@ function sleepItems(sessions: SleepSession[], sleepEvents: BabyEvent[], day: num
 }
 
 /** Every sleep, wake window and entry that touches the day, newest first. */
-export function buildDayItems(events: BabyEvent[], day: number, now: number): TimelineItem[] {
+export function buildDayItems(
+  events: BabyEvent[],
+  day: number,
+  now: number,
+  timing: Pick<TimingConfig, 'wakeWindowMaxHours'> = DEFAULT_TIMING_CONFIG,
+): TimelineItem[] {
   const next = addDays(day, 1)
   const sessions = sleepSessions(events)
   const sleepEvents = events.filter((e) => e.kind === 'sleep')
@@ -40,7 +45,7 @@ export function buildDayItems(events: BabyEvent[], day: number, now: number): Ti
   const entries: TimelineItem[] = events
     .filter((e) => !(e.kind === 'sleep' && paired.has(e.id)) && e.at >= day && e.at < next)
     .map((e) => ({ type: 'event', at: e.at, event: e }))
-  return [...sleepItems(sessions, sleepEvents, day, now), ...entries].sort((a, b) => b.at - a.at)
+  return [...sleepItems(sessions, sleepEvents, day, now, timing.wakeWindowMaxHours * HOUR_MS), ...entries].sort((a, b) => b.at - a.at)
 }
 
 /** Places a 24-hour map label at its hour: `--at` is the fraction of the day, 0 at the left edge and 1 at the right. */

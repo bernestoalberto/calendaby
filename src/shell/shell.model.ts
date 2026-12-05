@@ -4,6 +4,7 @@ import type { ChildProfile } from '../domain/children.model'
 import type { BabyEvent } from '../domain/events'
 import type { SleepPhase } from '../domain/sleepWhen'
 import type { Theme } from '../domain/theme'
+import type { WhatsNewItem } from '../domain/whatsNew.model'
 import type { Tab, Toast } from '../app.model'
 import type { SheetId } from '../state/appState.model'
 import type { EventEdit } from '../ui/EditSheet'
@@ -55,4 +56,7 @@ export type OverlaysProps = Readonly<{
   caregiver: string
   brief: HandoffBrief
   onShareHandoff: () => void
+  whatsNewItems?: readonly WhatsNewItem[]
+  onVisitWhatsNew?: (tab: Tab, id: string) => void
+  onMarkWhatsNewSeen?: (ids?: readonly string[]) => void
 }>

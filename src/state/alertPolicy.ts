@@ -2,8 +2,8 @@ import type { AlertKind, NapAlert } from '../domain/notifications.model'
 import { isDaytime, type Schedule } from '../domain/schedule'
 import type { AlertScheduleDiff } from './alerts.model'
 
-// Per owner decision: night hours silence routine alerts, except visit "in 2 hours", "time to leave" and reminders.
-const QUIET_HOURS_BYPASS: ReadonlySet<AlertKind> = new Set<AlertKind>(['visit-soon', 'visit-leave', 'reminder'])
+// Per owner decision: night hours silence routine alerts, except visit "in 2 hours", "time to leave", reminders and night briefings.
+const QUIET_HOURS_BYPASS: ReadonlySet<AlertKind> = new Set<AlertKind>(['visit-soon', 'visit-leave', 'reminder', 'night-briefing'])
 
 function allowedByQuietHours(alert: NapAlert, schedule: Schedule): boolean {
   if (QUIET_HOURS_BYPASS.has(alert.kind)) return true

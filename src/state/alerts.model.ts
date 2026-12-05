@@ -5,6 +5,7 @@ import type { briefingAlert } from '../domain/notifications'
 import type { NapAlert } from '../domain/notifications.model'
 import type { Reminder } from '../domain/reminders.model'
 import type { Schedule } from '../domain/schedule'
+import type { DaySummary } from '../domain/summary'
 import type { TimingConfig } from '../domain/timingConfig.model'
 import type { NotificationAccess, WebAlertWatcher } from '../notifications.model'
 import type { AppStateStore } from './appState.model'
@@ -28,6 +29,8 @@ export type ScheduledAlertsInput = {
   readonly schedule: Schedule
   readonly on: (featureId: string) => boolean
   readonly briefingTime: string
+  readonly nightBriefingTime?: string
+  readonly todaySummary?: DaySummary
   readonly tonight: Parameters<typeof briefingAlert>[2]
   readonly logGapSetting: LogGapSetting
   readonly timing?: TimingConfig

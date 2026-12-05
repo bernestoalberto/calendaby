@@ -372,4 +372,15 @@ describe('schedule and timezone shift in getPredictions and getOutlook', () => {
     expect(events).toHaveLength(1)
     expect(events[0].at).toBe('2026-10-22T15:00:00Z')
   })
+
+  it('returns an open action when the model calls open_screen', async () => {
+    const model = new MockLanguageModelV4({ doGenerate: [calling('open_screen', { tab: 'profile', sheet: 'whatsNew' }), stop] })
+    const req: AgentRequest = {
+      mode: 'chat',
+      prompt: 'Open profile and show what is new',
+      now: '2026-10-22T16:10:00-04:00',
+    }
+    const res = await runAgent(req, openDb(':memory:'), model)
+    expect(res.open).toEqual({ tab: 'profile', sheet: 'whatsNew' })
+  })
 })

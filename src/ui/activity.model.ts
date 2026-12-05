@@ -1,5 +1,6 @@
 import type { ActivityType } from '../domain/activities'
 import type { BabyEvent, DraftEvent } from '../domain/events'
+import type { TimingConfig } from '../domain/timingConfig.model'
 
 /** Props of the Activity tab. */
 export interface ActivityProps {
@@ -11,6 +12,7 @@ export interface ActivityProps {
   quickMinutes: number[]
   /** Daily tummy time goal in minutes; chosen by the parent, not medical advice. */
   goalMin: number
+  timing?: Pick<TimingConfig, 'activityRecentCount' | 'activityHistoryDays'>
   onGoal: (minutes: number) => void
   onLog: (draft: DraftEvent) => void
   onEdit: (events: BabyEvent[]) => void

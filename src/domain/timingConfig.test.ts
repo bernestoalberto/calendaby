@@ -40,6 +40,10 @@ describe('parseTimingConfig', () => {
       sleepCheckNapDefaultHours: 3,
       sleepCheckNightHours: 12,
       bedtimeWindowMin: 300,
+      activityRecentCount: 8,
+      activityHistoryDays: 7,
+      wakeWindowMaxHours: 8,
+      recentLookbackDays: 3,
     })
 
     const tooLow = parseTimingConfig((key) =>

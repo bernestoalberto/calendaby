@@ -1,6 +1,6 @@
 import { DEFAULT_ACTIVITY_TYPES } from './activities'
 import { DEFAULT_AGE_NORMS } from './ageNorms'
-import { DEFAULT_FEATURES, FEATURES_V2 } from './features'
+import { DEFAULT_FEATURES, FEATURES_V2, FEATURES_V3 } from './features'
 import { DEFAULT_SLEEP_NEEDS } from './sleepGoal'
 import { DEFAULT_SLEEP_LIMIT_HOURS } from './sleepWhen'
 import { DEFAULT_VACCINE_TYPES } from './vaccines'
@@ -265,6 +265,34 @@ export const SEEDS: Seed[] = [
     id: 'predictionRules-v1',
     since: Infinity,
     statements: [`INSERT OR IGNORE INTO settings (key, value) VALUES ('bedtimeWindowMin', '300')`],
+  },
+  {
+    id: 'viewWindows-v1',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('activityRecentCount', '8')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('activityHistoryDays', '7')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('wakeWindowMaxHours', '8')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('recentLookbackDays', '3')`,
+    ],
+  },
+  {
+    id: 'whatsNew-v1',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, sort) VALUES ('timeline-day-pick', 'Pick any day & weekday colors', 'Tap the date pill on Timeline to jump to any past day. Each weekday brings its own color.', 'timeline', 10)`,
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, sort) VALUES ('log-smart-defaults', 'Smart log defaults', 'Bottle, Pump, Medicine, and Activity pre-fill your usual choices and amounts from recent logs.', 'log', 20)`,
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, sort) VALUES ('reminders-bg', 'Custom reminders & photo background', 'Add daily or weekday reminders in Profile > Smart Reminders, and set your own background photo under Look & feel.', 'profile', 30)`,
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, sort) VALUES ('app-guide-agent', 'Ask the Assistant how to use the app', 'Ask the Agent tab where any setting or feature lives for step-by-step directions.', 'agent', 40)`,
+    ],
+  },
+  {
+    id: 'nightBriefing-v1',
+    since: Infinity,
+    statements: [
+      ...featureRows(FEATURES_V3, DEFAULT_FEATURES.length + FEATURES_V2.length),
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('nightBriefingTime', '19:30')`,
+    ],
   },
   // Frozen: only the timelineFilter and mapScale groups. A later batch of option lists gets a new seed id.
   {

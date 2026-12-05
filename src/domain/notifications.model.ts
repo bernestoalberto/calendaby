@@ -1,5 +1,5 @@
 /** What an alert is for. Night hours use it to decide which alerts still ring. */
-export type AlertKind = 'routine' | 'visit-day-before' | 'visit-soon' | 'visit-leave' | 'reminder'
+export type AlertKind = 'routine' | 'visit-day-before' | 'visit-soon' | 'visit-leave' | 'reminder' | 'night-briefing'
 
 /** A wall-clock time an alert rings at again and again: every day, or every week on `weekday`. */
 export interface AlertRepeat {

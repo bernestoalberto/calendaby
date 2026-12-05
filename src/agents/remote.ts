@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { BabyEvent, DraftEventSchema, MeasureEvent, MilestoneEvent, VaccineEvent, type DraftEvent } from '../domain/events.js'
 import { InsightCard } from '../domain/insights.js'
 import { ScheduleInput } from '../domain/sharedSettings.js'
+import { WHATS_NEW_TABS } from '../domain/whatsNew.model.js'
 import { parseLog, type CaptureAgent, type CaptureResult } from './capture.js'
 import type { TokenSource } from './remote.model.js'
 
@@ -31,11 +32,18 @@ export const AgentRequest = z.object({
 })
 export type AgentRequest = z.infer<typeof AgentRequest>
 
+export const OpenScreen = z.object({
+  tab: z.enum(WHATS_NEW_TABS).optional(),
+  sheet: z.enum(['handoff', 'whatsNew']).optional(),
+})
+export type OpenScreen = z.infer<typeof OpenScreen>
+
 export const AgentResponse = z.object({
   reply: z.string(),
   drafts: z.array(DraftEventSchema),
   questions: z.array(z.string()),
   insights: z.array(InsightCard).optional(), // only in insights mode
+  open: OpenScreen.optional(),
 })
 export type AgentResponse = z.infer<typeof AgentResponse>
 

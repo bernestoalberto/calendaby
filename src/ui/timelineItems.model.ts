@@ -6,6 +6,7 @@ import type { CoParentDuplicate } from '../domain/duplicateEvents.model'
 import type { BabyEvent } from '../domain/events'
 import type { Schedule } from '../domain/schedule'
 import type { SleepIssue } from '../domain/sleepIssues'
+import type { TimingConfig } from '../domain/timingConfig.model'
 import type { Unit } from './time'
 
 /** What every thread row needs from the Timeline. */
@@ -27,6 +28,7 @@ export interface ThreadContext {
 export interface TimelineProps extends ThreadContext {
   events: BabyEvent[]
   on: (feature: string) => boolean
+  timing?: Pick<TimingConfig, 'wakeWindowMaxHours'>
 }
 
 /** The Timeline's filter pills; defined in domain so stored choices are validated against it. */

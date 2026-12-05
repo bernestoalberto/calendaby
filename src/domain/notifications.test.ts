@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BabyEvent } from './events'
-import { BRIEFING_ID, DIAPER_CHECK_ID, FEED_DUE_ID, NAP_DUE_ID, NAP_LEAD_MS, NAP_SOON_ID, WAKE_SOON_ID, SLEEP_CHECK_ID, briefingAlert, napAlerts, sleepCheckAlert, smartAlerts } from './notifications'
+import { BRIEFING_ID, DIAPER_CHECK_ID, FEED_DUE_ID, NAP_DUE_ID, NAP_LEAD_MS, NAP_SOON_ID, NIGHT_BRIEFING_ID, WAKE_SOON_ID, SLEEP_CHECK_ID, briefingAlert, napAlerts, nightBriefingAlert, sleepCheckAlert, smartAlerts } from './notifications'
 import { deduceInsights, diaperForecast, feedForecast, sleepForecast } from './predictions'
 import { DEFAULT_SCHEDULE, type Schedule } from './schedule'
 
@@ -196,6 +196,37 @@ describe('briefingAlert', () => {
     expect(alert).toMatchObject({ id: BRIEFING_ID, at: new Date(2026, 9, 23, 7, 30).getTime() })
     expect(alert.body).toContain('about 2 night feeds, longest stretch ~5h')
     expect(briefingAlert('Maya', '07:30', undefined, new Date(2026, 9, 22, 6, 0).getTime()).at).toBe(new Date(2026, 9, 22, 7, 30).getTime())
+  })
+
+  it('schedules the night briefing at the chosen evening time with today totals', () => {
+    const now = new Date(2026, 9, 22, 16, 0).getTime()
+    const summary = {
+      sleepMinutes: 180,
+      daySleepMinutes: 180,
+      nightSleepMinutes: 0,
+      naps: 2,
+      feeds: 5,
+      feedMl: 0,
+      bottleMl: 0,
+      nursingCount: 0,
+      changes: 4,
+      wet: 4,
+      dirty: 0,
+      tummyMinutes: 0,
+      pumpMl: 0,
+    }
+    const alert = nightBriefingAlert('Maya', '19:30', summary, { nights: 3, nightFeeds: 2, longestStretchMin: 300 }, now)
+    expect(alert).toMatchObject({
+      id: NIGHT_BRIEFING_ID,
+      at: new Date(2026, 9, 22, 19, 30).getTime(),
+      kind: 'night-briefing',
+      title: 'Maya: evening summary',
+    })
+    expect(alert.body).toContain('2 naps')
+    expect(alert.body).toContain('5 feeds')
+    expect(nightBriefingAlert('Maya', '19:30', undefined, undefined, new Date(2026, 9, 22, 20, 0).getTime()).at).toBe(
+      new Date(2026, 9, 23, 19, 30).getTime(),
+    )
   })
 })
 

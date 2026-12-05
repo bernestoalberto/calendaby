@@ -196,6 +196,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME)
   const backgroundPhoto = useMemo(() => createBackgroundPhoto(store, document.documentElement), [store])
   const [todayCards] = useState(() => store.todayCards())
+  const [whatsNewItems, setWhatsNewItems] = useState(() => store.whatsNew())
+  const unseenWhatsNew = useMemo(() => whatsNewItems.filter((i) => !i.seen), [whatsNewItems])
+  const [whatsNewScope, setWhatsNewScope] = useState<'unseen' | 'all'>('unseen')
   const choicesReader = useMemo(() => storeChoicesReader(store), [store])
   const tableOrder = todayCards.map((c) => c.id)
   const [todayOrder, setTodayOrder] = useState(() => parseCardOrder(store.setting('todayOrder'), tableOrder))
@@ -227,6 +230,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   // Off until a parent turns it on; the choice is kept on the phone like the reminders switch.
   const [shareUsage, setShareUsage] = useState(false)
   const [briefingTime, setBriefingTime] = useState(() => store.setting('briefingTime') ?? DEFAULT_SETTINGS.briefingTime)
+  const [nightBriefingTime, setNightBriefingTime] = useState(() => store.setting('nightBriefingTime') ?? DEFAULT_SETTINGS.nightBriefingTime)
   const [logGapSetting, setLogGapSetting] = useState<LogGapSetting>(() => parseLogGap(store.setting('logGapHours')))
   const [ageNorms, setAgeNorms] = useState<AgeNorm[]>([])
   const [timer, setTimer] = useState<NursingTimer>(EMPTY_TIMER)
@@ -423,7 +427,19 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const announcedSleep = useRef<Set<string>>(new Set(JSON.parse(store.setting(SLEEP_NOTIFIED_KEY) ?? '[]') as string[]))
   const quiet = useMemo(() => logGap(childEvents, logGapSetting, now, schedule), [childEvents, logGapSetting, now, schedule])
 
-  useAlertSync(appState, { baby: curBaby, events: childEvents, appointments, schedule, on, briefingTime, tonight: view.tonight, logGapSetting, timing })
+  useAlertSync(appState, {
+    baby: curBaby,
+    events: childEvents,
+    appointments,
+    schedule,
+    on,
+    briefingTime,
+    nightBriefingTime,
+    todaySummary: day,
+    tonight: view.tonight,
+    logGapSetting,
+    timing,
+  })
 
   useEffect(() => {
     const next = sleepAnnouncement({
@@ -801,6 +817,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       })
       const { added } = await logAll(res.drafts)
       setOnline(true)
+      if (res.open?.tab) setTab(res.open.tab)
+      if (res.open?.sheet) {
+        if (res.open.sheet === 'whatsNew') openWhatsNew('all')
+        else setSheet(res.open.sheet)
+      }
       setChat((c) => [
         ...c,
         {
@@ -860,7 +881,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   }
 
   function setSetting(
-    key: 'baby' | 'birth' | 'babySex' | 'dayStart' | 'nightStart' | 'wakeWindows' | 'napLength' | 'caregiver' | 'briefingTime',
+    key: 'baby' | 'birth' | 'babySex' | 'dayStart' | 'nightStart' | 'wakeWindows' | 'napLength' | 'caregiver' | 'briefingTime' | 'nightBriefingTime',
     value: string,
   ) {
     if (key === 'caregiver') {
@@ -870,6 +891,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     }
     if (key === 'briefingTime') {
       setBriefingTime(value)
+      void store.setSetting(key, value)
+      return
+    }
+    if (key === 'nightBriefingTime') {
+      setNightBriefingTime(value)
       void store.setSetting(key, value)
       return
     }
@@ -910,6 +936,15 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   function changeTodayOrder(next: CardId[]) {
     setTodayOrder(next)
     void store.setSetting('todayOrder', JSON.stringify(next))
+  }
+
+  function markWhatsNewSeen(ids?: readonly string[]) {
+    void store.markWhatsNewSeen(ids).then(() => setWhatsNewItems(store.whatsNew()))
+  }
+
+  function openWhatsNew(scope: 'unseen' | 'all') {
+    setWhatsNewScope(scope)
+    setSheet('whatsNew')
   }
 
   function resetTodayOrder() {
@@ -1159,6 +1194,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onQuick={openLog}
             bottleAmounts={(unit === 'ml' ? lists.amountsMl : lists.amountsOz).slice(0, 3)}
             onQuickLog={(draft) => void quickLog(draft)}
+            unseenWhatsNewCount={unseenWhatsNew.length}
+            onOpenWhatsNew={() => openWhatsNew('unseen')}
+            onDismissWhatsNew={() => markWhatsNewSeen(unseenWhatsNew.map((i) => i.id))}
             onFullStats={() => setTab('analytics')}
             onGrowth={() => setTab('growth')}
             onVaccines={() => setTab('vaccines')}
@@ -1209,6 +1247,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             caregiverPhoto={caregiverPhoto}
             activityTypes={activityTypes}
             on={on}
+            timing={timing}
             issues={[...sleepProblems, ...coParentDuplicates]}
             onDelete={(list) => void remove(list)}
             onEdit={setEditing}
@@ -1222,6 +1261,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             types={activityTypes}
             quickMinutes={lists.activityMinutes.map(Number)}
             goalMin={curTummyGoal}
+            timing={timing}
             onGoal={changeTummyGoal}
             onLog={(draft) => void quickLog(draft)}
             onEdit={setEditing}
@@ -1329,6 +1369,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onToggleAnalytics={() => void toggleAnalytics()}
             reminders={reminders}
             briefingTime={briefingTime}
+            nightBriefingTime={nightBriefingTime}
             notifAccess={notifAccess}
             onSetting={setSetting}
             onUnit={changeUnit}
@@ -1336,6 +1377,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onTestReminder={() => void testReminder()}
             lockScreen={lockScreenProps(store, appState)}
             onHandoff={() => setSheet('handoff')}
+            onOpenWhatsNew={whatsNewItems.length > 0 ? () => openWhatsNew('all') : undefined}
             onDeleteAll={deleteAll}
           />
         )}
@@ -1367,6 +1409,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         caregiver={caregiver}
         brief={brief}
         onShareHandoff={() => void share('Baby handoff', handoffText(brief))}
+        whatsNewItems={whatsNewScope === 'unseen' ? unseenWhatsNew : whatsNewItems}
+        onVisitWhatsNew={(target, id) => {
+          markWhatsNewSeen([id])
+          setSheet(null)
+          setTab(target)
+        }}
+        onMarkWhatsNewSeen={markWhatsNewSeen}
       />
     </div>
     </ChoicesContext>

@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS = {
   unit: 'oz',
   sleepGoalHours: '14',
   briefingTime: '07:30',
+  nightBriefingTime: '19:30',
 } as const
 
 /** The problem with a value for a list, or undefined when it is fine. */

@@ -15,7 +15,7 @@ import { AddWidgetSection } from './AddWidgetSection'
 import { Appearance } from './Appearance'
 import { Customize } from './Customize'
 import { DeleteData } from './DeleteData'
-import type { ListId } from '../domain/options'
+import { DEFAULT_SETTINGS, type ListId } from '../domain/options'
 import type { LogGapSetting } from '../domain/logReminder'
 import { Badge, Segmented } from './controls'
 import { analyticsAvailable } from '../analytics'
@@ -63,6 +63,7 @@ interface Props {
   onAddOption: (list: ListId, value: string) => Promise<string | undefined>
   onRemoveOption: (list: ListId, value: string) => void
   onRestoreOptions: (list: ListId) => void
+  onOpenWhatsNew?: () => void
   syncStatus: SyncStatus
   onSyncNow: () => void
   onMembership: () => void
@@ -74,9 +75,10 @@ interface Props {
   persistent: boolean
   reminders: boolean
   briefingTime: string
+  nightBriefingTime?: string
   notifAccess: NotificationAccess
   onSetting: (
-    key: 'baby' | 'birth' | 'babySex' | 'dayStart' | 'nightStart' | 'wakeWindows' | 'napLength' | 'caregiver' | 'briefingTime',
+    key: 'baby' | 'birth' | 'babySex' | 'dayStart' | 'nightStart' | 'wakeWindows' | 'napLength' | 'caregiver' | 'briefingTime' | 'nightBriefingTime',
     value: string,
   ) => void
   onUnit: (u: Unit) => void
@@ -311,6 +313,14 @@ export function Profile(p: Readonly<Props>) {
               <span className="field-label">Morning briefing at</span>
               <input type="time" defaultValue={p.briefingTime} onChange={(e) => e.target.value && p.onSetting('briefingTime', e.target.value)} />
             </label>
+            <label className="field">
+              <span className="field-label">Night briefing at</span>
+              <input
+                type="time"
+                defaultValue={p.nightBriefingTime ?? DEFAULT_SETTINGS.nightBriefingTime}
+                onChange={(e) => e.target.value && p.onSetting('nightBriefingTime', e.target.value)}
+              />
+            </label>
           </>
         )}
       </section>
@@ -357,6 +367,18 @@ export function Profile(p: Readonly<Props>) {
       </section>
 
       <AddWidgetSection />
+
+      {p.onOpenWhatsNew && (
+        <section className="card">
+          <div className="card-head">
+            <h3>What&apos;s new</h3>
+            <button type="button" className="chip-button" onClick={p.onOpenWhatsNew}>
+              Take a quick look
+            </button>
+          </div>
+          <p className="muted">See recent Calendaby updates and shortcuts.</p>
+        </section>
+      )}
 
       <section className="card">
         <div className="card-head">

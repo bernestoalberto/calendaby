@@ -1,0 +1,112 @@
+import type { AppGuideEntry, AppGuideTopic } from './appGuide.model.js'
+
+export const APP_GUIDE_TOPICS = [
+  'today',
+  'logging',
+  'timeline',
+  'activity',
+  'calendar',
+  'growth-vaccines',
+  'sharing',
+  'reminders-appearance',
+] as const satisfies readonly AppGuideTopic[]
+
+const APP_GUIDE: readonly AppGuideEntry[] = [
+  {
+    topic: 'today',
+    title: 'Today screen & cards',
+    where: 'Bottom bar > Today',
+    steps: [
+      'Use the "Say it" box at the top to type or speak an entry like "4 oz formula" or "wet diaper".',
+      'Tap a Last card button (Bottle, Breast, Log diaper, Sleep/Wake) for quick logging.',
+      'Tap "Rearrange cards" at the bottom of Today to drag or move cards up/down, or reset the order.',
+      'Tap "What\'s new" on Today (or in Profile) anytime to see recent feature highlights.',
+    ],
+  },
+  {
+    topic: 'logging',
+    title: 'Logging entries & smart defaults',
+    where: 'Top bar > + (Log button)',
+    steps: [
+      'Tap the "+" button in the top-right bar to open the full Log screen.',
+      'Pick a tab (Bottle, Breast, Diaper, Sleep, Meds & Health, Tummy & Play, Pump, Growth, Vaccines, Note).',
+      'Bottle, Pump, Medicine, and Activity pre-fill your usual milk type, amounts, and durations from recent logs.',
+      'Use the Time field at the bottom of the form (or "Another day") to backdate an entry; tap Undo in the toast if you make a mistake.',
+    ],
+  },
+  {
+    topic: 'timeline',
+    title: 'Timeline, day picker & editing',
+    where: 'Bottom bar > Timeline',
+    steps: [
+      'Tap the date pill at the top to pick any past day, or use the left/right arrows; each weekday has its own accent color.',
+      'Tap "Today" when viewing a past day to jump back to today.',
+      'Use the filter pills (All Events, Feeds, Sleep, Diapers, Activities) to narrow the list.',
+      'Tap the pencil icon on any entry to edit its time, amount, or notes, or delete it.',
+    ],
+  },
+  {
+    topic: 'activity',
+    title: 'Tummy time & activities',
+    where: 'Bottom bar > Activity',
+    steps: [
+      'Tap a 3/5/10 minute chip next to any activity (Tummy time, Bath, Outdoor, Indoor, etc.) for one-tap logging.',
+      'Set your daily tummy time goal on the Tummy time card.',
+      'Add custom activity names at the bottom of the Activity list.',
+    ],
+  },
+  {
+    topic: 'calendar',
+    title: 'Doctor visits & Calendar',
+    where: 'Bottom bar > Calendar',
+    steps: [
+      'Tap "Sync Gmail" to scan for appointment emails as proposals, then Confirm or Dismiss each one.',
+      'Confirmed visits appear in the two-week agenda and flag overlaps with predicted naps or feeds.',
+      'Open a visit to see "What to expect" (checkup details, recorded vaccines, and leave-by time).',
+    ],
+  },
+  {
+    topic: 'growth-vaccines',
+    title: 'Growth, milestones & vaccines',
+    where: 'Today > Growth card or Log > Growth / Vaccines',
+    steps: [
+      'Log weight, length, or head size from Log > Growth (or type e.g. "weighed 6.2 kg, 62 cm") to see WHO percentiles.',
+      'Open Growth & milestones from Today to answer CDC milestone checklists (Yes, Not yet, Not sure).',
+      'Log vaccinations from Log > Vaccines and view recorded doses alongside the CDC schedule on the Vaccines screen.',
+    ],
+  },
+  {
+    topic: 'sharing',
+    title: 'Family sharing & baby profile',
+    where: 'Top bar > Baby name or Caregiver avatar > Profile',
+    steps: [
+      'Open Profile > Baby to set the baby\'s name, birth date, sex (for growth charts), photo, day/night start, and wake windows.',
+      'Open Profile > Family to create or enter an invite code (or share an invite link) so co-parents stay in sync.',
+      'Open Profile > Quick picks & goals to customize bottle amounts, durations, tags, medicines, and sleep goals.',
+    ],
+  },
+  {
+    topic: 'reminders-appearance',
+    title: 'Smart reminders, privacy & look',
+    where: 'Profile > Smart Reminders / Look & feel',
+    steps: [
+      'Turn on Smart Reminders in Profile for nap wind-down, feed, diaper, sleep-check, and custom daily/weekday reminders.',
+      'On Android, choose Lock screen privacy (Show details vs Hide on lock screen) under Smart Reminders.',
+      'Open Profile > Look & feel to switch Light/Night mode, accent color, gingham vs plain or your own Background photo, and section styles.',
+      'Open Profile > Features to show or hide individual cards, tabs, and notification types.',
+    ],
+  },
+]
+
+/** Returns vetted app navigation/how-to entries by topic or keyword query. */
+export function findAppGuide(topic?: AppGuideTopic, query?: string): AppGuideEntry[] {
+  if (topic) return APP_GUIDE.filter((e) => e.topic === topic)
+  const q = query?.trim().toLowerCase()
+  if (!q) return [...APP_GUIDE]
+  const words = q.split(/\s+/).filter(Boolean)
+  const matches = APP_GUIDE.filter((e) => {
+    const hay = `${e.topic} ${e.title} ${e.where} ${e.steps.join(' ')}`.toLowerCase()
+    return words.some((w) => hay.includes(w))
+  })
+  return matches.length > 0 ? matches : [...APP_GUIDE]
+}

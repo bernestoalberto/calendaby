@@ -4,6 +4,7 @@ import { MIN_PICK_YEAR } from '../domain/dayPick'
 import type { BabyEvent } from '../domain/events'
 import { DEFAULT_SCHEDULE } from '../domain/schedule'
 import { Timeline } from './Timeline'
+import { buildDayItems } from './timelineItems'
 
 // Saturday 5 December 2026, local time.
 const NOW = new Date(2026, 11, 5, 14, 30).getTime()
@@ -50,5 +51,19 @@ describe('Timeline thread', () => {
     expect(html.indexOf('Edit this sleep')).toBeLessThan(html.indexOf('by Dad'))
     expect(html).toContain('Woke at')
     expect(html).not.toContain('Nothing logged')
+  })
+
+  it('uses wakeWindowMaxHours when labeling awake gaps between sleeps', () => {
+    const dayStart = new Date(2026, 11, 5, 0, 0).getTime()
+    const twoSleeps: BabyEvent[] = [
+      { id: 'a1', kind: 'sleep', phase: 'start', at: dayStart + 1 * 3_600_000, loggedBy: 'Dad' },
+      { id: 'a2', kind: 'sleep', phase: 'end', at: dayStart + 2 * 3_600_000, loggedBy: 'Dad' },
+      { id: 'a3', kind: 'sleep', phase: 'start', at: dayStart + 11 * 3_600_000, loggedBy: 'Dad' },
+      { id: 'a4', kind: 'sleep', phase: 'end', at: dayStart + 12 * 3_600_000, loggedBy: 'Dad' },
+    ]
+    const withDefault = buildDayItems(twoSleeps, dayStart, NOW)
+    const withCustom = buildDayItems(twoSleeps, dayStart, NOW, { wakeWindowMaxHours: 12 })
+    expect(withDefault.filter((i) => i.type === 'wake')).toHaveLength(0)
+    expect(withCustom.filter((i) => i.type === 'wake')).toHaveLength(1)
   })
 })

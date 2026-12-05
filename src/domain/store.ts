@@ -16,6 +16,8 @@ import { RedFlagSchema, type RedFlag, type RedFlagDbRow } from '../knowledge/red
 import { DEFAULT_LISTS, OPTION_LISTS, optionProblem, type ListId } from './options'
 import { PhotoSetting } from './photo'
 import { CREATE_UI_CHOICE_SQL, listChoices } from './choiceStore'
+import { CREATE_WHATS_NEW_SQL, listWhatsNew, markWhatsNewSeen as saveWhatsNewSeen } from './whatsNewStore'
+import type { WhatsNewItem } from './whatsNew.model'
 import { resolveChoices } from './choices'
 import { ALWAYS_ON } from './featureList'
 import type { ChoiceGroup, FeatureOn, UiChoice } from './choices.model'
@@ -56,7 +58,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 21
+const SCHEMA_VERSION = 22
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -295,6 +297,8 @@ const MIGRATIONS: Record<number, string[]> = {
   20: [CREATE_REMINDER_SQL],
   // Every component's option lists, planted by the uiChoices-v1 seed.
   21: [CREATE_UI_CHOICE_SQL],
+  // Rolled-out feature highlights, planted by whatsNew-v1 and future whatsNew-vN seeds.
+  22: [CREATE_WHATS_NEW_SQL],
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
@@ -346,6 +350,7 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
   private lockChoices: LockScreenChoice[] = []
   /** Undefined until loaded and after wipe(); an empty list still falls back to the seed rows. */
   private uiChoices: UiChoice[] | undefined
+  private whatsNewItems: WhatsNewItem[] = []
   private readonly db: SqlDriver
   private readonly newId: () => string
 
@@ -428,6 +433,7 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     await this.loadTodayCards()
     await this.loadLockScreenChoices()
     this.uiChoices = await listChoices(this.db)
+    this.whatsNewItems = await listWhatsNew(this.db)
     await this.reloadEvents()
   }
 
@@ -456,6 +462,18 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
   private async loadTodayCards(): Promise<void> {
     const rows = await this.db.query<TodayCardDbRow>(LIST_TODAY_CARDS_SQL)
     this.cards = rows.flatMap((r) => parseTodayCardRow(r) ?? [])
+  }
+
+  /** Feature highlights for the What's New tour, read from memory. */
+  whatsNew(): WhatsNewItem[] {
+    return this.whatsNewItems.map((i) => ({ ...i }))
+  }
+
+  /** Marks specific highlights (or all when omitted) as seen on this phone. */
+  async markWhatsNewSeen(ids?: readonly string[]): Promise<void> {
+    await saveWhatsNewSeen(this.db, ids)
+    const set = ids ? new Set(ids) : undefined
+    this.whatsNewItems = this.whatsNewItems.map((i) => (!set || set.has(i.id) ? { ...i, seen: true } : i))
   }
 
   /** The Today cards in their stored order, read from memory. Rows that do not fit are left out. */

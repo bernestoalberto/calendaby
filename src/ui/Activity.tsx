@@ -2,25 +2,25 @@ import { useMemo } from 'react'
 import { activityLabel } from '../domain/activities'
 import { activityDays } from '../domain/activity'
 import { formatMinutes } from '../domain/summary'
+import { DEFAULT_TIMING_CONFIG } from '../domain/timingConfig'
 import { Badge } from './controls'
 import { FaceIcon, PencilIcon } from './icons'
 import { clock } from './kinds'
 import type { ActivityProps } from './activity.model'
 
-const RECENT = 8
-/** How many days of tummy time the history shows. */
-const HISTORY_DAYS = 7
 /** Stands in for a day with nothing logged, so lookups need no undefined checks. */
 const NO_MINUTES: Readonly<Record<string, number>> = {}
 
-export function Activity({ baby, events, now, types, quickMinutes, goalMin, onGoal, onLog, onEdit }: Readonly<ActivityProps>) {
-  const days = useMemo(() => activityDays(events, HISTORY_DAYS, now), [events, now])
+export function Activity({ baby, events, now, types, quickMinutes, goalMin, timing, onGoal, onLog, onEdit }: Readonly<ActivityProps>) {
+  const historyDays = timing?.activityHistoryDays ?? DEFAULT_TIMING_CONFIG.activityHistoryDays
+  const recentCount = timing?.activityRecentCount ?? DEFAULT_TIMING_CONFIG.activityRecentCount
+  const days = useMemo(() => activityDays(events, historyDays, now), [events, historyDays, now])
   const todayByType = days.at(-1)?.byType ?? NO_MINUTES
   const tummy = todayByType.tummy ?? 0
   const progressMax = Math.max(1, goalMin)
   const week = days.reduce((sum, d) => sum + d.totalMin, 0)
   const maxDay = Math.max(1, ...days.map((d) => d.totalMin))
-  const recent = useMemo(() => events.filter((e) => e.kind === 'activity').slice(-RECENT).reverse(), [events])
+  const recent = useMemo(() => events.filter((e) => e.kind === 'activity').slice(-recentCount).reverse(), [events, recentCount])
   const typesToday = types.filter((t) => t.id in todayByType)
 
   return (

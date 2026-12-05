@@ -27,9 +27,12 @@ describe('alertPolicy', () => {
     expect(filterScheduledAlerts(alerts, local(10, 0), schedule)).toEqual([])
   })
 
-  it('lets a reminder ring during night hours', () => {
-    const alerts: NapAlert[] = [{ id: 300, at: local(23, 0), title: 'Vitamin D', body: 'reminder', kind: 'reminder' }]
-    expect(filterScheduledAlerts(alerts, local(10, 0), schedule).map((a) => a.id)).toEqual([300])
+  it('lets a reminder or night briefing ring during night hours', () => {
+    const alerts: NapAlert[] = [
+      { id: 300, at: local(23, 0), title: 'Vitamin D', body: 'reminder', kind: 'reminder' },
+      { id: 109, at: local(19, 30), title: 'Maya: evening summary', body: 'tonight', kind: 'night-briefing' as NapAlert['kind'] },
+    ]
+    expect(filterScheduledAlerts(alerts, local(10, 0), schedule).map((a) => a.id)).toEqual([300, 109])
   })
 
   it('diffs alert schedules and marks identical schedules unchanged', () => {

@@ -12,6 +12,7 @@ import { HandoffCard, LogGapCard } from './TipCards'
 import type { TodayProps } from './today.model'
 import { visibleCards } from './todayRules'
 import { TotalsCard } from './TotalsCard'
+import { WhatsNewBanner } from './WhatsNew'
 
 /** How each card is drawn. Whether it is shown at all is decided by `visibleCards`. */
 const CARDS: Record<CardId, (p: TodayProps) => ReactNode> = {
@@ -62,6 +63,11 @@ export function Today(p: Readonly<TodayProps>) {
       {p.duplicateWarnings && p.duplicateWarnings.length > 0 && (
         <div className="slot">
           <DuplicateWarningsCard duplicateWarnings={p.duplicateWarnings} onReview={p.onReviewSleep} />
+        </div>
+      )}
+      {(p.unseenWhatsNewCount ?? 0) > 0 && p.onOpenWhatsNew && p.onDismissWhatsNew && (
+        <div className="slot">
+          <WhatsNewBanner count={p.unseenWhatsNewCount ?? 0} onOpen={p.onOpenWhatsNew} onDismiss={p.onDismissWhatsNew} />
         </div>
       )}
       {p.order.map(

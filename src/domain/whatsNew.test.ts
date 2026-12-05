@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { NodeSqlDriver } from '../db/node-driver.test-util'
+import { SEEDS } from './seeds'
+import { SqliteEventStore } from './store'
+
+describe('whatsNew store', () => {
+  it('seeds initial feature highlights on open and marks individual or all items seen', async () => {
+    const db = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(db)
+    const items = store.whatsNew()
+    expect(items.length).toBeGreaterThanOrEqual(3)
+    expect(items.every((i) => !i.seen)).toBe(true)
+
+    await store.markWhatsNewSeen([items[0].id])
+    expect(store.whatsNew().find((i) => i.id === items[0].id)?.seen).toBe(true)
+    expect(store.whatsNew().filter((i) => !i.seen)).toHaveLength(items.length - 1)
+
+    // Persists across reopen.
+    const reopened = await SqliteEventStore.open(db)
+    expect(reopened.whatsNew().find((i) => i.id === items[0].id)?.seen).toBe(true)
+
+    await reopened.markWhatsNewSeen()
+    expect(reopened.whatsNew().every((i) => i.seen)).toBe(true)
+  })
+
+  it('adds newly rolled-out highlights via a new seed without resetting seen ones', async () => {
+    const db = new NodeSqlDriver()
+    const first = await SqliteEventStore.open(db)
+    await first.markWhatsNewSeen()
+
+    const extra = {
+      id: 'whatsNew-v2',
+      since: Infinity,
+      statements: [`INSERT OR IGNORE INTO whats_new (id, title, body, tab, sort) VALUES ('new-feature', 'New feature', 'Try it out.', 'today', 40)`],
+    }
+    const upgraded = await SqliteEventStore.open(db, undefined, undefined, [...SEEDS, extra])
+    const unseen = upgraded.whatsNew().filter((i) => !i.seen)
+    expect(unseen.map((i) => i.id)).toEqual(['new-feature'])
+  })
+})

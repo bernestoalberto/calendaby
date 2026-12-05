@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { operations } from '../backend/operations.js'
 import { openDb, type Db } from '../backend/db.js'
 import type { Mode, PredictionInput } from './agent.model.js'
-import type { AgentRequest, AgentResponse } from '../src/agents/remote.js'
+import { OpenScreen, type AgentRequest, type AgentResponse } from '../src/agents/remote.js'
 import { googleTools, type Google } from './google.js'
 import { DEFAULT_AGE_NORMS, normFor } from '../src/domain/ageNorms.js'
 import { dailyStats } from '../src/domain/analytics.js'
@@ -20,6 +20,7 @@ import { DraftEventSchema, type BabyEvent, type DraftEvent } from '../src/domain
 import { deduceInsights, diaperForecast, feedForecast, sleepForecast } from '../src/domain/predictions.js'
 import { parseSchedule } from '../src/domain/schedule.js'
 import { GUIDE_RULES, guide, screen, TOPIC_NAMES, weeksOld } from '../src/knowledge/index.js'
+import { APP_GUIDE_TOPICS, findAppGuide } from '../src/knowledge/appGuide.js'
 import type { RedFlag } from '../src/knowledge/red-flags.model.js'
 
 export function apiKey(): string | undefined {
@@ -78,6 +79,8 @@ For questions about milestones or development, call getMilestones and state only
 For questions about weight, length, head size, growth or percentiles, call getGrowth and state only the numbers, dates and percentiles it returns.
 For questions about vaccines or shots, call getVaccines and state only what it returns. Never say a vaccine is due, overdue or missed, or that the baby is up to date or behind, and never advise giving or skipping one; send those questions to the pediatrician.
 For general baby-care questions (sleep, feeding, solids, diapers, development, checkups, warning signs), use pediatric_guide.
+For questions about how to use Calendaby or where a screen, setting or feature lives, call app_guide and give short step-by-step directions.
+When the parent asks to open or go to a screen or sheet, call open_screen as well as answering.
 Be brief and kind.
 Format every answer for a small phone screen, in plain text with only this markup:
 - Start with the answer in one or two sentences, with the key time or amount in **bold**.
@@ -157,6 +160,15 @@ export class Session {
   askParent(question: string): string {
     if (!this.questions.includes(question)) this.questions.push(question)
     return 'Question queued for the parent. Do not ask again; record what you can and finish.'
+  }
+
+  open?: OpenScreen
+
+  openScreen(input: unknown): string {
+    const parsed = OpenScreen.safeParse(input)
+    if (!parsed.success || (!parsed.data.tab && !parsed.data.sheet)) return 'Invalid screen or sheet.'
+    this.open = parsed.data
+    return 'Screen navigation queued for the parent.'
   }
 }
 
@@ -339,6 +351,22 @@ export async function runAgent(
     inputSchema: z.object({ topic: z.enum(TOPIC_NAMES) }),
     execute: ({ topic }) => guide(topic, ageWeeks, 'us', redFlags),
   })
+  const appGuide = tool({
+    description:
+      'Calendaby app navigation and how-to guide for screens, settings, sharing, reminders, appearance, and features. ' +
+      'Call this before answering questions about how to use the app or where a setting lives.',
+    inputSchema: z.object({
+      topic: z.enum(APP_GUIDE_TOPICS).optional(),
+      query: z.string().optional(),
+    }),
+    execute: ({ topic, query }) => findAppGuide(topic, query),
+  })
+  const openScreen = tool({
+    description:
+      'Open a tab (today, timeline, activity, log, analytics, growth, vaccines, calendar, agent, profile) or sheet (handoff, whatsNew) for the parent when they ask to go there.',
+    inputSchema: OpenScreen,
+    execute: (input) => session.openScreen(input),
+  })
   // Built on demand, so only the chat mode touches Google.
   const toolsByMode: Record<Mode, () => ToolSet> = {
     chat: () => ({
@@ -350,6 +378,8 @@ export async function runAgent(
       listEvents,
       record_events: recordEvents,
       pediatric_guide: pediatricGuide,
+      app_guide: appGuide,
+      open_screen: openScreen,
       ...(google ? googleTools(google, db, session.now.getTime()) : {}),
     }),
     insights: () => ({ getPredictions, getOutlook, getGrowth, getMilestones, listEvents, pediatric_guide: pediatricGuide, publish_insights: publishInsights }),
@@ -370,5 +400,6 @@ export async function runAgent(
     drafts: session.drafts,
     questions: session.questions,
     ...(req.mode === 'insights' ? { insights: session.insights } : {}),
+    ...(session.open ? { open: session.open } : {}),
   }
 }
