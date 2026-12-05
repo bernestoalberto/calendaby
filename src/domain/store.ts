@@ -79,7 +79,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 26
+const SCHEMA_VERSION = 27
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -349,6 +349,7 @@ const MIGRATIONS: Record<number, string[]> = {
       sort INTEGER NOT NULL
     )`,
   ],
+  27: ['CREATE TABLE IF NOT EXISTS stop_word (word TEXT PRIMARY KEY)'],
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
@@ -370,6 +371,7 @@ const LIST_RED_FLAGS_SQL = 'SELECT id, urgency, from_weeks AS fromWeeks, to_week
 const LIST_GUIDANCE_SQL = 'SELECT topic, from_weeks AS "from", to_weeks AS "to", text, source FROM guidance_entry ORDER BY sort, id'
 const GET_CHECKUP_SCHEDULE_SQL = 'SELECT name, note, sources FROM checkup_schedule WHERE region = ?'
 const LIST_CHECKUP_VISITS_SQL = 'SELECT at_weeks AS at, label, vaccines FROM checkup_visit WHERE region = ? ORDER BY sort, id'
+const LIST_STOP_WORDS_SQL = 'SELECT word FROM stop_word ORDER BY word'
 
 /** A stored event body, or undefined when it is not JSON or not a known event. */
 function parseEventBody(body: string): BabyEvent | undefined {
@@ -860,6 +862,11 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     const [head] = await this.db.query<{ name: string; note: string; sources: string }>(GET_CHECKUP_SCHEDULE_SQL, [region])
     const visitRows = head ? await this.db.query<{ at: number; label: string; vaccines: string }>(LIST_CHECKUP_VISITS_SQL, [region]) : []
     return parseCheckupSchedule(head, visitRows, region)
+  }
+
+  async listStopWords(): Promise<string[]> {
+    const rows = await this.db.query<{ word: string }>(LIST_STOP_WORDS_SQL)
+    return rows.map((r) => r.word)
   }
 
   /** Drops every table and the schema version, so the next open starts like a fresh install with only the seeds. */

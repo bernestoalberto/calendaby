@@ -108,6 +108,18 @@ describe('SqliteEventStore', () => {
     expect(reloaded.visits[0]?.label).toBe('Birth checkup')
   })
 
+  it('plants the stop words once and keeps stored additions', async () => {
+    const db = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(db)
+    const words = await store.listStopWords()
+    expect(words).toContain('the')
+    expect(words.length).toBeGreaterThan(20)
+
+    await db.exec("INSERT OR IGNORE INTO stop_word (word) VALUES ('baby')")
+    const reloaded = await (await SqliteEventStore.open(db)).listStopWords()
+    expect(reloaded).toContain('baby')
+  })
+
   it('upgrades a v18 phone to three lock screen choices with show as the default, other settings unchanged', async () => {
     const db = new NodeSqlDriver()
     const first = await SqliteEventStore.open(db)

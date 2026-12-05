@@ -11,6 +11,10 @@ const GIT_PATHS =
     ? ['C:/Program Files/Git/cmd/git.exe', 'C:/Program Files (x86)/Git/cmd/git.exe']
     : ['/usr/bin/git', '/usr/local/bin/git']
 const GIT_BIN = GIT_PATHS.find((p) => existsSync(p))
+const NPX_CLI = [
+  join(dirname(process.execPath), 'node_modules/npm/bin/npx-cli.js'),
+  join(dirname(process.execPath), '../lib/node_modules/npm/bin/npx-cli.js'),
+].find((p) => existsSync(p))
 const NPX_BIN = join(dirname(process.execPath), process.platform === 'win32' ? 'npx.cmd' : 'npx')
 const OXLINT_BIN = resolve('node_modules/oxlint/bin/oxlint')
 
@@ -26,14 +30,22 @@ function changedFiles() {
   return [...all].filter((f) => f && CODE_EXT.test(f) && existsSync(f))
 }
 
-function runOrExit(cmd, args, useShell = false) {
-  const res = spawnSync(cmd, args, { stdio: 'inherit', shell: useShell })
+function runOrExit(cmd, args) {
+  const res = spawnSync(cmd, args, { stdio: 'inherit' })
   if (res.status !== 0) process.exit(res.status ?? 1)
 }
 
+function runNpx(args) {
+  if (NPX_CLI) {
+    runOrExit(process.execPath, [NPX_CLI, ...args])
+  } else {
+    runOrExit(NPX_BIN, args)
+  }
+}
+
 // 1. Repo-wide Fallow dead-code and duplication checks (fast: ~0.5s).
-runOrExit(NPX_BIN, ['--yes', 'fallow', 'dead-code'], process.platform === 'win32')
-runOrExit(NPX_BIN, ['--yes', 'fallow', 'dupes'], process.platform === 'win32')
+runNpx(['--yes', 'fallow', 'dead-code'])
+runNpx(['--yes', 'fallow', 'dupes'])
 
 // 2. SonarQube-equivalent oxlint rules + Rule 8 (*.model.ts) + S6772 JSX spacing on changed non-test files.
 const files = changedFiles().filter((f) => !TEST_OR_E2E.test(f))

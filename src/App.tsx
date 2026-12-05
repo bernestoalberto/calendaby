@@ -3,6 +3,7 @@ import { setAnalytics, track } from './analytics'
 import { parseLog } from './agents/capture'
 import { mainProps } from './ui/focusMain'
 import { buildHandoff, handoffText } from './agents/handoff'
+import { answerOffline } from './agents/offlineKnowledge'
 import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset, toAgentTrackers } from './agents/remote'
 import { openDriver } from './db/open'
 import { deleteMyData } from './deleteMyData'
@@ -39,6 +40,7 @@ import { outlook } from './domain/outlook'
 import { normFor, type AgeNorm } from './domain/ageNorms'
 import { nextCheckups, weeksOld } from './knowledge/index'
 import type { CheckupSchedule } from './knowledge/checkups.model'
+import type { Guide } from './knowledge/guidance.model'
 import { EMPTY_TIMER, type NursingTimer } from './domain/nursing'
 import { diaperForecast, feedForecast, sleepForecast } from './domain/predictions'
 import { parseSchedule } from './domain/schedule'
@@ -190,6 +192,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [growthRef, setGrowthRef] = useState<GrowthRef[]>([])
   const [milestones, setMilestones] = useState<Milestone[]>([])
   const [redFlags, setRedFlags] = useState<RedFlag[]>([])
+  const [guides, setGuides] = useState<Guide[]>([])
+  const [stopWords, setStopWords] = useState<string[]>([])
   const [checkupSchedule, setCheckupSchedule] = useState<CheckupSchedule | undefined>(undefined)
   const [insights, setInsights] = useState<StoredInsight[]>([])
   const [unit, setUnit] = useState<Unit>(() => (store.setting('unit') === 'ml' ? 'ml' : 'oz'))
@@ -341,6 +345,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.listSleepNeeds().then(setSleepNeeds)
     void store.listMilestones().then(setMilestones)
     void store.listRedFlags().then(setRedFlags)
+    void store.listGuidance().then(setGuides)
+    void store.listStopWords().then(setStopWords)
     void store.listCheckupSchedule().then(setCheckupSchedule)
     void store.listInsights().then(setInsights)
     // A rejected read still retries; a saved value that cannot be used is read as an empty cache.
@@ -879,11 +885,19 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       ])
     } catch (err) {
       setOnline(false)
+      const offline = await answerOffline(
+        q,
+        { guides, redFlags, milestones, checkupSchedule, stopWords },
+        weeksOld(curBirth || undefined, nowMs()),
+        wholeMonths(curBirth || undefined, nowMs()),
+      )
       setChat((c) => [
         ...c,
         {
           role: 'agent',
-          text: `The agent is not available (${err instanceof Error ? err.message : 'network error'}). Logging, the timeline and the handoff still work without it.`,
+          text: offline.matched
+            ? offline.text
+            : `The agent is not available (${err instanceof Error ? err.message : 'network error'}). Logging, the timeline and the handoff still work without it.`,
         },
       ])
     } finally {

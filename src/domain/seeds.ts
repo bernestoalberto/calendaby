@@ -7,6 +7,7 @@ import { DEFAULT_VACCINE_TYPES } from './vaccines'
 import { DEFAULT_MILESTONES } from '../knowledge/milestones'
 import { CHECKUPS } from '../knowledge/checkups'
 import type { Checkup } from '../knowledge/checkups.model'
+import { DEFAULT_STOP_WORDS } from '../agents/offlineKnowledge.seed'
 import { DEFAULT_RED_FLAGS } from '../knowledge/red-flags.seed'
 import { GUIDES } from '../knowledge/guidance'
 import type { Guide } from '../knowledge/guidance.model'
@@ -79,6 +80,8 @@ const insertCheckupScheduleSql = (region: string, name: string, note: string, so
 
 const insertCheckupVisitSql = (region: string, visit: Checkup, i: number) =>
   `INSERT OR IGNORE INTO checkup_visit (id, region, at_weeks, label, vaccines, sort) VALUES (${sqlText(`${region}-${i + 1}`)}, ${sqlText(region)}, ${visit.at}, ${sqlText(visit.label)}, ${sqlText(JSON.stringify(visit.vaccines))}, ${(i + 1) * 10})`
+
+const insertStopWordSql = (word: string) => `INSERT OR IGNORE INTO stop_word (word) VALUES (${sqlText(word)})`
 
 // A parent's later edit of a choice row is kept by INSERT OR IGNORE.
 const insertUiChoiceSql = (c: UiChoiceSeedRow) =>
@@ -386,5 +389,10 @@ export const SEEDS: Seed[] = [
       insertCheckupScheduleSql(region, schedule.name, schedule.note, schedule.sources),
       ...schedule.visits.map((v, i) => insertCheckupVisitSql(region, v, i)),
     ]),
+  },
+  {
+    id: 'knowledge-v4',
+    since: 27,
+    statements: DEFAULT_STOP_WORDS.map(insertStopWordSql),
   },
 ]
