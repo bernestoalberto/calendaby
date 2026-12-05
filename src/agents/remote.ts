@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { BabyEvent, DraftEventSchema, MeasureEvent, MilestoneEvent, VaccineEvent, type DraftEvent } from '../domain/events.js'
 import { InsightCard } from '../domain/insights.js'
 import { ScheduleInput } from '../domain/sharedSettings.js'
+import type { TrackerDef } from '../domain/trackerStore.model.js'
+import { MEASURE_TYPES } from '../domain/trackerSync.model.js'
 import { WHATS_NEW_TABS } from '../domain/whatsNew.model.js'
 import { parseLog, type CaptureAgent, type CaptureResult } from './capture.js'
 import type { TokenSource } from './remote.model.js'
@@ -17,6 +19,13 @@ const TIMEOUT_MESSAGE = 'The server took too long to answer'
 // (its CORS would refuse one). `partial` lets a push store the good events and name the rejected ones.
 const OPT_IN_QUERY: Readonly<Record<string, string>> = { pushChanges: '?partial=1' }
 
+const AgentTracker = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/),
+  label: z.string().min(1).max(30),
+  measure: z.enum(MEASURE_TYPES),
+  unit: z.string().max(16).optional(),
+})
+
 /** Body the app sends to /api/agent; the Vercel function runs the agent. */
 export const AgentRequest = z.object({
   mode: z.enum(['capture', 'chat', 'insights']),
@@ -28,6 +37,7 @@ export const AgentRequest = z.object({
   marks: z.array(MilestoneEvent).max(400).optional(), // the parent's milestone answers, for the same reason
   measures: z.array(MeasureEvent).max(200).optional(), // every growth reading, since the 500 latest events may not reach back to them
   vaccines: z.array(VaccineEvent).max(200).optional(), // the vaccination record, for the same reason
+  trackers: z.array(AgentTracker).max(30).optional(), // active custom/built-in trackers, treated as data
   schedule: ScheduleInput.optional(),
 })
 export type AgentRequest = z.infer<typeof AgentRequest>
@@ -141,6 +151,13 @@ export async function callBackend<T>(
  * Rules first, agent second: clauses the offline parser understands never leave the phone,
  * and only the leftovers go to the LLM. Offline or on error, the leftovers come back as unsure.
  */
+export function toAgentTrackers(trackers?: readonly TrackerDef[]): AgentRequest['trackers'] {
+  if (!trackers || trackers.length === 0) return undefined
+  const active = trackers.filter((t) => t.state === 'active').slice(0, 30)
+  if (active.length === 0) return undefined
+  return active.map((t) => ({ id: t.id, label: t.label, measure: t.measure, unit: t.unit || undefined }))
+}
+
 export class HybridCaptureAgent implements CaptureAgent {
   private readonly call: typeof callAgent
 
@@ -148,13 +165,18 @@ export class HybridCaptureAgent implements CaptureAgent {
     this.call = call
   }
 
-  async capture(text: string, now: Date): Promise<CaptureResult> {
-    const local = parseLog(text, now)
+  async capture(text: string, now: Date, trackers?: readonly TrackerDef[]): Promise<CaptureResult> {
+    const local = parseLog(text, now, trackers)
     if (local.unsure.length === 0) return local
     if ((globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine === false) return local
 
     try {
-      const res = await this.call({ mode: 'capture', prompt: local.unsure.join(', '), now: isoWithOffset(now) })
+      const res = await this.call({
+        mode: 'capture',
+        prompt: local.unsure.join(', '),
+        now: isoWithOffset(now),
+        trackers: toAgentTrackers(trackers),
+      })
       const drafts: DraftEvent[] = [...local.drafts, ...res.drafts]
       return { drafts, unsure: res.questions }
     } catch {

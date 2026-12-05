@@ -47,7 +47,7 @@ function PinnedTrackerRow({
   t: TrackerDef
   events: TrackersCardProps['events']
   now: number
-  onQuickLog?: TrackersCardProps['onQuickLog']
+  onQuickLog: TrackersCardProps['onQuickLog']
 }>) {
   const summary = todaySummaryText(t, events, now)
   const chips = quickChips(t)

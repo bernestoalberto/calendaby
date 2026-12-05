@@ -3,7 +3,7 @@ import { setAnalytics, track } from './analytics'
 import { parseLog } from './agents/capture'
 import { mainProps } from './ui/focusMain'
 import { buildHandoff, handoffText } from './agents/handoff'
-import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset } from './agents/remote'
+import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset, toAgentTrackers } from './agents/remote'
 import { openDriver } from './db/open'
 import { deleteMyData } from './deleteMyData'
 import type { Appointment } from './domain/appointments'
@@ -592,6 +592,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         events: childEvents.map(withoutVaccineDetails).slice(-500),
         measures: childEvents.filter((e) => e.kind === 'measure').slice(-200),
         marks: childEvents.filter((e) => e.kind === 'milestone').slice(-400),
+        trackers: toAgentTrackers(trackers),
       })
       const cards = res.insights ?? []
       if (cards.length > 0) {
@@ -732,7 +733,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   async function logText() {
     if (!text.trim()) return
-    const { drafts, unsure } = await capture.capture(text, new Date(nowMs()))
+    const { drafts, unsure } = await capture.capture(text, new Date(nowMs()), trackers)
     const { added, problems } = await logAll(drafts)
     setToast({ text: logOutcome(added, problems, unsure), undo: added.length ? added : undefined })
     setText(unsure.join(', '))
@@ -846,6 +847,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         // Only the vaccine, dose and date leave the phone: where it was given, the lot number and notes stay on it.
         vaccines: childEvents.filter((e) => e.kind === 'vaccine').map(vaccineWithoutDetails).slice(-200),
         events: childEvents.map(withoutVaccineDetails).slice(-500),
+        trackers: toAgentTrackers(trackers),
       })
       const { added } = await logAll(res.drafts)
       setOnline(true)

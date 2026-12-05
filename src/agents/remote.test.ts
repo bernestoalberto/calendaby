@@ -147,4 +147,10 @@ describe('AgentRequest schedule validation', () => {
   ])('rejects invalid schedule: %s', (_label, schedule) => {
     expect(AgentRequest.safeParse({ ...base, schedule }).success).toBe(false)
   })
+
+  it('accepts up to 30 trackers and rejects more than 30', () => {
+    const tracker = (i: number) => ({ id: `t-${i}`, label: `Tracker ${i}`, measure: 'count' as const })
+    expect(AgentRequest.safeParse({ ...base, trackers: Array.from({ length: 30 }, (_, i) => tracker(i)) }).success).toBe(true)
+    expect(AgentRequest.safeParse({ ...base, trackers: Array.from({ length: 31 }, (_, i) => tracker(i)) }).success).toBe(false)
+  })
 })

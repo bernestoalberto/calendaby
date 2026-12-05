@@ -19,6 +19,7 @@
     - Never use `await` inside `for`/`while` loops (`S9382`); use `inOrder(...)` or `Promise.all(...)`.
     - Merge consecutive `.push(...)` calls on the same array into one call (`S7778`).
     - Use opposite comparison operators (`<=`, `>=`) instead of negating (`!(x > 0)`) (`S1940`).
+    - Never combine `?:` with a type that already includes `undefined` (e.g. `prop?: Props['optionalProp']`) (`S4782`).
     - Never use deprecated APIs (`S1874`), e.g. `React.FormEvent` or `z.number().finite()` in Zod v4.
 
 ## Nine working rules

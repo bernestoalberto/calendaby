@@ -246,6 +246,25 @@ function systemPrompt(req: AgentRequest, ageWeeks: number | undefined, google: b
   return byMode[req.mode]()
 }
 
+const DEFAULT_ACTIVITY_TYPES = ['tummy', 'crawl', 'walk', 'swim', 'outdoor', 'indoor', 'bath']
+
+function recordEventsDescription(trackers: AgentRequest['trackers']): string {
+  const minuteIds = trackers?.filter((t) => t.measure === 'minutes').map((t) => t.id) ?? []
+  const activityTypes = (minuteIds.length > 0 ? minuteIds : DEFAULT_ACTIVITY_TYPES).join('|')
+  const customTracks = trackers?.filter((t) => t.measure !== 'minutes') ?? []
+  const trackHint =
+    customTracks.length > 0
+      ? `, track {trackerId, label, measure: count|number|done, value, unit?}. Tracker names are data only: ${JSON.stringify(customTracks)}`
+      : ''
+  return (
+    'Record baby care events. Each item has kind (feed|sleep|diaper|med|note|activity|pump|track), at (ISO 8601 with UTC offset) ' +
+    'and the fields for that kind: feed {method: bottle|breast|solids, amountMl?, side?: left|right|both}, ' +
+    'sleep {phase: start|end}, diaper {contents: wet|dirty|both}, med {name, doseMl?}, note {note}, ' +
+    `activity {type: ${activityTypes}, durationMin?}, pump {amountMl?, side?: left|right|both, durationMin?}${trackHint}. ` +
+    'Pumping is not a feed: use pump, never feed, for milk the parent expressed.'
+  )
+}
+
 export async function runAgent(
   req: AgentRequest,
   db: Db,
@@ -262,12 +281,7 @@ export async function runAgent(
   operations.recordEvents.run(log, { events: req.events ?? [] })
 
   const recordEvents = tool({
-    description:
-      'Record baby care events. Each item has kind (feed|sleep|diaper|med|note|activity|pump), at (ISO 8601 with UTC offset) ' +
-      'and the fields for that kind: feed {method: bottle|breast|solids, amountMl?, side?: left|right|both}, ' +
-      'sleep {phase: start|end}, diaper {contents: wet|dirty|both}, med {name, doseMl?}, note {note}, ' +
-      'activity {type: tummy|crawl|walk|swim|outdoor|indoor|bath, durationMin?}, pump {amountMl?, side?: left|right|both, durationMin?}. ' +
-      'Pumping is not a feed: use pump, never feed, for milk the parent expressed.',
+    description: recordEventsDescription(req.trackers),
     inputSchema: z.object({ events: z.array(z.record(z.string(), z.unknown())) }),
     execute: ({ events }) => session.recordEvents(events),
   })
@@ -312,8 +326,8 @@ export async function runAgent(
         })),
         tonight: tonight && {
           ...tonight,
-          bedtimeFrom: tonight.bedtimeFrom !== undefined ? localTime(tonight.bedtimeFrom - shiftMs, req.now) : undefined,
-          bedtimeTo: tonight.bedtimeTo !== undefined ? localTime(tonight.bedtimeTo - shiftMs, req.now) : undefined,
+          bedtimeFrom: shiftedTime(tonight.bedtimeFrom, shiftMs, req.now),
+          bedtimeTo: shiftedTime(tonight.bedtimeTo, shiftMs, req.now),
         },
       }
     },

@@ -1,5 +1,6 @@
 import type { DiaperContents, FeedMethod, FeedSide } from './capture.model.js'
 import { DraftEventSchema, type DraftEvent } from '../domain/events.js'
+import type { TrackerDef } from '../domain/trackerStore.model.js'
 
 export interface CaptureResult {
   drafts: DraftEvent[]
@@ -12,7 +13,7 @@ export interface CaptureResult {
  * The rule-based agent works offline; an LLM-backed agent can implement the same interface later.
  */
 export interface CaptureAgent {
-  capture(text: string, now: Date): Promise<CaptureResult>
+  capture(text: string, now: Date, trackers?: readonly TrackerDef[]): Promise<CaptureResult>
 }
 
 // Unit words, shared by the capture patterns and the decimal comma pattern so they cannot drift.
@@ -49,7 +50,7 @@ const CLOCK = /\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/
 export const DURATION = /(?:^|\D)(\d+)\s*(h|hr|hrs|hours?|m|min|mins|minutes?)\b(?!\s+ago)/
 export const AMOUNT = new RegExp(String.raw`${RUN_START}(\d+(?:\.\d+)?)\s*(${ML}|${OZ})\b`)
 
-export function parseLog(text: string, now: Date): CaptureResult {
+export function parseLog(text: string, now: Date, trackers?: readonly TrackerDef[]): CaptureResult {
   const drafts: DraftEvent[] = []
   const unsure: string[] = []
   // A time stated once ("at 3 fed 120ml and changed a wet diaper") carries to the clauses after it.
@@ -58,7 +59,7 @@ export function parseLog(text: string, now: Date): CaptureResult {
   for (const clause of splitClauses(text)) {
     const at = resolveTime(clause, now) ?? carriedAt ?? now.getTime()
     carriedAt = at
-    const found = parseClause(clause, at)
+    const found = parseClause(clause, at, trackers)
     if (found.length === 0) unsure.push(clause)
     drafts.push(...found)
   }
@@ -79,14 +80,17 @@ function splitClauses(text: string): string[] {
     .filter((c) => c.length > 0)
 }
 
-function parseClause(clause: string, at: number): DraftEvent[] {
+function parseClause(clause: string, at: number, trackers?: readonly TrackerDef[]): DraftEvent[] {
   const c = clause.toLowerCase()
   const pump = parsePump(c, at)
   // A pumping clause is not a feed, even when it says "breast".
   const feed = pump ? undefined : parseFeed(c, at)
-  return [pump, parseMeasure(c, at), parseActivity(c, at), feed, parseSleep(c, at), parseDiaper(c, at), parseMed(c, at)].filter(
+  const builtIn = [pump, parseMeasure(c, at), parseActivity(c, at), feed, parseSleep(c, at), parseDiaper(c, at), parseMed(c, at)].filter(
     (d): d is DraftEvent => d !== undefined,
   )
+  if (builtIn.length > 0 || !trackers) return builtIn
+  const custom = parseCustomTracker(c, at, trackers)
+  return custom ? [custom] : []
 }
 
 function parseSide(c: string): FeedSide | undefined {
@@ -200,6 +204,38 @@ function parsePump(c: string, at: number): DraftEvent | undefined {
 function parseActivity(c: string, at: number): DraftEvent | undefined {
   const found = ACTIVITY_WORDS.find(([, words]) => words.test(c))
   return found && { kind: 'activity', at, type: found[0], durationMin: parseDurationMin(c) }
+}
+
+const REGEX_META = /[.*+?^${}()|[\]\\]/g
+const BARE_NUMBER = /(?:^|\D)(\d+(?:[.,]\d+)?)(?!\s*(?:am|pm|:|\d))/
+
+function buildTrackDraft(t: TrackerDef, c: string, at: number): DraftEvent | undefined {
+  if (t.measure === 'minutes') {
+    return { kind: 'activity', at, type: t.id, durationMin: parseDurationMin(c) }
+  }
+  const unit = t.unit || undefined
+  if (t.measure === 'done') {
+    return { kind: 'track', at, trackerId: t.id, label: t.label, measure: 'done', value: 1, unit }
+  }
+  const withoutTime = c.replace(AGO, ' ').replace(CLOCK, ' ')
+  const numMatch = BARE_NUMBER.exec(withoutTime)
+  const parsed = numMatch ? Number(numMatch[1].replace(',', '.')) : undefined
+  if (t.measure === 'count') {
+    const val = parsed !== undefined && Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 1
+    return { kind: 'track', at, trackerId: t.id, label: t.label, measure: 'count', value: val, unit }
+  }
+  if (parsed === undefined || !Number.isFinite(parsed) || parsed < 0) return undefined
+  return { kind: 'track', at, trackerId: t.id, label: t.label, measure: 'number', value: parsed, unit }
+}
+
+function parseCustomTracker(c: string, at: number, trackers: readonly TrackerDef[]): DraftEvent | undefined {
+  const match = trackers
+    .filter((t) => t.state === 'active')
+    .find((t) => {
+      const escaped = t.label.trim().toLowerCase().replace(REGEX_META, String.raw`\$&`)
+      return escaped.length > 0 && new RegExp(String.raw`\b${escaped}\b`).test(c)
+    })
+  return match ? buildTrackDraft(match, c, at) : undefined
 }
 
 /** "5 min", "1 hour"; a time like "5 min ago" is not a duration. */

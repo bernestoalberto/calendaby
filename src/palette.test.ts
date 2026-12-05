@@ -135,13 +135,16 @@ describe.each([
   })
 })
 
-// Light photo mode: the photo sits under a --bg veil, so text on the page is checked against the veil over pure black
-// and pure white photos (the two extremes), composited in sRGB the way the browser draws it.
-describe('light photo background', () => {
+// Light and night photo modes: the photo sits under a --bg veil, so text on the page is checked against the veil
+// over pure black and pure white photos (the two extremes), composited in sRGB the way the browser draws it.
+describe.each([
+  ['light', light],
+  ['night', palettes['OS night']],
+] as const)('%s photo background', (_, themeTokens) => {
   const photo = block(":root[data-bg='photo'] {")
   const veil = Number.parseFloat(photo.get('--bg-photo-veil-strength') ?? '') / 100
   const resolve = (token: string): string => {
-    const value = photo.get(token) ?? light.get(token) ?? ''
+    const value = photo.get(token) ?? themeTokens.get(token) ?? ''
     const ref = /^var\((--[\w-]+)\)$/.exec(value)
     return ref ? resolve(ref[1]) : value
   }

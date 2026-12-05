@@ -272,7 +272,7 @@ body {
 
 /* The parent's photo on a fixed layer behind everything (not background-attachment: fixed, which
    mobile browsers ignore), faded toward --bg so text stays readable. With no --bg-photo the whole
-   background-image is invalid, so the layer is empty and the gingham shows. Night hides it below. */
+   background-image is invalid, so the layer is empty and the gingham/plain background shows. */
 /* :root paints its own background, so body's gingham is an ordinary block background that would sit
    above a z-index -1 layer. Isolating body makes the layer paint over body's gingham, under its content. */
 /* Veil strength and the muted text colour are set so every text colour drawn straight on the page stays at least
@@ -296,16 +296,6 @@ body {
   background-image: linear-gradient(var(--bg-photo-veil), var(--bg-photo-veil)), var(--bg-photo);
   background-size: cover;
   background-position: center;
-}
-
-:root[data-theme='dark'] body::before {
-  content: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) body::before {
-    content: none;
-  }
 }
 
 button,
