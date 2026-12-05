@@ -4,9 +4,12 @@ import type { FeatureRow } from '../domain/features'
 import { parseSchedule, type WakeWindows } from '../domain/schedule'
 import { blurName, changedNapLength, changedWakeWindows, hoursError, hoursMessage, syncDraft } from './scheduleDrafts'
 import type { Theme } from '../domain/theme'
+import type { BackgroundPhoto } from '../state/backgroundPhoto.model'
 import type { NotificationAccess } from '../notifications.model'
 import type { LockScreenChoiceProps } from './LockScreenChoice.model'
 import { LockScreenChoice } from './LockScreenChoice'
+import { Reminders } from './Reminders'
+import type { ReminderSource } from './reminderDrafts.model'
 import { Account } from './Account'
 import { AddWidgetSection } from './AddWidgetSection'
 import { Appearance } from './Appearance'
@@ -25,6 +28,8 @@ import { babyAge, localDay, type Unit } from './time'
 
 interface Props {
   features: FeatureRow[]
+  /** The parent's own reminders; left out in tests that do not need them. */
+  reminderSource?: ReminderSource
   handoffOn: boolean
   onToggleFeature: (id: string, enabled: boolean) => void
   now: number
@@ -65,6 +70,7 @@ interface Props {
   joinCode?: string
   theme: Theme
   onTheme: (t: Theme) => void
+  backgroundPhoto?: BackgroundPhoto
   persistent: boolean
   reminders: boolean
   briefingTime: string
@@ -294,6 +300,9 @@ export function Profile(p: Readonly<Props>) {
             </button>
           )}
         </div>
+        {p.reminderSource && (
+          <Reminders {...p.reminderSource} now={p.now} masterOn={p.reminders} accessDenied={p.notifAccess === 'denied'} />
+        )}
         <LockScreenChoice {...p.lockScreen} />
         {p.reminders && (
           <>
@@ -316,7 +325,7 @@ export function Profile(p: Readonly<Props>) {
         ))}
       </section>
 
-      <Appearance theme={p.theme} swatches={p.lists.swatches} onTheme={p.onTheme} />
+      <Appearance theme={p.theme} swatches={p.lists.swatches} photo={p.backgroundPhoto} onTheme={p.onTheme} />
       <Customize
         lists={p.lists}
         sleepGoalHours={p.sleepGoalHours}

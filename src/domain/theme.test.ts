@@ -69,6 +69,7 @@ describe('the page background', () => {
     expect(DEFAULT_THEME.background).toBe('gingham')
     expect(parseTheme(JSON.stringify({ background: 'stripes' })).background).toBe('gingham')
     expect(themeVars(Theme.parse({ background: 'plain' })).attrs).toEqual({ 'data-bg': 'plain' })
+    expect(themeVars(Theme.parse({ background: 'photo' })).attrs).toEqual({ 'data-bg': 'photo' })
   })
 })
 

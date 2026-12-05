@@ -52,6 +52,7 @@ describe('buildScheduledAlerts', () => {
       baby: 'Maya',
       events: [],
       appointments: [],
+      reminderList: [],
       at: new Date(2026, 11, 3, 12, 0).getTime(),
       schedule: parseSchedule({}),
       on: () => true,

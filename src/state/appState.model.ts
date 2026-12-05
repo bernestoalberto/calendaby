@@ -1,4 +1,5 @@
 import type { BabyEvent } from '../domain/events'
+import type { Reminder } from '../domain/reminders.model'
 import type { SleepPhase } from '../domain/sleepWhen'
 import type { NotificationAccess } from '../notifications.model'
 import type { Tab, Toast } from '../app.model'
@@ -19,6 +20,10 @@ export type AppState = {
   readonly sleepPrompt: SleepPhase | null
   readonly editing: BabyEvent[] | null
   readonly reminders: boolean
+  /** The parent's saved reminders on this phone. */
+  readonly reminderList: readonly Reminder[]
+  /** True once `reminderList` holds what is stored; set by every `setReminderList`. */
+  readonly reminderListLoaded: boolean
   readonly notifAccess: NotificationAccess
   readonly alertSettingsLoaded: boolean
   /** The lock_screen_choice id this phone uses for Android alerts. */
@@ -40,6 +45,7 @@ export interface AppStateStore {
   setSleepPrompt(phase: SleepPhase | null): void
   setEditing(events: BabyEvent[] | null): void
   setReminders(on: boolean): void
+  setReminderList(list: readonly Reminder[]): void
   setNotifAccess(access: NotificationAccess): void
   markAlertSettingsLoaded(): void
   setLockScreen(choice: string): void

@@ -6,7 +6,7 @@ import { buildHandoff, handoffText } from './agents/handoff'
 import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset } from './agents/remote'
 import { openDriver } from './db/open'
 import { deleteMyData } from './deleteMyData'
-import { Appointment as AppointmentSchema, type Appointment } from './domain/appointments'
+import type { Appointment } from './domain/appointments'
 import { buildAgenda, type CalendarEvent } from './domain/calendar'
 import { dailyStats, napOutlook } from './domain/analytics'
 import {
@@ -22,7 +22,7 @@ import type { ChildProfile, NewChildInput } from './domain/children.model'
 import { findCoParentDuplicates } from './domain/duplicateEvents'
 import { parseTimingConfig } from './domain/timingConfig'
 import { goalNote, needFor, smartSleepGoal, type SleepNeed } from './domain/sleepGoal'
-import { SLEEP_NOTIFIED_KEY, sleepAnnouncement } from './domain/sleepAnnounce'
+import { SLEEP_NOTIFIED_KEY, deliverSleepAnnouncement, sleepAnnouncement } from './domain/sleepAnnounce'
 import { sleepIssues } from './domain/sleepIssues'
 import type { ActivityType } from './domain/activities'
 import { DEFAULT_SETTINGS, type ListId } from './domain/options'
@@ -42,14 +42,16 @@ import { sleepSessions, summarizeDay } from './domain/summary'
 import { sleepContext } from './ui/editDrafts'
 import { parseCardOrder, type CardId } from './domain/cardOrder'
 import { DEFAULT_THEME, parseTheme, type Theme } from './domain/theme'
+import { createBackgroundPhoto } from './state/backgroundPhoto'
 import {
   notificationAccess,
   notifyNow,
   requestNotificationAccess,
   sendTestNotification,
-  syncNapNotifications,
   rescheduleForLockScreen,
+  cancelReminderIds,
 } from './notifications'
+import { createReminderActions } from './state/reminders'
 import { bindNotificationPrivacy, shownLockScreenChoices } from './notificationPrivacy'
 import { hydrateLockScreen, saveLockScreenChoice } from './state/lockScreen'
 import { useAccount } from './ui/accountContext'
@@ -78,11 +80,11 @@ import { useWidgetPrompt } from './ui/useWidgetPrompt'
 import { BottomNav } from './shell/BottomNav'
 import { Overlays } from './shell/Overlays'
 import { TopBar } from './shell/TopBar'
-import { buildScheduledAlerts } from './state/alerts'
+import { useAlertSync } from './state/useAlertSync'
+import { loadAlertSettings, readStoredAppointments, waitMs } from './state/alertSettingsLoad'
 import { canSync, createAppStateStore } from './state/appStateStore'
 import type { AppStateStore } from './state/appState.model'
 import type { LockScreenChoiceProps } from './ui/LockScreenChoice.model'
-import type { NapAlert } from './domain/notifications'
 import { evaluateAppointmentAnnounce, evaluateInsightsAnnounce, shouldFetchInsights } from './state/backgroundGates'
 import { useAppSelector } from './state/useAppState'
 import { Today } from './ui/Today'
@@ -115,16 +117,8 @@ const nowMs = () => Date.now()
 const TWO_WEEKS = 14 * 24 * 3_600_000
 const GMAIL_CHECK_MS = 30 * 60_000
 
-const ALERTS_NOT_UPDATED_TOAST = 'Alerts could not be updated. They will be tried again.'
 /** Settings whose child profile field has another name; every other setting key is the field name itself. */
 const CHILD_FIELD_BY_SETTING: Readonly<Partial<Record<string, keyof ChildProfile>>> = { baby: 'name', babySex: 'sex' }
-/** Syncs the reminders; a failure is logged and told to the parent, and the next sync tries again. */
-function syncAlertsOrWarn(active: boolean, alerts: NapAlert[], setToast: AppStateStore['setToast']): void {
-  syncNapNotifications(active, alerts).catch((err: unknown) => {
-    console.warn('Could not update alerts', err)
-    setToast({ text: ALERTS_NOT_UPDATED_TOAST })
-  })
-}
 
 /** The Profile's lock screen control: Android choices, the state it reads, and its save handler. */
 function lockScreenProps(store: SqliteEventStore, state: AppStateStore): LockScreenChoiceProps {
@@ -199,11 +193,17 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [vaccineTypes, setVaccineTypes] = useState<VaccineType[]>([])
   const [tummyGoal, setTummyGoal] = useState(() => numberSetting(store.setting('tummyGoal'), DEFAULT_SETTINGS.tummyGoal, 0))
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME)
+  const backgroundPhoto = useMemo(() => createBackgroundPhoto(store, document.documentElement), [store])
   const [todayCards] = useState(() => store.todayCards())
   const tableOrder = todayCards.map((c) => c.id)
   const [todayOrder, setTodayOrder] = useState(() => parseCardOrder(store.setting('todayOrder'), tableOrder))
   const [joinCode, setJoinCode] = useState(peekPendingJoin)
   const [appState] = useState(() => createAppStateStore(joinCode ? 'profile' : 'today'))
+  // Built once per store: each instance owns the serial queue that orders reminder writes.
+  const reminderSource = useMemo(
+    () => ({ state: appState, actions: createReminderActions({ state: appState, store, cancelReminderIds, now: Date.now }) }),
+    [appState, store],
+  )
   const tab = useAppSelector(appState, (s) => s.tab)
   const deleting = useAppSelector(appState, (s) => s.deleting)
   const toast = useAppSelector(appState, (s) => s.toast)
@@ -311,10 +311,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void loadSharedChoices()
     const featuresRead = store.listFeatures().then(setFeatureRows)
     void store.getSetting('theme').then((v) => setTheme(parseTheme(v)))
+    void backgroundPhoto.load()
     void store.listActivityTypes().then(setActivityTypes)
     void store.listVaccineTypes().then(setVaccineTypes)
     hydrateLockScreen(store, appState)
-    const remindersRead = store.getSetting('reminders').then((v) => setReminders(v === 'on'))
+    const remindersRead = () => store.getSetting('reminders').then((v) => setReminders(v === 'on'))
     void store.getSetting('analytics').then((v) => {
       setShareUsage(v === 'on')
       setAnalytics(v === 'on')
@@ -325,17 +326,18 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.listMilestones().then(setMilestones)
     void store.listRedFlags().then(setRedFlags)
     void store.listInsights().then(setInsights)
-    const appointmentsRead = store.getSetting('appointments').then((v) => {
-      const parsed = AppointmentSchema.array().safeParse(v ? JSON.parse(v) : [])
-      if (!parsed.success) return
-      setAppointments(parsed.data)
-      // With no saved list this is a first run: the first list fetched becomes the starting point, so nothing old is announced.
-      if (v) seenAppointments.current = new Set(parsed.data.map((a) => a.id))
+    // A rejected read still retries; a saved value that cannot be used is read as an empty cache.
+    const appointmentsRead = () => store.getSetting('appointments').then((v) => {
+      const { list, saved } = readStoredAppointments(v)
+      setAppointments(list)
+      // With no usable saved list this is a first run: the first list fetched becomes the starting point, so nothing old is announced.
+      if (saved) seenAppointments.current = new Set(list.map((a) => a.id))
     })
     void store.getSetting('nursing').then((v) => v && setTimer(JSON.parse(v) as NursingTimer))
-    const accessRead = notificationAccess().then(setNotifAccess)
-    void Promise.all([featuresRead, remindersRead, accessRead, appointmentsRead]).then(() => appState.markAlertSettingsLoaded())
-  }, [store, account.name, loadShared, loadSharedChoices, appState, setReminders, setNotifAccess])
+    const accessRead = () => notificationAccess().then(setNotifAccess)
+    const requiredReads = { reminders: remindersRead, access: accessRead, appointments: appointmentsRead }
+    void loadAlertSettings({ state: appState, softReads: { features: featuresRead }, requiredReads, listReminders: () => store.listReminders(), wait: waitMs })
+  }, [store, backgroundPhoto, account.name, loadShared, loadSharedChoices, appState, setReminders, setNotifAccess])
 
   useEffect(() => applyTheme(document.documentElement, theme), [theme])
 
@@ -419,23 +421,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const announcedSleep = useRef<Set<string>>(new Set(JSON.parse(store.setting(SLEEP_NOTIFIED_KEY) ?? '[]') as string[]))
   const quiet = useMemo(() => logGap(childEvents, logGapSetting, now, schedule), [childEvents, logGapSetting, now, schedule])
 
-  useEffect(() => {
-    const active = reminders && notifAccess === 'granted'
-    const alerts = buildScheduledAlerts({
-      reminders,
-      notifAccess,
-      baby: curBaby,
-      events: childEvents,
-      appointments,
-      at: nowMs(),
-      schedule,
-      on,
-      briefingTime,
-      tonight: view.tonight,
-      logGapSetting,
-    })
-    syncAlertsOrWarn(active, alerts, setToast)
-  }, [reminders, notifAccess, curBaby, childEvents, appointments, on, briefingTime, view.tonight, logGapSetting, schedule, setToast])
+  useAlertSync(appState, { baby: curBaby, events: childEvents, appointments, schedule, on, briefingTime, tonight: view.tonight, logGapSetting })
 
   useEffect(() => {
     const next = sleepAnnouncement({
@@ -449,8 +435,10 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     if (!next) return
     // Marked before anything async, so a second run of this effect does not announce the same problem again.
     announcedSleep.current = new Set(next.announced)
-    void store.setSetting(SLEEP_NOTIFIED_KEY, JSON.stringify(next.saved))
-    if (next.message) void notifyNow(`${curBaby}: check the sleep log`, next.message)
+    void deliverSleepAnnouncement(next, {
+      save: (keys) => store.setSetting(SLEEP_NOTIFIED_KEY, JSON.stringify(keys)),
+      notify: (message) => notifyNow(`${curBaby}: check the sleep log`, message),
+    })
   }, [alertSettingsLoaded, sleepProblems, reminders, notifAccess, on, curBaby, store])
 
   const prep = useMemo(() => {
@@ -1291,6 +1279,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
           <Profile
             key={activeChild.id}
             features={featureRows}
+            reminderSource={reminderSource}
             handoffOn={on('handoff')}
             onToggleFeature={(id, enabled) => void toggleFeature(id, enabled)}
             now={now}
@@ -1313,6 +1302,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             unit={unit}
             theme={theme}
             onTheme={changeTheme}
+            backgroundPhoto={backgroundPhoto}
             lists={lists}
             sleepGoalHours={sleepGoalHours}
             onSleepGoal={changeSleepGoal}

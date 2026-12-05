@@ -9,6 +9,9 @@ const DEFAULT_STATE: AppState = {
   sleepPrompt: null,
   editing: null,
   reminders: false,
+  reminderList: [],
+  // Save and delete wait for the stored list, so a new reminder never picks a slot that is already taken.
+  reminderListLoaded: false,
   notifAccess: 'prompt',
   alertSettingsLoaded: false,
   // Fail closed until the stored choice is read.
@@ -49,6 +52,7 @@ export function createAppStateStore(initialTab: Tab = 'today'): AppStateStore {
     setSleepPrompt: (sleepPrompt) => update({ sleepPrompt }),
     setEditing: (editing) => update({ editing }),
     setReminders: (reminders) => update({ reminders }),
+    setReminderList: (reminderList) => update({ reminderList, reminderListLoaded: true }),
     setNotifAccess: (notifAccess) => update({ notifAccess }),
     markAlertSettingsLoaded: () => update({ alertSettingsLoaded: true }),
     setLockScreen: (lockScreen) => update({ lockScreen }),

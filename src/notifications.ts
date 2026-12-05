@@ -1,11 +1,13 @@
 import { Capacitor } from '@capacitor/core'
-import { LocalNotifications } from '@capacitor/local-notifications'
+import { LocalNotifications, type Schedule } from '@capacitor/local-notifications'
 import { APPT_ID_BASE, APPT_ID_COUNT } from './domain/appointmentAlerts'
-import { ALL_ALERT_IDS, type NapAlert } from './domain/notifications'
+import { ALL_ALERT_IDS } from './domain/notifications'
+import { REMINDER_ID_BASE, REMINDER_ID_MAX } from './domain/reminders'
+import type { AlertRepeat, NapAlert } from './domain/notifications.model'
 import { applyLockScreenPolicy, currentPolicy, samePolicy } from './notificationPrivacy'
 import { isAndroidNative } from './platform'
-import type { BuiltText, LockScreenPolicy, NotificationAccess, SyncRequest } from './notifications.model'
-import { diffAlertSchedule } from './state/alertPolicy'
+import type { BuiltText, LockScreenPolicy, NotificationAccess, SyncRequest, WebAlertWatcher } from './notifications.model'
+import { diffAlertSchedule, nativeAlertSignature } from './state/alertPolicy'
 
 const LEGACY_CANCEL_IDS = [...ALL_ALERT_IDS, ...Array.from({ length: APPT_ID_COUNT }, (_, i) => APPT_ID_BASE + i)]
 
@@ -14,13 +16,23 @@ const NOW_ID_BASE = 5000
 /** notifyNow ids run from NOW_ID_BASE up to, not including, NOW_ID_BASE + NOW_ID_RANGE. */
 const NOW_ID_RANGE = 100_000
 const ONE_OFF_DELAY_MS = 1000
+/** A repeating alert rings at the start of its minute. */
+const REPEAT_SECOND = 0
 const ALERT_CHANNEL_ID = 'calendaby-alerts'
+/** On web only alerts within this window get a page timer; the state layer re-syncs to arm later ones. */
+const WEB_ARM_WINDOW_MS = 12 * 3_600_000
 const webTimers: ReturnType<typeof setTimeout>[] = []
+const webWatchers = new Set<WebAlertWatcher>()
 
 let queue: Promise<unknown> = Promise.resolve()
 let appliedPolicy: LockScreenPolicy | undefined
 let lastRequest: SyncRequest | undefined
+let keptIds: ReadonlySet<number> = new Set()
+/** Kept ids whose cancel or reschedule was skipped; cancelled as soon as they leave the keep set. */
+const heldIds = new Set<number>()
 let lastScheduled: NapAlert[] = []
+/** Whether each scheduled reminder id repeats, kept apart from lastScheduled so a fired one-off held in keep is still known as one. */
+const repeatsById = new Map<number, boolean>()
 let cleanedLegacy = false
 let deliveredClearPending = false
 let channelReady = false
@@ -106,21 +118,72 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
 const textUnder = (title: string, body: string, policy: LockScreenPolicy | undefined): BuiltText =>
   policy ? applyLockScreenPolicy(title, body, policy) : { title, body }
 
+/** A repeat rings on its wall clock (weekday 1 = Sunday .. 7 = Saturday, the plugin's numbering); otherwise once at `at`. */
+const nativeSchedule = (at: number, repeat?: AlertRepeat): Schedule =>
+  repeat
+    ? { on: { ...repeat, second: REPEAT_SECOND }, allowWhileIdle: true }
+    : { at: new Date(at), allowWhileIdle: true }
+
 /** What every native notification is made of. */
-const nativeNotification = (id: number, text: BuiltText, at: number) => ({
+const nativeNotification = (id: number, text: BuiltText, at: number, repeat?: AlertRepeat) => ({
   id,
   ...text,
   channelId: ALERT_CHANNEL_ID,
-  schedule: { at: new Date(at), allowWhileIdle: true },
+  schedule: nativeSchedule(at, repeat),
   isExactNotification: false,
 })
 
 /** A notifyNow or test notification may be waiting in the queue; a policy change must not cancel it. */
 const keepOnPolicyChange = (id: number) => id === TEST_ID || (id >= NOW_ID_BASE && id < NOW_ID_BASE + NOW_ID_RANGE)
 
+const isReminderId = (id: number): boolean => id >= REMINDER_ID_BASE && id <= REMINDER_ID_MAX
+
+/** A reminder id that may be a repeat: not one recorded as a one-off, whose delivered alert the parent may not have seen. */
+const mayRepeat = (id: number): boolean =>
+  isReminderId(id) && repeatsById.get(id) !== false
+
+/**
+ * Cancels `ids`. Plugin 8.3.1 keeps a cancelled repeat's record while it shows in the shade, and getPending() returns it,
+ * so a cancelled reminder that may repeat is also removed from the shade, which forgets that record.
+ */
+async function cancelNow(ids: readonly number[]): Promise<void> {
+  if (ids.length === 0) return
+  await LocalNotifications.cancel({ notifications: ids.map((id) => ({ id })) })
+  const repeats = ids.filter(mayRepeat)
+  if (repeats.length > 0) await LocalNotifications.removeDeliveredNotificationsById({ ids: repeats })
+}
+
+/** Cancels `ids`, except an overdue reminder in the keep set: it may not have rung yet, so it is held, not done. */
 async function cancelIds(ids: Iterable<number>): Promise<void> {
   const unique = [...new Set(ids)]
-  if (unique.length > 0) await LocalNotifications.cancel({ notifications: unique.map((id) => ({ id })) })
+  for (const id of unique) if (keptIds.has(id)) heldIds.add(id)
+  await cancelNow(unique.filter((id) => !keptIds.has(id)))
+}
+
+/** Held ids that left the keep set are cancelled now and forgotten, so a later sync can arm them again. */
+async function releaseHeld(): Promise<boolean> {
+  const released = [...heldIds].filter((id) => !keptIds.has(id))
+  if (released.length === 0) return false
+  await cancelNow(released)
+  for (const id of released) heldIds.delete(id)
+  const gone = new Set(released)
+  lastScheduled = lastScheduled.filter((a) => !gone.has(a.id))
+  return true
+}
+
+/**
+ * With this plugin schedule() also cancels the alarm and dismisses a delivered one, so a kept id that still has a pending
+ * record is held rather than scheduled again: today's ring may still be ahead.
+ */
+async function withoutHeldPending(alerts: readonly NapAlert[]): Promise<NapAlert[]> {
+  if (!alerts.some((a) => keptIds.has(a.id))) return [...alerts]
+  const { notifications } = await LocalNotifications.getPending()
+  const pending = new Set(notifications.map(({ id }) => id))
+  return alerts.filter((a) => {
+    const hold = keptIds.has(a.id) && pending.has(a.id)
+    if (hold) heldIds.add(a.id)
+    return !hold
+  })
 }
 
 /** Every alert this or an older version may have scheduled, except one-off notifications still to show. */
@@ -130,13 +193,21 @@ async function everyScheduledAlertId(): Promise<number[]> {
   return ids.filter((id) => !keepOnPolicyChange(id))
 }
 
-/** What a sync under the same policy cancels: the dropped alerts, plus the legacy ids on the first run. */
-const staleAlertIds = (toCancel: Iterable<number>): number[] => (cleanedLegacy ? [...toCancel] : [...LEGACY_CANCEL_IDS, ...toCancel])
+/** Pending reminder ids this run did not schedule and no longer wants, such as ones left from before a restart. */
+async function orphanReminderIds(desired: readonly NapAlert[]): Promise<number[]> {
+  const wanted = new Set(desired.map((a) => a.id))
+  const { notifications } = await LocalNotifications.getPending()
+  return notifications.map(({ id }) => id).filter((id) => isReminderId(id) && !wanted.has(id))
+}
+
+/** What a sync under the same policy cancels: the dropped alerts, plus on the first run the legacy ids and orphan reminders. */
+const staleAlertIds = async (toCancel: Iterable<number>, desired: readonly NapAlert[]): Promise<number[]> =>
+  cleanedLegacy ? [...toCancel] : [...LEGACY_CANCEL_IDS, ...(await orphanReminderIds(desired)), ...toCancel]
 
 async function scheduleAlerts(alerts: readonly NapAlert[], policy: LockScreenPolicy | undefined): Promise<void> {
   await ensurePublicChannel()
   await LocalNotifications.schedule({
-    notifications: alerts.map((a) => nativeNotification(a.id, textUnder(a.title, a.body, policy), a.at)),
+    notifications: alerts.map((a) => nativeNotification(a.id, textUnder(a.title, a.body, policy), a.at, a.repeat)),
   })
 }
 
@@ -163,6 +234,14 @@ async function cancelPendingOneOffs(): Promise<void> {
   await cancelIds(notifications.map(({ id }) => id).filter(keepOnPolicyChange))
 }
 
+/** Fail closed: a stricter choice before any sync request cancels every pending alert; the first sync schedules them again. */
+async function cancelEveryPending(): Promise<void> {
+  const { notifications } = await LocalNotifications.getPending()
+  await cancelNow(notifications.map(({ id }) => id))
+  lastScheduled = []
+  appliedPolicy = undefined
+}
+
 /**
  * One queued sync job: after a stricter choice the pending one-offs are cancelled first, then the sync, then any pending
  * clear, which runs even when the sync failed. `request` is read when the job runs.
@@ -172,7 +251,10 @@ function queueSync(request: () => SyncRequest | undefined, stricter = false): Pr
     try {
       if (stricter) await cancelPendingOneOffs()
       const current = request()
-      if (current) await syncNativeNotifications(current.enabled, desiredAlerts(current))
+      // A stricter choice must not leave an overdue reminder showing its full text, so it ignores the keep set.
+      keptIds = new Set(current?.enabled && !stricter ? (current.keep ?? []) : [])
+      if (current) await syncNativeNotifications(current.enabled, desiredAlerts(current, true))
+      else if (stricter) await cancelEveryPending()
     } finally {
       await clearDeliveredIfPending()
     }
@@ -189,12 +271,13 @@ function resetRecorded(): void {
 
 /**
  * The alerts a request wants scheduled: none while reminders are off. Read when the job runs, so an alert whose time
- * passed since the request (a replay after a policy change or a retry) is dropped rather than posted at once.
+ * passed since the request (a replay after a policy change or a retry) is dropped rather than posted at once. On native a
+ * repeating alert is kept: the system rings it by its wall-clock spec, not by `at`.
  */
-const desiredAlerts = ({ enabled, alerts }: SyncRequest): NapAlert[] => {
+const desiredAlerts = ({ enabled, alerts }: SyncRequest, native = false): NapAlert[] => {
   if (!enabled) return []
   const now = Date.now()
-  return alerts.filter((a) => a.at > now)
+  return alerts.filter((a) => a.at > now || (native && a.repeat !== undefined))
 }
 
 /**
@@ -206,19 +289,22 @@ async function syncNativeNotifications(enabled: boolean, desired: NapAlert[]): P
   const policy = android ? currentPolicy() : undefined
   if (android && !policy) return
   const policyChanged = android && !samePolicy(policy, appliedPolicy)
-  const diff = diffAlertSchedule(policyChanged ? [] : lastScheduled, desired)
-  if (diff.unchanged && cleanedLegacy && !policyChanged) return
   try {
-    await cancelIds(policyChanged ? await everyScheduledAlertId() : staleAlertIds(diff.toCancel))
+    const released = await releaseHeld()
+    const diff = diffAlertSchedule(policyChanged ? [] : lastScheduled, desired, nativeAlertSignature)
+    if (diff.unchanged && cleanedLegacy && !policyChanged && !released) return
+    await cancelIds(policyChanged ? await everyScheduledAlertId() : await staleAlertIds(diff.toCancel, desired))
     cleanedLegacy = true
     // Record what the cancel removed before anything can stop this job, so the next sync schedules it again.
     forgetCancelled(policyChanged, diff.toCancel)
-    if (enabled && diff.toSchedule.length > 0) {
+    const toSchedule = await withoutHeldPending(diff.toSchedule)
+    if (enabled && toSchedule.length > 0) {
       const { display } = await LocalNotifications.checkPermissions()
       if (display !== 'granted') return
-      await scheduleAlerts(diff.toSchedule, policy)
+      await scheduleAlerts(toSchedule, policy)
     }
     lastScheduled = desired
+    for (const a of desired) repeatsById.set(a.id, a.repeat !== undefined)
     appliedPolicy = policy
   } catch (err) {
     appliedPolicy = undefined
@@ -226,26 +312,40 @@ async function syncNativeNotifications(enabled: boolean, desired: NapAlert[]): P
   }
 }
 
-function syncWebNotifications(enabled: boolean, desired: NapAlert[]): void {
-  cleanedLegacy = true
-  lastScheduled = desired
-  if (!enabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
-  const now = Date.now()
-  for (const a of desired) {
-    const delay = a.at - now
-    if (delay > 0 && delay <= 12 * 3_600_000) {
-      webTimers.push(setTimeout(() => void showWebNotification(a.title, a.body), delay))
-    }
-  }
+/** The future alerts close enough for a page timer; the rest wait for a later re-sync. */
+const withinWebWindow = (desired: readonly NapAlert[], now: number): NapAlert[] =>
+  desired.filter((a) => a.at > now && a.at - now <= WEB_ARM_WINDOW_MS)
+
+/** Shows a web alert, then tells the watchers so the state layer can build and arm the next ones. */
+function fireWebAlert(alert: NapAlert): void {
+  void showWebNotification(alert.title, alert.body)
+  for (const watcher of webWatchers) watcher.fired()
 }
 
-export function syncNapNotifications(enabled: boolean, alerts: NapAlert[]): Promise<void> {
-  lastRequest = { enabled, alerts }
+/** Arms `armed` with page timers. `lastScheduled` holds only the armed alerts, so an alert entering the window re-arms. */
+function syncWebNotifications(enabled: boolean, armed: NapAlert[]): void {
+  clearWebTimers()
+  cleanedLegacy = true
+  lastScheduled = armed
+  if (!enabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+  const now = Date.now()
+  for (const a of armed) webTimers.push(setTimeout(() => fireWebAlert(a), a.at - now))
+}
+
+/** Web only: `watcher.fired` runs after an armed alert shows, `watcher.cancelled` after `cancelAllNotifications`. */
+export function watchWebAlerts(watcher: WebAlertWatcher): () => void {
+  webWatchers.add(watcher)
+  return () => webWatchers.delete(watcher)
+}
+
+/** `keep`: overdue reminder ids within the grace window that no cancel may remove (see `recentReminderIds`). */
+export function syncNapNotifications(enabled: boolean, alerts: NapAlert[], keep: readonly number[] = []): Promise<void> {
+  lastRequest = { enabled, alerts, keep }
   const desired = desiredAlerts(lastRequest)
   if (!Capacitor.isNativePlatform()) {
-    if (diffAlertSchedule(lastScheduled, desired).unchanged && cleanedLegacy) return Promise.resolve()
-    clearWebTimers()
-    syncWebNotifications(enabled, desired)
+    const armed = withinWebWindow(desired, Date.now())
+    if (diffAlertSchedule(lastScheduled, armed).unchanged && cleanedLegacy) return Promise.resolve()
+    syncWebNotifications(enabled, armed)
     return Promise.resolve()
   }
   // Each job reads the policy when it runs, so a later change of choice is never lost.
@@ -264,14 +364,45 @@ export function rescheduleForLockScreen(stricter: boolean): Promise<void> {
   return queueSync(() => lastRequest, stricter)
 }
 
+/**
+ * Cancels reminder ids at once, ignoring the keep set, and forgets them; called on every reminder save or delete so an
+ * edit inside the grace window can never ring the old text.
+ */
+export function cancelReminderIds(ids: readonly number[]): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return Promise.resolve()
+  return enqueue(async () => {
+    const gone = new Set(ids)
+    keptIds = new Set([...keptIds].filter((id) => !gone.has(id)))
+    // An explicit edit or delete may dismiss a delivered alert, so its kind is forgotten before the cancel.
+    for (const id of gone) {
+      heldIds.delete(id)
+      repeatsById.delete(id)
+    }
+    try {
+      await cancelNow([...gone])
+    } catch (err) {
+      // Still recorded as scheduled, and the next sync sweeps orphan reminders, so a deleted reminder cannot keep ringing.
+      cleanedLegacy = false
+      throw err
+    }
+    lastScheduled = lastScheduled.filter((a) => !gone.has(a.id))
+  })
+}
+
 /** Every pending and delivered reminder, including ones from older app versions whose ids this one no longer knows. */
 export function cancelAllNotifications(): Promise<void> {
   clearWebTimers()
   resetRecorded()
-  if (!Capacitor.isNativePlatform()) return Promise.resolve()
+  if (!Capacitor.isNativePlatform()) {
+    for (const watcher of webWatchers) watcher.cancelled()
+    return Promise.resolve()
+  }
   return enqueue(async () => {
     // A sync queued earlier may have recorded alerts after the reset above.
     resetRecorded()
+    keptIds = new Set()
+    heldIds.clear()
+    repeatsById.clear()
     const { notifications } = await LocalNotifications.getPending()
     await cancelIds(notifications.map(({ id }) => id))
     await LocalNotifications.removeAllDeliveredNotifications()

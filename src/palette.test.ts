@@ -97,3 +97,21 @@ describe.each([
     expect(colors.get(androidName)?.toLowerCase()).toBe(cssTokens.get(cssName)?.toLowerCase())
   })
 })
+
+// Light photo mode: the photo sits under a --bg veil, so text on the page is checked against the veil over pure black
+// and pure white photos (the two extremes), composited in sRGB the way the browser draws it.
+describe('light photo background', () => {
+  const photo = block(":root[data-bg='photo'] {")
+  const veil = Number.parseFloat(photo.get('--bg-photo-veil-strength') ?? '') / 100
+  const resolve = (token: string): string => {
+    const value = photo.get(token) ?? light.get(token) ?? ''
+    const ref = /^var\((--[\w-]+)\)$/.exec(value)
+    return ref ? resolve(ref[1]) : value
+  }
+  const over = (photoRgb: Rgb): Rgb => rgb(resolve('--bg')).map((v, i) => v * veil + photoRgb[i] * (1 - veil))
+  const PAGE_TEXT = ['--text', '--text-2', '--muted', '--primary', '--danger']
+
+  it.each(PAGE_TEXT.flatMap((t) => [[t, 'black', [0, 0, 0]], [t, 'white', [255, 255, 255]]] as const))('%s over a %s photo is at least 4.5:1', (token, _, photoRgb) => {
+    expect(contrast(rgb(resolve(token)), over([...photoRgb]))).toBeGreaterThanOrEqual(4.5)
+  })
+})

@@ -32,7 +32,7 @@ export function PhotoPicker({ label, value, fallbackText, onChange }: Readonly<P
         {value ? <img src={value} alt="" /> : <span>{fallbackText}</span>}
       </div>
       <div className="photo-actions">
-        <input ref={inputRef} type="file" accept="image/*" className="sr-only" aria-label={label} onChange={(e) => void pick(e)} />
+        <input ref={inputRef} type="file" accept="image/*" className="visually-hidden" tabIndex={-1} aria-label={label} onChange={(e) => void pick(e)} />
         <button type="button" className="pill quiet" disabled={busy} onClick={() => inputRef.current?.click()}>
           {buttonLabel}
         </button>

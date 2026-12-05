@@ -7,13 +7,9 @@ import type { FeedForecast } from './predictions.model.js'
 import { clockText, diaperForecast, feedForecast, sleepForecast } from './predictions.js'
 import { isDaytime, type Schedule } from './schedule.js'
 import { formatMinutes, sleepSessions } from './summary.js'
+import type { NapAlert } from './notifications.model.js'
 
-export interface NapAlert {
-  id: number
-  at: number
-  title: string
-  body: string
-}
+const ROUTINE = 'routine' as const
 
 export const NAP_SOON_ID = 101
 export const NAP_DUE_ID = 102
@@ -59,6 +55,7 @@ export function sleepCheckAlert(
     at,
     title: `${baby}: still asleep?`,
     body: `Asleep since ${clockText(start)}. If ${baby} is up, log the wake-up so the sleep totals stay right.`,
+    kind: ROUTINE,
   }
 }
 
@@ -89,6 +86,7 @@ export function napAlerts(baby: string, forecast: NapForecast | undefined, aslee
       at: soonAt,
       title: isBedtime ? `${baby}: bedtime in 15 minutes` : `${baby}: nap in 15 minutes`,
       body: `Predicted ${isBedtime ? 'bedtime' : 'nap'} around ${clockText(next)}. Good time to start winding down.`,
+      kind: ROUTINE,
     })
   }
   if (next > now) {
@@ -97,6 +95,7 @@ export function napAlerts(baby: string, forecast: NapForecast | undefined, aslee
       at: next,
       title: isBedtime ? `${baby}: bedtime` : `${baby}: nap time`,
       body: `It's been ${formatMinutes(forecast.wakeWindowMin)} since ${baby} woke up.`,
+      kind: ROUTINE,
     })
   }
   return out
@@ -128,6 +127,7 @@ export function smartAlerts(
       at: sleep.expectedWakeAt,
       title: `${baby}: likely waking soon`,
       body: `${baby}'s daytime naps average ${formatMinutes(sleep.usualNapMin)}. Good window to prep the next feed.`,
+      kind: ROUTINE,
     })
   }
 
@@ -143,6 +143,7 @@ export function smartAlerts(
       at: feed.nextFeedAt,
       title: `${baby}: feed window open`,
       body: `${baby} usually feeds every ${formatMinutes(feed.intervalMin)}.${feedTipText(feed)}`,
+      kind: ROUTINE,
     })
   }
 
@@ -153,6 +154,7 @@ export function smartAlerts(
       at: diaper.nextCheckAt,
       title: `${baby}: diaper check`,
       body: `It's been ${formatMinutes(diaper.intervalMin)} since the last diaper change.`,
+      kind: ROUTINE,
     })
   }
 
@@ -172,6 +174,7 @@ export function briefingAlert(baby: string, time: string, recent: Tonight | unde
     at,
     title: `${baby}: good morning`,
     body: `Log the wake-up and Today will lay out the naps, feeds and bedtime ahead.${lately}`,
+    kind: ROUTINE,
   }
 }
 
@@ -185,5 +188,5 @@ export function logGapText(baby: string, gap: LogGap, now: number): { title: str
 
 /** Fires when a quiet stretch reaches the reminder. Logging anything reschedules it. */
 export function logGapAlert(baby: string, gap: LogGap | undefined, now: number): NapAlert[] {
-  return gap && gap.dueAt > now ? [{ id: NO_LOGS_ID, at: gap.dueAt, ...logGapText(baby, gap, gap.dueAt) }] : []
+  return gap && gap.dueAt > now ? [{ id: NO_LOGS_ID, at: gap.dueAt, ...logGapText(baby, gap, gap.dueAt), kind: ROUTINE }] : []
 }

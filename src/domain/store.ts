@@ -15,6 +15,8 @@ import { LockScreenChoiceRowSchema, type LockScreenChoice, type LockScreenChoice
 import { RedFlagSchema, type RedFlag, type RedFlagDbRow } from '../knowledge/red-flags.model'
 import { DEFAULT_LISTS, OPTION_LISTS, optionProblem, type ListId } from './options'
 import { PhotoSetting } from './photo'
+import { CREATE_REMINDER_SQL, deleteReminder, listReminders, occupiedReminderSlots, saveReminder } from './reminderStore'
+import type { Reminder } from './reminders.model'
 import { SEEDS, type Seed } from './seeds'
 import { offerExistingChoices } from './sharedChoices'
 import { parseTodayCardRow, type TodayCardRow, type TodayCardDbRow } from './todayCards.model'
@@ -51,7 +53,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 19
+const SCHEMA_VERSION = 20
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -287,6 +289,7 @@ const MIGRATIONS: Record<number, string[]> = {
   ],
   // How alerts look on a locked Android phone, planted by the lockScreen-v1 seed.
   19: [CREATE_LOCK_SCREEN_CHOICE_SQL],
+  20: [CREATE_REMINDER_SQL],
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
@@ -692,6 +695,24 @@ export class SqliteEventStore implements EventStore {
 
   async dismissInsight(id: string): Promise<void> {
     await this.db.exec(DISMISS_INSIGHT_SQL, [id])
+  }
+
+  /** This phone's reminders in slot order; never synced. */
+  listReminders(): Promise<Reminder[]> {
+    return listReminders(this.db)
+  }
+
+  saveReminder(reminder: Reminder): Promise<void> {
+    return saveReminder(this.db, reminder)
+  }
+
+  deleteReminder(slot: number): Promise<void> {
+    return deleteReminder(this.db, slot)
+  }
+
+  /** Slots holding a row, including unreadable ones. */
+  occupiedReminderSlots(): Promise<number[]> {
+    return occupiedReminderSlots(this.db)
   }
 
   async listSleepNeeds(): Promise<SleepNeed[]> {

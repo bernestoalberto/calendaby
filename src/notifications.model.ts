@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { NapAlert } from './domain/notifications'
+import type { NapAlert } from './domain/notifications.model'
 
 /** Whether this phone may show notifications; `unsupported` when it cannot at all. */
 export type NotificationAccess = 'granted' | 'denied' | 'prompt' | 'unsupported'
@@ -41,6 +41,8 @@ export type BuiltText = Pick<PrivateNotificationText, 'title' | 'body'> & Partia
 export interface SyncRequest {
   enabled: boolean
   alerts: NapAlert[]
+  /** Ids of overdue reminders within the grace window; never cancelled while reminders are on. */
+  keep?: readonly number[]
 }
 
 /** A `lock_screen_choice` row as SQLite returns it. */
@@ -66,3 +68,9 @@ export const LockScreenChoiceRowSchema = z
   .transform(
     (r): LockScreenChoice => ({ id: r.id, label: r.label, hint: r.hint, sort: r.sort, genericTitle: r.generic_title, genericBody: r.generic_body }),
   )
+
+/** Web only: told when an armed page alert fires and when every notification is cancelled. */
+export interface WebAlertWatcher {
+  readonly fired: () => void
+  readonly cancelled: () => void
+}

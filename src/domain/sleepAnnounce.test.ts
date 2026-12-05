@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SLEEP_NOTIFIED_KEEP, sleepAnnouncement } from './sleepAnnounce.js'
+import { SLEEP_NOTIFIED_KEEP, deliverSleepAnnouncement, sleepAnnouncement } from './sleepAnnounce.js'
 import type { SleepAnnounceInput } from './sleepAnnounce.model.js'
 import type { SleepIssue } from './sleepIssues.js'
 
@@ -46,6 +46,34 @@ describe('sleepAnnouncement', () => {
     const result = sleepAnnouncement(input({ announced: new Set(old) }))
     expect(result?.announced).toEqual([...old, 'a'])
     expect(result?.saved).toEqual([...old.slice(1), 'a'])
+  })
+
+  it('notifies only after the announced keys are saved, so a reload cannot announce again', async () => {
+    const steps: string[] = []
+    let finishSave = () => {}
+    const save = (keys: string[]) =>
+      new Promise<void>((resolve) => {
+        steps.push(`save ${keys.join()}`)
+        finishSave = resolve
+      })
+    const notify = (message: string) => {
+      steps.push(`notify ${message}`)
+      return Promise.resolve()
+    }
+    const done = deliverSleepAnnouncement({ announced: ['a'], saved: ['a'], message: 'message a' }, { save, notify })
+    await Promise.resolve()
+    expect(steps).toEqual(['save a'])
+    finishSave()
+    await done
+    expect(steps).toEqual(['save a', 'notify message a'])
+  })
+
+  it('still notifies when the save fails, and skips the notification without a message', async () => {
+    const notified: string[] = []
+    const notify = (message: string) => Promise.resolve(void notified.push(message))
+    await deliverSleepAnnouncement({ announced: ['a'], saved: ['a'], message: 'm' }, { save: () => Promise.reject(new Error('disk')), notify })
+    await deliverSleepAnnouncement({ announced: ['b'], saved: ['b'], message: undefined }, { save: () => Promise.resolve(), notify })
+    expect(notified).toEqual(['m'])
   })
 
   it('marks every fresh problem and announces only the first', () => {

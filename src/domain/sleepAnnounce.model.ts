@@ -20,3 +20,9 @@ export interface SleepAnnouncement {
   /** What to notify; undefined when notifications are off. */
   message: string | undefined
 }
+
+/** Where an announcement goes: the phone's saved keys, then the notification. */
+export interface SleepAnnounceDelivery {
+  save: (keys: string[]) => Promise<void>
+  notify: (message: string) => Promise<unknown>
+}

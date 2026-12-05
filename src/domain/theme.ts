@@ -35,7 +35,8 @@ export const Theme = z.object({
   size: z.enum(['small', 'medium', 'large']).catch('medium'),
   font: z.enum(['default', 'system', 'serif']).catch('default'),
   depth: z.enum(['flat', 'soft', 'lifted']).catch('soft'),
-  background: z.enum(['gingham', 'plain']).catch('gingham'),
+  // 'photo' only names the choice; the image itself is the on-device `backgroundPhoto` setting, never in this JSON.
+  background: z.enum(['gingham', 'plain', 'photo']).catch('gingham'),
   // Keys are read loosely, then filtered, so one stale id (a removed section) cannot discard the rest.
   sections: z
     .record(z.string(), SectionStyle.catch({}))
@@ -114,7 +115,7 @@ export function themeVars(theme: Theme): ThemeCss {
   const attrs: Record<string, string> = {}
   const style: Record<string, string> = {}
   if (theme.mode !== 'auto') attrs['data-theme'] = theme.mode
-  if (theme.background === 'plain') attrs['data-bg'] = 'plain'
+  if (theme.background !== 'gingham') attrs['data-bg'] = theme.background
   if (theme.accent) {
     attrs['data-accent'] = ''
     style['--accent'] = readableAccent(theme.accent)

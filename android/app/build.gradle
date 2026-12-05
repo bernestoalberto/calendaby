@@ -65,16 +65,20 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-// The lock screen choice depends on scripts/patch-local-notifications.mjs (npm postinstall). Refuse to build without it.
-def lockScreenPatchFile = rootProject.file('../node_modules/@capacitor/local-notifications/android/src/main/kotlin/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.kt')
-def lockScreenPatchBegin = '// calendaby-lock-screen-patch begin'
-def lockScreenPatchEnd = '// calendaby-lock-screen-patch end'
-def lockScreenPrivateLine = 'mBuilder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)'
+// The lock screen choice and waking repeat re-arms depend on scripts/patch-local-notifications.mjs (npm postinstall).
+// Refuse to build unless both patches are in place.
+def localNotificationsSourceDir = '../node_modules/@capacitor/local-notifications/android/src/main/kotlin/com/capacitorjs/plugins/localnotifications/'
+def localNotificationsPatches = [
+    [file: 'LocalNotificationManager.kt', begin: '// calendaby-lock-screen-patch begin', end: '// calendaby-lock-screen-patch end', oldLine: 'mBuilder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)'],
+    [file: 'TimedNotificationPublisher.kt', begin: '// calendaby-rearm-wake-patch begin', end: '// calendaby-rearm-wake-patch end', oldLine: 'alarmManager.set(AlarmManager.RTC, trigger, pendingIntent)'],
+].collect { patch -> patch + [source: rootProject.file(localNotificationsSourceDir + patch.file)] }
 tasks.register('checkLockScreenPatch') {
     doLast {
-        def text = lockScreenPatchFile.text
-        if (!text.contains(lockScreenPatchBegin) || !text.contains(lockScreenPatchEnd) || text.contains(lockScreenPrivateLine)) {
-            throw new GradleException('The lock screen patch of @capacitor/local-notifications is missing. Run: node scripts/patch-local-notifications.mjs')
+        localNotificationsPatches.each { patch ->
+            def text = patch.source.text
+            if (!text.contains(patch.begin) || !text.contains(patch.end) || text.contains(patch.oldLine)) {
+                throw new GradleException("The ${patch.file} patch of @capacitor/local-notifications is missing. Run: node scripts/patch-local-notifications.mjs")
+            }
         }
     }
 }

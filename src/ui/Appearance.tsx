@@ -1,6 +1,18 @@
 import { parseSwatch } from '../domain/options'
 import { CORNERS_ONLY, DEFAULT_THEME, SECTIONS, type Look, type SectionId, type SectionStyle, type Shape, type Theme } from '../domain/theme'
+import { useRef, useState, type ChangeEvent } from 'react'
+import type { BackgroundPhoto } from '../state/backgroundPhoto.model'
+import { afterPhotoRemoved, afterPhotoSaved, photoButtonLabel, shownBackground } from './backgroundChoice'
+import type { BackgroundOutcome, BackgroundRowProps } from './backgroundChoice.model'
 import { Segmented } from './controls'
+import { resizeBackgroundJpeg } from './photoCrop'
+
+const PHOTO_FAILED = 'Could not use that photo'
+const BACKGROUND_OPTIONS = [
+  { value: 'gingham', label: 'Gingham' },
+  { value: 'plain', label: 'Plain' },
+] as const
+const PHOTO_OPTION = { value: 'photo', label: 'Photo' } as const
 
 const SHAPE_OPTIONS = [
   { value: 'sharp', label: 'Sharp' },
@@ -19,6 +31,8 @@ interface Props {
   theme: Theme
   /** Name|#colour rows from the database. */
   swatches: string[]
+  /** The one on-device background photo from App; without it the Photo choice is hidden. */
+  photo?: BackgroundPhoto
   onTheme: (t: Theme) => void
 }
 
@@ -59,7 +73,73 @@ function SectionFill({ label, own = {}, pickerStart, onChange }: Readonly<{ labe
   )
 }
 
-export function Appearance({ theme, swatches, onTheme }: Readonly<Props>) {
+/** Gingham, plain or the parent's own photo, with upload and remove controls for the photo. */
+function BackgroundRow({ theme, photo, onTheme, hasPhoto, onPhotoChanged }: Readonly<BackgroundRowProps>) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+
+  function show(outcome: BackgroundOutcome) {
+    setError(outcome.error)
+    if (outcome.theme) onTheme(outcome.theme)
+  }
+
+  async function pick(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !photo) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      const result = await photo.save(await resizeBackgroundJpeg(file))
+      onPhotoChanged()
+      show(afterPhotoSaved(theme, result))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : PHOTO_FAILED)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove() {
+    if (!photo) return
+    const result = await photo.clear()
+    onPhotoChanged()
+    show(afterPhotoRemoved(theme, result))
+  }
+
+  function choose(v: Theme['background']) {
+    if (v === 'photo' && !hasPhoto) inputRef.current?.click()
+    else onTheme({ ...theme, background: v })
+  }
+
+  const options = photo ? [...BACKGROUND_OPTIONS, PHOTO_OPTION] : [...BACKGROUND_OPTIONS]
+  return (
+    <Row label="Background">
+      <Segmented value={shownBackground(theme.background, hasPhoto)} onChange={choose} options={options} />
+      {photo && (
+        <div className="photo-actions">
+          <input ref={inputRef} type="file" accept="image/*" className="visually-hidden" tabIndex={-1} aria-label="Background photo" onChange={(e) => void pick(e)} />
+          <button type="button" className="pill quiet" disabled={busy} onClick={() => inputRef.current?.click()}>
+            {photoButtonLabel(hasPhoto, busy)}
+          </button>
+          {hasPhoto && (
+            <button type="button" className="link muted" disabled={busy} onClick={() => void remove()}>
+              Remove photo
+            </button>
+          )}
+          {error && <p className="warning" role="alert">{error}</p>}
+        </div>
+      )}
+    </Row>
+  )
+}
+
+export function Appearance({ theme, swatches, photo, onTheme }: Readonly<Props>) {
+  const [resetError, setResetError] = useState<string>()
+  // One source of truth: the photo instance itself, re-read after every upload, remove or reset.
+  const [hasPhoto, setHasPhoto] = useState(() => Boolean(photo?.current()))
+  const syncPhoto = () => setHasPhoto(Boolean(photo?.current()))
   const palette = swatches.map(parseSwatch)
   // The picker needs some colour to start from: the first swatch, else a neutral grey.
   const pickerStart = theme.accent ?? palette[0]?.hex ?? '#808080'
@@ -75,16 +155,25 @@ export function Appearance({ theme, swatches, onTheme }: Readonly<Props>) {
     onTheme({ ...theme, sections })
   }
 
+  // Reset always restores the default look; a photo that could not be forgotten is reported, not hidden.
+  async function resetAll() {
+    onTheme(DEFAULT_THEME)
+    const result = await photo?.clear()
+    syncPhoto()
+    setResetError(result && !result.ok ? result.reason : undefined)
+  }
+
   return (
     <>
       <section className="card">
         <div className="card-head">
           <h3>Look &amp; feel</h3>
-          <button type="button" className="link" onClick={() => onTheme(DEFAULT_THEME)}>
+          <button type="button" className="link" onClick={() => void resetAll()}>
             Reset all
           </button>
         </div>
         <p className="muted">Changes show right away and stay on this phone.</p>
+        {resetError && <p className="warning" role="alert">{resetError}</p>}
 
         <Row label="Mode">
           <Segmented
@@ -126,16 +215,7 @@ export function Appearance({ theme, swatches, onTheme }: Readonly<Props>) {
           </div>
         </Row>
 
-        <Row label="Background">
-          <Segmented
-            value={theme.background}
-            onChange={(v) => set('background', v)}
-            options={[
-              { value: 'gingham', label: 'Gingham' },
-              { value: 'plain', label: 'Plain' },
-            ]}
-          />
-        </Row>
+        <BackgroundRow theme={theme} photo={photo} onTheme={onTheme} hasPhoto={hasPhoto} onPhotoChanged={syncPhoto} />
 
         <Row label="Corners">
           <Segmented value={theme.shape} onChange={(v) => set('shape', v)} options={[...SHAPE_OPTIONS]} />

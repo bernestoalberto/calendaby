@@ -1,7 +1,7 @@
 import type { Appointment } from './appointments.js'
 import { buildAgenda } from './calendar.js'
 import type { BabyEvent } from './events.js'
-import type { NapAlert } from './notifications.js'
+import type { NapAlert } from './notifications.model.js'
 import { feedForecast, sleepForecast } from './predictions.js'
 import type { Schedule } from './schedule.js'
 import { formatMinutes } from './summary.js'
@@ -62,6 +62,7 @@ export function appointmentAlerts(
         at: start - 24 * HOUR,
         title: `Tomorrow: ${a.title}`,
         body: `${baby} has an appointment at ${clockText(start)}${where}.`,
+        kind: 'visit-day-before',
       })
     }
     if (start - 2 * HOUR > now) {
@@ -73,6 +74,7 @@ export function appointmentAlerts(
         at: start - 2 * HOUR,
         title: `In 2 hours: ${a.title}`,
         body: `${clockText(start)}${where}. ${clashText}Pack the diaper bag and plan a feed before leaving.${fed}`,
+        kind: 'visit-soon',
       })
     }
     if (start - LEAVE_LEAD_MS > now) {
@@ -81,6 +83,7 @@ export function appointmentAlerts(
         at: start - LEAVE_LEAD_MS,
         title: `Time to leave: ${a.title}`,
         body: `${baby}'s appointment is at ${clockText(start)}${where}.`,
+        kind: 'visit-leave',
       })
     }
   }

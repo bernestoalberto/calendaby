@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NapAlert } from './domain/notifications'
+import type { NapAlert } from './domain/notifications.model'
 import type { LockScreenChoice, LockScreenSource } from './notifications.model'
+import type { SchedulePayload } from './notifications.test.model'
 
 const ln = vi.hoisted(() => ({
   checkPermissions: vi.fn(),
@@ -10,8 +11,12 @@ const ln = vi.hoisted(() => ({
   schedule: vi.fn(),
   getPending: vi.fn(),
   removeAllDeliveredNotifications: vi.fn(),
+  removeDeliveredNotificationsById: vi.fn(),
 }))
-vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android' } }))
+const ANDROID = 'android'
+const IOS = 'ios'
+const env = vi.hoisted(() => ({ platform: 'android' }))
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => env.platform } }))
 vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: ln }))
 
 const ROWS: LockScreenChoice[] = [
@@ -22,7 +27,7 @@ const ROWS: LockScreenChoice[] = [
 const BABY = 'Mia'
 const ALERT_TEXT = 'nap window opens'
 const FUTURE = Date.now() + 3_600_000
-const alert = (id: number): NapAlert => ({ id, at: FUTURE + id, title: `${BABY}: nap`, body: ALERT_TEXT }) as NapAlert
+const alert = (id: number): NapAlert => ({ id, at: FUTURE + id, title: `${BABY}: nap`, body: ALERT_TEXT, kind: 'routine' })
 
 type Notifications = typeof import('./notifications')
 type Privacy = typeof import('./notificationPrivacy')
@@ -37,11 +42,12 @@ async function load(bind = true): Promise<{ n: Notifications; p: Privacy }> {
   return { n: await import('./notifications'), p }
 }
 
-const scheduledPayloads = () => ln.schedule.mock.calls.map(([arg]) => arg as { notifications: { id: number; title: string; body: string; extra: unknown }[] })
+const scheduledPayloads = (): SchedulePayload[] => ln.schedule.mock.calls.map(([arg]) => arg as SchedulePayload)
 const lastIds = () => scheduledPayloads().at(-1)?.notifications.map((x) => x.id)
 
 beforeEach(() => {
   mode = 'show'
+  env.platform = ANDROID
   for (const f of Object.values(ln)) f.mockReset()
   ln.checkPermissions.mockResolvedValue({ display: 'granted' })
   ln.requestPermissions.mockResolvedValue({ display: 'granted' })
@@ -50,6 +56,7 @@ beforeEach(() => {
   ln.schedule.mockResolvedValue(undefined)
   ln.getPending.mockResolvedValue({ notifications: [] })
   ln.removeAllDeliveredNotifications.mockResolvedValue(undefined)
+  ln.removeDeliveredNotificationsById.mockResolvedValue(undefined)
 })
 
 describe('Android notifications follow the lock screen policy', () => {
@@ -82,6 +89,134 @@ describe('Android notifications follow the lock screen policy', () => {
     expect(text).not.toContain(BABY)
     expect(text).not.toContain(ALERT_TEXT)
     expect(text).toContain('You have a reminder')
+  })
+})
+
+describe('reminders survive a restart and an overdue one is kept', () => {
+  const OVERDUE_ID = 300_000
+  const FUTURE_ID = 300_008
+  const reminder = (id: number): NapAlert => ({ id, at: FUTURE + id, title: `${BABY}: reminder`, body: ALERT_TEXT, kind: 'reminder' })
+  const cancelled = () => ln.cancel.mock.calls.flatMap(([arg]) => (arg as { notifications: { id: number }[] }).notifications.map((x) => x.id))
+
+  it('the first sync after start schedules every future reminder again, even when a record is pending', async () => {
+    ln.getPending.mockResolvedValue({ notifications: [{ id: FUTURE_ID }] })
+    const { n } = await load()
+    await n.syncNapNotifications(true, [reminder(FUTURE_ID)])
+    expect(lastIds()).toEqual([FUTURE_ID])
+  })
+
+  it('no sync and no looser lock screen change cancels a kept overdue reminder', async () => {
+    mode = 'hide'
+    ln.getPending.mockResolvedValue({ notifications: [{ id: OVERDUE_ID }, { id: FUTURE_ID }] })
+    const { n } = await load()
+    await n.syncNapNotifications(true, [reminder(FUTURE_ID)], [OVERDUE_ID])
+    await n.syncNapNotifications(true, [], [OVERDUE_ID])
+    mode = 'show'
+    await n.rescheduleForLockScreen(false)
+    expect(cancelled()).not.toContain(OVERDUE_ID)
+    expect(cancelled()).toContain(FUTURE_ID)
+  })
+
+  it('once the id leaves the keep set (edit, disable, delete, switch off) it is cancelled', async () => {
+    ln.getPending.mockResolvedValue({ notifications: [{ id: OVERDUE_ID }] })
+    const { n } = await load()
+    await n.syncNapNotifications(true, [], [OVERDUE_ID])
+    expect(cancelled()).not.toContain(OVERDUE_ID)
+    mode = 'hide'
+    await n.syncNapNotifications(false, [])
+    expect(cancelled()).toContain(OVERDUE_ID)
+  })
+
+  it('at cold start a kept daily reminder with a pending record is left alone, so it can still ring today', async () => {
+    const daily: NapAlert = { ...reminder(OVERDUE_ID), repeat: { hour: 9, minute: 0 } }
+    ln.getPending.mockResolvedValue({ notifications: [{ id: OVERDUE_ID }] })
+    const { n } = await load()
+    await n.syncNapNotifications(true, [daily, reminder(FUTURE_ID)], [OVERDUE_ID])
+    const ids = scheduledPayloads().flatMap((p) => p.notifications.map((x) => x.id))
+    expect(ids).toEqual([FUTURE_ID])
+  })
+
+  it('a kept id whose cancel was skipped is cancelled once it leaves keep (delete)', async () => {
+    const { n } = await load()
+    await n.syncNapNotifications(true, [reminder(OVERDUE_ID)])
+    await n.syncNapNotifications(true, [], [OVERDUE_ID])
+    expect(cancelled()).not.toContain(OVERDUE_ID)
+    await n.syncNapNotifications(true, [])
+    expect(cancelled()).toContain(OVERDUE_ID)
+  })
+
+  it('a fired one-off released after the grace window stays in the shade', async () => {
+    const { n } = await load()
+    await n.syncNapNotifications(true, [reminder(OVERDUE_ID)])
+    await n.syncNapNotifications(true, [], [OVERDUE_ID])
+    await n.syncNapNotifications(true, [])
+    expect(cancelled()).toContain(OVERDUE_ID)
+    const dismissed = ln.removeDeliveredNotificationsById.mock.calls.flatMap(([arg]) => (arg as { ids: number[] }).ids)
+    expect(dismissed).not.toContain(OVERDUE_ID)
+  })
+
+  it('cancelReminderIds cancels a kept id', async () => {
+    ln.getPending.mockResolvedValue({ notifications: [{ id: OVERDUE_ID }] })
+    const { n } = await load()
+    await n.syncNapNotifications(true, [], [OVERDUE_ID])
+    await n.cancelReminderIds([OVERDUE_ID])
+    expect(cancelled()).toContain(OVERDUE_ID)
+  })
+
+  it('a failed cancelReminderIds rejects and the next sync still cancels the id', async () => {
+    const { n } = await load()
+    await n.syncNapNotifications(true, [])
+    ln.cancel.mockRejectedValueOnce(new Error('busy'))
+    await expect(n.cancelReminderIds([OVERDUE_ID])).rejects.toThrow('busy')
+    ln.cancel.mockClear()
+    ln.getPending.mockResolvedValue({ notifications: [{ id: OVERDUE_ID }] })
+    await n.syncNapNotifications(true, [])
+    expect(cancelled()).toContain(OVERDUE_ID)
+  })
+
+  it('a stricter choice before any sync request cancels every pending alert (fail closed)', async () => {
+    const NAP_ID = 1
+    ln.getPending.mockResolvedValue({ notifications: [{ id: NAP_ID }, { id: OVERDUE_ID }] })
+    const { n } = await load()
+    mode = 'hide'
+    await n.rescheduleForLockScreen(true)
+    expect(cancelled()).toEqual(expect.arrayContaining([NAP_ID, OVERDUE_ID]))
+  })
+
+  it('a stricter lock screen choice cancels a kept overdue reminder despite keep', async () => {
+    ln.getPending.mockResolvedValue({ notifications: [{ id: OVERDUE_ID }] })
+    const { n } = await load()
+    await n.syncNapNotifications(true, [], [OVERDUE_ID])
+    mode = 'hide'
+    await n.rescheduleForLockScreen(true)
+    expect(cancelled()).toContain(OVERDUE_ID)
+  })
+
+  it('a daily still in the shade is re-armed when reminders go off then on inside the window', async () => {
+    const daily: NapAlert = { ...reminder(OVERDUE_ID), repeat: { hour: 9, minute: 0 } }
+    // The plugin keeps a cancelled repeat's record in getPending while it is in the shade, until it is removed.
+    let stored = true
+    ln.getPending.mockImplementation(() => Promise.resolve({ notifications: stored ? [{ id: OVERDUE_ID }] : [] }))
+    ln.removeDeliveredNotificationsById.mockImplementation(({ ids }: { ids: number[] }) => {
+      if (ids.includes(OVERDUE_ID)) stored = false
+      return Promise.resolve()
+    })
+    const { n } = await load()
+    await n.syncNapNotifications(true, [daily], [OVERDUE_ID])
+    await n.syncNapNotifications(false, [])
+    await n.syncNapNotifications(true, [daily], [OVERDUE_ID])
+    expect(lastIds()).toEqual([OVERDUE_ID])
+    const dismissed = ln.removeDeliveredNotificationsById.mock.calls.flatMap(([arg]) => (arg as { ids: number[] }).ids)
+    expect(dismissed.every((id) => id === OVERDUE_ID)).toBe(true)
+  })
+
+  it('in hide, a rescheduled reminder carries no reminder text, in extra or anywhere', async () => {    mode = 'hide'
+    const { n } = await load()
+    await n.syncNapNotifications(true, [reminder(FUTURE_ID)], [OVERDUE_ID])
+    const text = JSON.stringify(scheduledPayloads())
+    expect(text).not.toContain(ALERT_TEXT)
+    expect(text).not.toContain(BABY)
+    expect(scheduledPayloads()[0].notifications[0].extra).toEqual({ lockScreen: 'hide' })
   })
 })
 
@@ -241,6 +376,44 @@ describe('queue and retry', () => {
     expect(looser).not.toContain(199)
   })
 
+  it('a repeating alert is scheduled on its weekday, hour and minute instead of a fixed time', async () => {
+    const { n } = await load()
+    const daily: NapAlert = { ...alert(1), kind: 'reminder', repeat: { hour: 8, minute: 30 } }
+    const weekly: NapAlert = { ...alert(2), kind: 'reminder', repeat: { weekday: 2, hour: 7, minute: 5 } }
+    await n.syncNapNotifications(true, [daily, weekly, alert(3)])
+    const sent = scheduledPayloads().at(-1)?.notifications ?? []
+    expect(sent[0].schedule).toEqual({ on: { hour: 8, minute: 30, second: 0 }, allowWhileIdle: true })
+    expect(sent[1].schedule).toEqual({ on: { weekday: 2, hour: 7, minute: 5, second: 0 }, allowWhileIdle: true })
+    expect(sent[2].schedule).toEqual({ at: new Date(alert(3).at), allowWhileIdle: true })
+  })
+
+  it('a repeating alert is not rescheduled when only its next time moves on', async () => {
+    const { n } = await load()
+    const daily: NapAlert = { ...alert(1), kind: 'reminder', repeat: { hour: 8, minute: 30 } }
+    await n.syncNapNotifications(true, [daily])
+    await n.syncNapNotifications(true, [{ ...daily, at: daily.at + 86_400_000 }])
+    expect(ln.schedule).toHaveBeenCalledTimes(1)
+    await n.syncNapNotifications(true, [{ ...daily, repeat: { hour: 9, minute: 0 } }])
+    expect(ln.schedule).toHaveBeenCalledTimes(2)
+  })
+
+  it('a reschedule keeps a repeating alert whose next time has passed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const { n } = await load()
+      const now = Date.now()
+      const daily: NapAlert = { ...alert(1), at: now + 1000, kind: 'reminder', repeat: { hour: 8, minute: 30 } }
+      await n.syncNapNotifications(true, [daily])
+      ln.schedule.mockClear()
+      vi.setSystemTime(now + 5000)
+      mode = 'hide'
+      await n.rescheduleForLockScreen(true)
+      expect(lastIds()).toEqual([1])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a notifyNow before the first sync survives it', async () => {
     const { n } = await load()
     await n.notifyNow('t', 'b')
@@ -249,5 +422,108 @@ describe('queue and retry', () => {
     await n.syncNapNotifications(true, [alert(1)])
     const cancelled = ln.cancel.mock.calls.flatMap(([a]) => a.notifications.map((x: { id: number }) => x.id))
     expect(cancelled).not.toContain(nowId)
+  })
+})
+
+describe('cancel paths for reminders', () => {
+  const FIRST = 300_000
+  const SECOND = 300_008
+  const ORPHAN = 300_150
+  const LAST_REMINDER_ID = 300_159
+  const ONE_OFF_ID = 5001
+  const LATER_MS = 60_000
+  const reminder = (id: number, at = FUTURE + id): NapAlert => ({ id, at, title: `${BABY}: reminder`, body: ALERT_TEXT, kind: 'reminder' })
+  const daily = (id: number, weekday?: number): NapAlert => ({ ...reminder(id), repeat: { weekday, hour: 9, minute: 0 } })
+  const cancelled = () => ln.cancel.mock.calls.flatMap(([arg]) => (arg as { notifications: { id: number }[] }).notifications.map((x) => x.id))
+
+  /** Like the plugin: schedule adds a record, cancel removes it, and a fired record stays until cancelled. */
+  function pluginPending(initial: readonly number[]): void {
+    const pending = new Set(initial)
+    ln.getPending.mockImplementation(() => Promise.resolve({ notifications: [...pending].map((id) => ({ id })) }))
+    ln.schedule.mockImplementation(({ notifications }: { notifications: { id: number }[] }) => {
+      for (const { id } of notifications) pending.add(id)
+      return Promise.resolve()
+    })
+    ln.cancel.mockImplementation(({ notifications }: { notifications: { id: number }[] }) => {
+      for (const { id } of notifications) pending.delete(id)
+      return Promise.resolve()
+    })
+  }
+
+  it('disabling one reminder cancels its id; the reminders switch off cancels all', async () => {
+    pluginPending([])
+    const { n } = await load()
+    await n.syncNapNotifications(true, [reminder(FIRST), reminder(SECOND)])
+    await n.syncNapNotifications(true, [reminder(SECOND)])
+    expect(cancelled()).toContain(FIRST)
+    expect(cancelled()).not.toContain(SECOND)
+    await n.syncNapNotifications(false, [reminder(SECOND)])
+    expect(cancelled()).toContain(SECOND)
+  })
+
+  it('deleting a reminder cancels its ids at once', async () => {
+    pluginPending([])
+    const { n } = await load()
+    await n.syncNapNotifications(true, [reminder(FIRST)])
+    await n.cancelReminderIds([FIRST])
+    expect(cancelled()).toContain(FIRST)
+  })
+
+  it('editing the time cancels and schedules the id again with the new time', async () => {
+    pluginPending([])
+    const { n } = await load()
+    await n.syncNapNotifications(true, [reminder(FIRST)])
+    await n.syncNapNotifications(true, [reminder(FIRST, FUTURE + LATER_MS)])
+    expect(cancelled()).toContain(FIRST)
+    expect(lastIds()).toEqual([FIRST])
+  })
+
+  it('editing the days cancels the removed weekday ids and keeps the others', async () => {
+    pluginPending([])
+    const { n } = await load()
+    await n.syncNapNotifications(true, [daily(FIRST, 2), daily(FIRST + 1, 3), daily(FIRST + 2, 4)])
+    await n.syncNapNotifications(true, [daily(FIRST, 2)])
+    expect(cancelled()).toEqual(expect.arrayContaining([FIRST + 1, FIRST + 2]))
+    expect(cancelled()).not.toContain(FIRST)
+  })
+
+  it.each([ANDROID, IOS])('on %s the first sync cancels orphan pending reminder ids, but no one-off', async (platform) => {
+    env.platform = platform
+    pluginPending([FIRST, ORPHAN, LAST_REMINDER_ID, ONE_OFF_ID])
+    const { n } = await load()
+    await n.syncNapNotifications(true, [reminder(FIRST)])
+    expect(cancelled()).toEqual(expect.arrayContaining([ORPHAN, LAST_REMINDER_ID]))
+    expect(cancelled()).not.toContain(ONE_OFF_ID)
+    expect(lastIds()).toEqual([FIRST])
+  })
+
+  it('a lock screen change schedules the repeats again under the new choice', async () => {
+    pluginPending([])
+    const { n } = await load()
+    await n.syncNapNotifications(true, [daily(FIRST)])
+    mode = 'hide'
+    await n.rescheduleForLockScreen(true)
+    const last = scheduledPayloads().at(-1)?.notifications[0]
+    expect(last?.id).toBe(FIRST)
+    expect(last?.schedule.on).toBeDefined()
+    expect(last?.body).not.toContain(ALERT_TEXT)
+  })
+
+  it('denied permission schedules nothing', async () => {
+    pluginPending([])
+    ln.checkPermissions.mockResolvedValue({ display: 'denied' })
+    const { n } = await load()
+    await n.syncNapNotifications(true, [reminder(FIRST), daily(SECOND)])
+    expect(ln.schedule).not.toHaveBeenCalled()
+  })
+
+  it('cancelAllNotifications (delete all data) clears every reminder id', async () => {
+    pluginPending([])
+    const { n } = await load()
+    await n.syncNapNotifications(true, [reminder(FIRST), daily(SECOND)])
+    await n.cancelAllNotifications()
+    expect(cancelled()).toEqual(expect.arrayContaining([FIRST, SECOND]))
+    expect((await ln.getPending()).notifications).toEqual([])
+    expect(ln.removeAllDeliveredNotifications).toHaveBeenCalled()
   })
 })
