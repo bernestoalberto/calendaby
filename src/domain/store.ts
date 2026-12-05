@@ -12,6 +12,8 @@ import type { SleepNeed } from './sleepGoal'
 import { vaccineId, vaccineProblem, type VaccineType } from './vaccines'
 import type { Milestone } from '../knowledge/milestones'
 import { LockScreenChoiceRowSchema, type LockScreenChoice, type LockScreenChoiceDbRow } from '../notifications.model'
+import { parseCheckupSchedule } from '../knowledge/checkups'
+import type { CheckupSchedule, Region } from '../knowledge/checkups.model'
 import { GuideSchema, type Guide } from '../knowledge/guidance.model'
 import { RedFlagSchema, type RedFlag, type RedFlagDbRow } from '../knowledge/red-flags.model'
 import { DEFAULT_LISTS, OPTION_LISTS, optionProblem, type ListId } from './options'
@@ -77,7 +79,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 25
+const SCHEMA_VERSION = 26
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -331,6 +333,22 @@ const MIGRATIONS: Record<number, string[]> = {
       sort INTEGER NOT NULL
     )`,
   ],
+  26: [
+    `CREATE TABLE IF NOT EXISTS checkup_schedule (
+      region TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      note TEXT NOT NULL,
+      sources TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS checkup_visit (
+      id TEXT PRIMARY KEY,
+      region TEXT NOT NULL,
+      at_weeks REAL NOT NULL,
+      label TEXT NOT NULL,
+      vaccines TEXT NOT NULL,
+      sort INTEGER NOT NULL
+    )`,
+  ],
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
@@ -350,6 +368,8 @@ const LIST_MILESTONES_SQL = 'SELECT id, age_months AS ageMonths, area, text, sor
 const LIST_GROWTH_REFERENCE_SQL = 'SELECT sex, kind, month, l, m, s FROM growth_reference ORDER BY sex, kind, month'
 const LIST_RED_FLAGS_SQL = 'SELECT id, urgency, from_weeks AS fromWeeks, to_weeks AS toWeeks, patterns, say, source, sort FROM red_flag ORDER BY sort, id'
 const LIST_GUIDANCE_SQL = 'SELECT topic, from_weeks AS "from", to_weeks AS "to", text, source FROM guidance_entry ORDER BY sort, id'
+const GET_CHECKUP_SCHEDULE_SQL = 'SELECT name, note, sources FROM checkup_schedule WHERE region = ?'
+const LIST_CHECKUP_VISITS_SQL = 'SELECT at_weeks AS at, label, vaccines FROM checkup_visit WHERE region = ? ORDER BY sort, id'
 
 /** A stored event body, or undefined when it is not JSON or not a known event. */
 function parseEventBody(body: string): BabyEvent | undefined {
@@ -834,6 +854,12 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
       const parsed = GuideSchema.safeParse(r)
       return parsed.success ? [parsed.data] : []
     })
+  }
+
+  async listCheckupSchedule(region: Region = 'us'): Promise<CheckupSchedule> {
+    const [head] = await this.db.query<{ name: string; note: string; sources: string }>(GET_CHECKUP_SCHEDULE_SQL, [region])
+    const visitRows = head ? await this.db.query<{ at: number; label: string; vaccines: string }>(LIST_CHECKUP_VISITS_SQL, [region]) : []
+    return parseCheckupSchedule(head, visitRows, region)
   }
 
   /** Drops every table and the schema version, so the next open starts like a fresh install with only the seeds. */

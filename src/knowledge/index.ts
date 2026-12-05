@@ -1,4 +1,5 @@
-import { CHECKUPS, nextCheckups, type Region } from './checkups.js'
+import { CHECKUPS, nextCheckups } from './checkups.js'
+import type { CheckupSchedule, Region } from './checkups.model.js'
 import { GAPS, GUIDES, TOPICS, type GapTopic } from './guidance.js'
 import type { Guide } from './guidance.model.js'
 import { DOSING_REPLY } from './red-flags.js'
@@ -27,9 +28,8 @@ const inBand = (age: number | undefined, from: number, to: number) =>
 type Raw = { text: string; source: SourceId }
 type Picked = { raw: Raw[]; note?: string }
 
-function checkupFacts(ageWeeks: number | undefined, region: Region): Picked {
-  const schedule = CHECKUPS[region]
-  const visits = ageWeeks === undefined ? schedule.visits : nextCheckups(ageWeeks, region, 3)
+function checkupFacts(ageWeeks: number | undefined, region: Region, schedule: CheckupSchedule): Picked {
+  const visits = ageWeeks === undefined ? schedule.visits : nextCheckups(ageWeeks, region, 3, schedule)
   const raw = visits.map((v) => {
     const shots = v.vaccines.length ? ` Vaccines usually offered: ${v.vaccines.join('; ')}.` : ''
     return { text: `${v.label} checkup.${shots}`, source: v.vaccines.length ? 'cdcVaccines' : 'medlineWellChild' } satisfies Raw
@@ -37,10 +37,17 @@ function checkupFacts(ageWeeks: number | undefined, region: Region): Picked {
   return { raw, note: schedule.note }
 }
 
-function pickFacts(topic: Topic, ageWeeks: number | undefined, region: Region, redFlags: readonly RedFlag[], guides: readonly Guide[]): Picked {
+function pickFacts(
+  topic: Topic,
+  ageWeeks: number | undefined,
+  region: Region,
+  redFlags: readonly RedFlag[],
+  guides: readonly Guide[],
+  schedule: CheckupSchedule,
+): Picked {
   if (topic === 'wake-windows' || topic === 'leaps') return { raw: [], note: GAPS[topic satisfies GapTopic] }
   if (topic === 'medicine') return { raw: [{ text: DOSING_REPLY, source: 'medlineFever' }] }
-  if (topic === 'checkups') return checkupFacts(ageWeeks, region)
+  if (topic === 'checkups') return checkupFacts(ageWeeks, region, schedule)
   if (topic === 'red-flags') {
     return { raw: redFlags.filter((f) => inBand(ageWeeks, f.from, f.to)).map((f) => ({ text: f.say, source: f.source })) }
   }
@@ -54,8 +61,9 @@ export function guide(
   region: Region = 'us',
   redFlags: readonly RedFlag[] = [],
   guides: readonly Guide[] = GUIDES,
+  schedule: CheckupSchedule = CHECKUPS[region],
 ): Answer {
-  const { raw, note: found } = pickFacts(topic, ageWeeks, region, redFlags, guides)
+  const { raw, note: found } = pickFacts(topic, ageWeeks, region, redFlags, guides, schedule)
   const note = !raw.length && !found ? 'No vetted guidance for this topic at this age. Suggest asking the pediatrician.' : found
 
   const ids: SourceId[] = []

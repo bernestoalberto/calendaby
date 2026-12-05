@@ -93,6 +93,21 @@ describe('SqliteEventStore', () => {
     expect(reloaded[0]?.text).toBe('Updated guidance')
   })
 
+  it('plants the checkup schedule once, keeps stored edits, and skips corrupted rows', async () => {
+    const db = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(db)
+    const schedule = await store.listCheckupSchedule()
+    expect(schedule.name).toBe('United States')
+    expect(schedule.visits.length).toBeGreaterThan(10)
+    expect(schedule.visits[0]).toMatchObject({ at: 0, label: 'Birth' })
+
+    await db.exec("UPDATE checkup_visit SET label = 'Birth checkup' WHERE id = 'us-1'")
+    const again = await SqliteEventStore.open(db)
+    const reloaded = await again.listCheckupSchedule()
+    expect(reloaded.visits).toHaveLength(schedule.visits.length)
+    expect(reloaded.visits[0]?.label).toBe('Birth checkup')
+  })
+
   it('upgrades a v18 phone to three lock screen choices with show as the default, other settings unchanged', async () => {
     const db = new NodeSqlDriver()
     const first = await SqliteEventStore.open(db)

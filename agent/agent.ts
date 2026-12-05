@@ -345,26 +345,27 @@ export async function runAgent(
     inputSchema: z.object({}),
     execute: () => milestoneReport(DEFAULT_MILESTONES, req.marks ?? [], wholeMonths(req.birth, Date.parse(req.now))),
   })
+  const ageWeeks = weeksOld(req.birth, Date.parse(req.now))
+  const redFlags = db.listRedFlags()
+  const guides = db.listGuidance()
+  const checkupSchedule = db.listCheckupSchedule()
   const getVaccines = tool({
     description:
       "The baby's vaccination record (vaccine, dose number and date) and what the CDC schedule lists for the baby's age, with how many doses of each are recorded. It reports the record and the schedule; it does not say what is due. If a vaccine is not in the record, say it has not been recorded.",
     inputSchema: z.object({}),
-    execute: () => vaccineReport(req.vaccines ?? [], weeksOld(req.birth, Date.parse(req.now)), (ms) => localTime(ms, req.now).slice(0, 10)),
+    execute: () => vaccineReport(req.vaccines ?? [], ageWeeks, (ms) => localTime(ms, req.now).slice(0, 10), checkupSchedule),
   })
   const publishInsights = tool({
     description: `Publish the insight cards. Each card: topic, title, body and sources (ids from: ${SOURCE_IDS.join(', ')}).`,
     inputSchema: ModelInsights,
     execute: (input) => session.publishInsights(input),
   })
-  const ageWeeks = weeksOld(req.birth, Date.parse(req.now))
-  const redFlags = db.listRedFlags()
-  const guides = db.listGuidance()
   const pediatricGuide = tool({
     description:
       'Vetted pediatric guidance (CDC, NIH, WHO, MedlinePlus) for one topic, filtered to the baby age. ' +
       'Returns facts with numbered citations, the sources, and a note when there is no vetted guidance.',
     inputSchema: z.object({ topic: z.enum(TOPIC_NAMES) }),
-    execute: ({ topic }) => guide(topic, ageWeeks, 'us', redFlags, guides),
+    execute: ({ topic }) => guide(topic, ageWeeks, 'us', redFlags, guides, checkupSchedule),
   })
   const appGuide = tool({
     description:

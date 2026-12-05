@@ -6,7 +6,7 @@ import { SqliteEventStore } from './store'
 
 const PREVIOUS_VERSION = 19
 const REMINDER_VERSION = 20
-const CURRENT_VERSION = 25
+const CURRENT_VERSION = 26
 const SLOT_A = 0
 const SLOT_B = 3
 const CORRUPT_SLOT = 7

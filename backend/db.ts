@@ -1,6 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { Appointment } from '../src/domain/appointments.js'
 import { BabyEvent } from '../src/domain/events.js'
+import { CHECKUPS, parseCheckupSchedule } from '../src/knowledge/checkups.js'
+import type { CheckupSchedule, Region } from '../src/knowledge/checkups.model.js'
 import { GUIDES } from '../src/knowledge/guidance.js'
 import { GuideSchema, type Guide } from '../src/knowledge/guidance.model.js'
 import { RedFlagSchema, type RedFlag } from '../src/knowledge/red-flags.model.js'
@@ -38,6 +40,16 @@ const INSERT_GUIDANCE_SQL =
   'insert or ignore into guidance_entry (id, topic, from_weeks, to_weeks, text, source, sort) values (?, ?, ?, ?, ?, ?, ?)'
 const LIST_GUIDANCE_SQL =
   'select topic, from_weeks as "from", to_weeks as "to", text, source from guidance_entry order by sort, id'
+const CREATE_CHECKUP_SCHEDULE_SQL =
+  'create table if not exists checkup_schedule (region text primary key, name text not null, note text not null, sources text not null)'
+const INSERT_CHECKUP_SCHEDULE_SQL =
+  'insert or ignore into checkup_schedule (region, name, note, sources) values (?, ?, ?, ?)'
+const GET_CHECKUP_SCHEDULE_SQL = 'select name, note, sources from checkup_schedule where region = ?'
+const CREATE_CHECKUP_VISIT_SQL =
+  'create table if not exists checkup_visit (id text primary key, region text not null, at_weeks real not null, label text not null, vaccines text not null, sort integer not null)'
+const INSERT_CHECKUP_VISIT_SQL =
+  'insert or ignore into checkup_visit (id, region, at_weeks, label, vaccines, sort) values (?, ?, ?, ?, ?, ?)'
+const LIST_CHECKUP_VISITS_SQL = 'select at_weeks as at, label, vaccines from checkup_visit where region = ? order by sort, id'
 
 function parseRedFlagRow(row: Record<string, unknown>): RedFlag | undefined {
   let patterns: unknown
@@ -109,6 +121,9 @@ function memoryDb() {
     listGuidance(): Guide[] {
       return [...GUIDES]
     },
+    listCheckupSchedule(region: Region = 'us'): CheckupSchedule {
+      return CHECKUPS[region]
+    },
   }
 }
 
@@ -135,6 +150,18 @@ export function openDb(path: string = process.env.DB_PATH || (process.env.VERCEL
     insertGuidance.run(`g-${i + 1}`, g.topic, g.from, g.to, g.text, g.source, (i + 1) * 10)
   })
   const listGuidanceStmt = db.prepare(LIST_GUIDANCE_SQL)
+  db.exec(CREATE_CHECKUP_SCHEDULE_SQL)
+  db.exec(CREATE_CHECKUP_VISIT_SQL)
+  const insertSchedule = db.prepare(INSERT_CHECKUP_SCHEDULE_SQL)
+  const insertVisit = db.prepare(INSERT_CHECKUP_VISIT_SQL)
+  for (const [region, schedule] of Object.entries(CHECKUPS)) {
+    insertSchedule.run(region, schedule.name, schedule.note, JSON.stringify(schedule.sources))
+    schedule.visits.forEach((v, i) => {
+      insertVisit.run(`${region}-${i + 1}`, region, v.at, v.label, JSON.stringify(v.vaccines), (i + 1) * 10)
+    })
+  }
+  const getScheduleStmt = db.prepare(GET_CHECKUP_SCHEDULE_SQL)
+  const listVisitsStmt = db.prepare(LIST_CHECKUP_VISITS_SQL)
   const putAppt = db.prepare(INSERT_APPOINTMENT_SQL)
   const userAppts = db.prepare(USER_APPOINTMENTS_SQL)
   const oneAppt = db.prepare(ONE_APPOINTMENT_SQL)
@@ -184,6 +211,11 @@ export function openDb(path: string = process.env.DB_PATH || (process.env.VERCEL
         const parsed = GuideSchema.safeParse(row)
         return parsed.success ? [parsed.data] : []
       })
+    },
+    listCheckupSchedule(region: Region = 'us'): CheckupSchedule {
+      const head = getScheduleStmt.get(region) as { name: string; note: string; sources: string } | undefined
+      const visits = head ? (listVisitsStmt.all(region) as Array<{ at: number; label: string; vaccines: string }>) : []
+      return parseCheckupSchedule(head, visits, region)
     },
   }
 }
