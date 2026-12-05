@@ -1,10 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { activityLabel } from '../domain/activities'
-import { activityDays } from '../domain/activity'
+import { activityDays, trackerDays } from '../domain/activity'
+import type { TrackerDay } from '../domain/activity.model'
 import { formatMinutes } from '../domain/summary'
 import { DEFAULT_TIMING_CONFIG } from '../domain/timingConfig'
 import type { TrackerDef } from '../domain/trackerStore.model'
-import { Badge } from './controls'
+import { Badge, Segmented } from './controls'
 import { FaceIcon, PencilIcon } from './icons'
 import { clock, eventDetail, eventHeading } from './kinds'
 import type { ActivityProps } from './activity.model'
@@ -105,6 +106,147 @@ function RecentActivityRow({ e, types, onEdit }: Readonly<{ e: ActivityProps['ev
   )
 }
 
+function formatGoalValue(value: number, measure: TrackerDef['measure'], unit: string): string {
+  if (measure === 'minutes') return formatMinutes(value)
+  return unit ? `${value} ${unit}` : String(value)
+}
+
+function CustomGoalCards({
+  trackers,
+  events,
+  now,
+}: Readonly<{
+  trackers: readonly TrackerDef[]
+  events: ActivityProps['events']
+  now: number
+}>) {
+  const withGoal = trackers.filter((t) => t.id !== 'tummy' && t.state === 'active' && t.goal !== null && t.goal > 0 && (t.measure === 'minutes' || t.measure === 'count'))
+  return (
+    <>
+      {withGoal.map((t) => {
+        const goal = t.goal ?? 1
+        const today = trackerDays(events, t, 1, now)[0]?.value ?? 0
+        const goalUnit = t.measure === 'minutes' ? 'min' : t.unit
+        const goalText = goalUnit ? `${goal} ${goalUnit}` : String(goal)
+        return (
+          <section key={t.id} className="card">
+            <div className="card-head">
+              <h3>{t.label} today</h3>
+              {today >= goal && <Badge tone="sage">Goal met</Badge>}
+            </div>
+            <div className="goal-row">
+              <span>
+                <b>{formatGoalValue(today, t.measure, t.unit)}</b> / {goalText} goal
+              </span>
+            </div>
+            <progress className="progress" aria-label={`${t.label} toward the daily goal`} max={goal} value={Math.min(today, goal)} />
+          </section>
+        )
+      })}
+    </>
+  )
+}
+
+function formatDayValue(d: TrackerDay, measure: TrackerDef['measure']): string {
+  if (measure === 'done') return d.count > 0 ? 'Done' : '–'
+  if (d.count === 0 && measure === 'number') return '–'
+  if (measure === 'minutes') return d.value > 0 ? `${d.value}m` : '0'
+  return String(d.value)
+}
+
+function weekBadgeText(tDays: readonly TrackerDay[], tracker: TrackerDef): string {
+  if (tracker.measure === 'done') {
+    const doneDays = tDays.filter((d) => d.count > 0).length
+    return `${doneDays}/${tDays.length} days`
+  }
+  if (tracker.measure === 'number') {
+    const latest = [...tDays].reverse().find((d) => d.count > 0)
+    if (!latest) return 'No readings'
+    const unit = latest.unit ? ` ${latest.unit}` : ''
+    return `Latest: ${latest.value}${unit}`
+  }
+  const total = tDays.reduce((sum, d) => sum + d.value, 0)
+  if (tracker.measure === 'minutes') return `${formatMinutes(total)} total`
+  const unit = tracker.unit ? ` ${tracker.unit}` : ''
+  return `${total}${unit} total`
+}
+
+function WeeklyHistoryCard({
+  events,
+  historyDays,
+  now,
+  days,
+  typesToday,
+  todayByType,
+  trackers,
+}: Readonly<{
+  events: ActivityProps['events']
+  historyDays: number
+  now: number
+  days: ReturnType<typeof activityDays>
+  typesToday: ActivityProps['types']
+  todayByType: Readonly<Record<string, number>>
+  trackers: readonly TrackerDef[]
+}>) {
+  const [selectedId, setSelectedId] = useState('all')
+  const activeTrackers = trackers.filter((t) => t.state === 'active')
+  const selected = activeTrackers.find((t) => t.id === selectedId)
+
+  const tDays = selected ? trackerDays(events, selected, historyDays, now) : []
+
+  const bars = selected
+    ? tDays.map((d) => ({ day: d.day, value: d.value, text: formatDayValue(d, selected.measure) }))
+    : days.map((d) => ({ day: d.day, value: d.totalMin, text: d.totalMin > 0 ? `${d.totalMin}m` : '0' }))
+
+  const maxDay = Math.max(1, ...bars.map((b) => b.value))
+  const weekTotalMin = days.reduce((sum, d) => sum + d.totalMin, 0)
+  const badgeText = selected ? weekBadgeText(tDays, selected) : `${formatMinutes(weekTotalMin)} total`
+  const summaryLabel = bars
+    .map((b) => `${new Date(b.day).toLocaleDateString([], { weekday: 'short' })}: ${b.text}`)
+    .join(', ')
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h3>This week</h3>
+        <Badge tone="lilac">{badgeText}</Badge>
+      </div>
+      {activeTrackers.length > 0 && (
+        <div className="tab-scroll">
+          <Segmented
+            variant="pills"
+            label="Tracker history"
+            options={[{ value: 'all', label: 'All minutes' }, ...activeTrackers.map((t) => ({ value: t.id, label: t.label }))]}
+            value={selected ? selected.id : 'all'}
+            onChange={setSelectedId}
+          />
+        </div>
+      )}
+      <div className="bars" role="img" aria-label={`${selected ? selected.label : 'Active minutes'} for the last ${historyDays} days: ${summaryLabel}`}>
+        {bars.map((b) => (
+          <div key={b.day} className="bar-col">
+            <span className="bar-value">{b.text}</span>
+            <div className="bar" style={{ height: `${(b.value / maxDay) * 100}%` }}>
+              <span className="bar-night" style={{ flexGrow: 1 }} />
+            </div>
+            <span className="bar-label">{new Date(b.day).toLocaleDateString([], { weekday: 'narrow' })}</span>
+          </div>
+        ))}
+      </div>
+      {!selected && typesToday.length > 0 && (
+        <div className="kpis">
+          {typesToday.map((t) => (
+            <div key={t.id}>
+              <small>{t.label}</small>
+              <b>{formatMinutes(todayByType[t.id])}</b>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 export function Activity({ baby, events, now, types, trackers, quickMinutes, goalMin, timing, onGoal, onLog, onEdit, onManageTrackers }: Readonly<ActivityProps>) {
   const historyDays = timing?.activityHistoryDays ?? DEFAULT_TIMING_CONFIG.activityHistoryDays
   const recentCount = timing?.activityRecentCount ?? DEFAULT_TIMING_CONFIG.activityRecentCount
@@ -112,10 +254,9 @@ export function Activity({ baby, events, now, types, trackers, quickMinutes, goa
   const todayByType = days.at(-1)?.byType ?? NO_MINUTES
   const tummy = todayByType.tummy ?? 0
   const progressMax = Math.max(1, goalMin)
-  const week = days.reduce((sum, d) => sum + d.totalMin, 0)
-  const maxDay = Math.max(1, ...days.map((d) => d.totalMin))
   const recent = useMemo(() => events.filter((e) => e.kind === 'activity' || e.kind === 'track').slice(-recentCount).reverse(), [events, recentCount])
   const typesToday = types.filter((t) => t.id in todayByType)
+  const activeTrackers = trackers ?? []
   const quickRows = trackers
     ? trackers.filter((t) => t.state === 'active')
     : types.map((t) => ({ id: t.id, label: t.label, measure: 'minutes' as const, unit: '', quick: [] as number[] }))
@@ -152,6 +293,8 @@ export function Activity({ baby, events, now, types, trackers, quickMinutes, goa
         <p className="muted small">Your own target. Ask your pediatrician what is right for {baby}'s age.</p>
       </section>
 
+      <CustomGoalCards trackers={activeTrackers} events={events} now={now} />
+
       <section className="card">
         <div className="card-head">
           <h3>Log now</h3>
@@ -168,32 +311,15 @@ export function Activity({ baby, events, now, types, trackers, quickMinutes, goa
         ))}
       </section>
 
-      <section className="card">
-        <div className="card-head">
-          <h3>This week</h3>
-          <Badge tone="lilac">{formatMinutes(week)} total</Badge>
-        </div>
-        <div className="bars" role="img" aria-label="Active minutes per day for the last 7 days">
-          {days.map((d) => (
-            <div key={d.day} className="bar-col">
-              <div className="bar" style={{ height: `${(d.totalMin / maxDay) * 100}%` }}>
-                <span className="bar-night" style={{ flexGrow: 1 }} />
-              </div>
-              <span className="bar-label">{new Date(d.day).toLocaleDateString([], { weekday: 'narrow' })}</span>
-            </div>
-          ))}
-        </div>
-        {typesToday.length > 0 && (
-          <div className="kpis">
-            {typesToday.map((t) => (
-              <div key={t.id}>
-                <small>{t.label}</small>
-                <b>{formatMinutes(todayByType[t.id])}</b>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      <WeeklyHistoryCard
+        events={events}
+        historyDays={historyDays}
+        now={now}
+        days={days}
+        typesToday={typesToday}
+        todayByType={todayByType}
+        trackers={activeTrackers}
+      />
 
       <section className="card">
         <div className="card-head">

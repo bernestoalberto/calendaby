@@ -1,13 +1,7 @@
+import type { ActivityDay, TrackerDay } from './activity.model.js'
 import { eachDay } from './analytics.js'
 import type { BabyEvent } from './events.js'
-
-interface ActivityDay {
-  day: number // local midnight, epoch ms
-  /** Minutes per activity type id; a type logged without a duration shows 0. */
-  byType: Record<string, number>
-  totalMin: number
-  sessions: number
-}
+import type { TrackerDef } from './trackerStore.model.js'
 
 /** Activity minutes for each of the last `days` days, oldest first. Pumping is not an activity. */
 export function activityDays(events: BabyEvent[], days: number, now: number): ActivityDay[] {
@@ -21,4 +15,58 @@ export function activityDays(events: BabyEvent[], days: number, now: number): Ac
     }
     return entry
   })
+}
+
+function summarizeMinutesDay(
+  day: number,
+  next: number,
+  events: readonly BabyEvent[],
+  tracker: Pick<TrackerDef, 'id' | 'unit'>,
+): TrackerDay {
+  let value = 0
+  let count = 0
+  for (const e of events) {
+    if (e.kind !== 'activity' || e.type !== tracker.id || e.at < day || e.at >= next) continue
+    value += e.durationMin ?? 0
+    count++
+  }
+  return { day, value, count, unit: tracker.unit || 'min' }
+}
+
+function summarizeTrackDay(
+  day: number,
+  next: number,
+  events: readonly BabyEvent[],
+  tracker: Pick<TrackerDef, 'id' | 'measure' | 'unit'>,
+): TrackerDay {
+  let value = 0
+  let count = 0
+  let latestAt = -Infinity
+  let unit = tracker.unit
+  for (const e of events) {
+    if (e.kind !== 'track' || e.trackerId !== tracker.id || e.at < day || e.at >= next) continue
+    count++
+    if (tracker.measure === 'count') value += e.value
+    else if (tracker.measure === 'done') value = 1
+    if (e.at >= latestAt) {
+      latestAt = e.at
+      if (tracker.measure === 'number') value = e.value
+      if (e.unit !== undefined) unit = e.unit
+    }
+  }
+  return { day, value, count, unit }
+}
+
+/** Per-day totals (minutes, count), done flag (0/1), or latest reading (number) for one tracker, oldest first. */
+export function trackerDays(
+  events: readonly BabyEvent[],
+  tracker: Pick<TrackerDef, 'id' | 'measure' | 'unit'>,
+  days: number,
+  now: number,
+): TrackerDay[] {
+  const summarize =
+    tracker.measure === 'minutes'
+      ? (day: number, next: number) => summarizeMinutesDay(day, next, events, tracker)
+      : (day: number, next: number) => summarizeTrackDay(day, next, events, tracker)
+  return eachDay(days, now, summarize)
 }
