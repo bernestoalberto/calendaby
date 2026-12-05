@@ -20,6 +20,9 @@
     - Merge consecutive `.push(...)` calls on the same array into one call (`S7778`).
     - Use opposite comparison operators (`<=`, `>=`) instead of negating (`!(x > 0)`) (`S1940`).
     - Never combine `?:` with a type that already includes `undefined` (e.g. `prop?: Props['optionalProp']`) (`S4782`).
+    - Mark React component props as `Readonly<Props>` (`S6759`).
+    - Use `<output>` instead of `role="status"` (`S6819`).
+    - Make JSX spacing explicit (`{' '}`) after inline elements like `</span>` (`S6772`).
     - Never use deprecated APIs (`S1874`), e.g. `React.FormEvent` or `z.number().finite()` in Zod v4.
 
 ## Nine working rules

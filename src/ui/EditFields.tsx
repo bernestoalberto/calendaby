@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { activityLabel, type ActivityType } from '../domain/activities'
 import type { BabyEvent } from '../domain/events'
 import { bodyUnits } from '../domain/growth'
+import { useChoices } from './choicesContext'
 import type { EditForm } from './editDrafts'
 import { MeasureFields } from './MeasureFields'
 import type { Unit } from './time'
@@ -37,12 +38,9 @@ function Select({ label, value, onChange, options }: Readonly<{ label: string; v
   )
 }
 
-const SIDES: [string, string][] = [
-  ['', 'Not set'],
-  ['left', 'Left'],
-  ['right', 'Right'],
-  ['both', 'Both'],
-]
+function useSideOptions(): [string, string][] {
+  return [['', 'Not set'], ...useChoices('side').map((c): [string, string] => [c.value, c.label])]
+}
 
 function BottleFields({ form, set }: Readonly<Props>) {
   return (
@@ -60,9 +58,10 @@ function BottleFields({ form, set }: Readonly<Props>) {
 }
 
 function BreastFields({ form, set }: Readonly<Props>) {
+  const sides = useSideOptions()
   return (
     <>
-      <Select label="Side" value={form.side} onChange={(side) => set({ side })} options={SIDES} />
+      <Select label="Side" value={form.side} onChange={(side) => set({ side })} options={sides} />
       <TextField label="Left minutes" inputMode="numeric" value={form.leftMin} onChange={(leftMin) => set({ leftMin })} />
       <TextField label="Right minutes" inputMode="numeric" value={form.rightMin} onChange={(rightMin) => set({ rightMin })} />
     </>
@@ -128,10 +127,11 @@ function ActivityFields({ form, set, types }: Readonly<Props>) {
 }
 
 function PumpFields({ form, set, unit }: Readonly<Props>) {
+  const sides = useSideOptions()
   return (
     <>
       <TextField label={`Amount (${unit})`} inputMode="decimal" value={form.pumpAmount} onChange={(pumpAmount) => set({ pumpAmount })} />
-      <Select label="Side" value={form.pumpSide} onChange={(pumpSide) => set({ pumpSide })} options={SIDES} />
+      <Select label="Side" value={form.pumpSide} onChange={(pumpSide) => set({ pumpSide })} options={sides} />
       <TextField label="Minutes" inputMode="numeric" value={form.minutes} onChange={(minutes) => set({ minutes })} />
     </>
   )

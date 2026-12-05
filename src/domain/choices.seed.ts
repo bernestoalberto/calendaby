@@ -18,3 +18,24 @@ export const DEFAULT_UI_CHOICES: readonly UiChoiceSeedRow[] = [
   { grp: 'mapScale', value: '18', label: '6p', hint: '', icon: '', features: '', sort: 40 },
   { grp: 'mapScale', value: '24', label: '12a', hint: '', icon: '', features: '', sort: 50 },
 ]
+
+/** Batch 2 (`uiChoices-v2` seed): Appearance, Diaper contents, Side, and Analytics ranges. */
+export const UI_CHOICES_V2: readonly UiChoiceSeedRow[] = [
+  { grp: 'appearanceBackground', value: 'gingham', label: 'Gingham', hint: '', icon: '', features: '', sort: 10 },
+  { grp: 'appearanceBackground', value: 'plain', label: 'Plain', hint: '', icon: '', features: '', sort: 20 },
+  { grp: 'appearanceShape', value: 'sharp', label: 'Sharp', hint: '', icon: '', features: '', sort: 10 },
+  { grp: 'appearanceShape', value: 'soft', label: 'Soft', hint: '', icon: '', features: '', sort: 20 },
+  { grp: 'appearanceShape', value: 'round', label: 'Round', hint: '', icon: '', features: '', sort: 30 },
+  { grp: 'appearanceLook', value: 'default', label: 'Default', hint: '', icon: '', features: '', sort: 10 },
+  { grp: 'appearanceLook', value: 'tint', label: 'Tint', hint: '', icon: '', features: '', sort: 20 },
+  { grp: 'appearanceLook', value: 'solid', label: 'Solid', hint: '', icon: '', features: '', sort: 30 },
+  { grp: 'appearanceLook', value: 'outline', label: 'Outline', hint: '', icon: '', features: '', sort: 40 },
+  { grp: 'diaperContents', value: 'wet', label: 'Wet', hint: '', icon: '', features: '', sort: 10 },
+  { grp: 'diaperContents', value: 'dirty', label: 'Dirty', hint: '', icon: '', features: '', sort: 20 },
+  { grp: 'diaperContents', value: 'both', label: 'Wet & Dirty', hint: '', icon: '', features: '', sort: 30 },
+  { grp: 'side', value: 'left', label: 'Left', hint: '', icon: '', features: '', sort: 10 },
+  { grp: 'side', value: 'right', label: 'Right', hint: '', icon: '', features: '', sort: 20 },
+  { grp: 'side', value: 'both', label: 'Both', hint: '', icon: '', features: '', sort: 30 },
+  { grp: 'analyticsRange', value: '7', label: 'Past 7 Days', hint: '', icon: '', features: '', sort: 10 },
+  { grp: 'analyticsRange', value: '30', label: 'Past 30 Days', hint: '', icon: '', features: '', sort: 20 },
+]

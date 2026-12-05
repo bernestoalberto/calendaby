@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { ActivityType } from '../domain/activities'
 import type { BabyEvent, DraftEvent } from '../domain/events'
 import { predictLogDefaults } from '../domain/logDefaults'
+import { checkLogRule } from '../domain/logRules'
 import { nursingDraft, EMPTY_TIMER, type NursingTimer } from '../domain/nursing'
 import type { ListId } from '../domain/options'
 import type { SleepSession } from '../domain/summary'
@@ -161,6 +162,8 @@ export function Logger(p: Readonly<Props>) {
   const agoChoices = p.lists.sleepAgo.map(Number)
   const { fellAt, wokeAt } = entry.shown
   const longSleep = p.tab === 'sleep' && sleepRangeOk(fellAt, wokeAt, p.now) && sleepLengthWarning(fellAt, wokeAt, p.limitH) !== undefined
+  const previewDrafts = entry.drafts(p.now)
+  const advice = previewDrafts.length > 0 && p.tab !== 'sleep' ? checkLogRule(previewDrafts[0], [...(p.events ?? [])], p.now) : undefined
 
   function save() {
     const drafts = entry.drafts(nowMs())
@@ -227,8 +230,33 @@ export function Logger(p: Readonly<Props>) {
         </section>
       )}
 
+      {advice?.severity === 'error' && (
+        <section className="card" role="alert">
+          <p className="warning">
+            {advice.message} {advice.suggestion}
+          </p>
+          {advice.action && (
+            <button type="button" className="chip" onClick={p.onToggleSleep}>
+              {advice.action === 'wake' ? 'Wake now' : 'Log sleep'}
+            </button>
+          )}
+        </section>
+      )}
+      {advice?.severity === 'info' && (
+        <output className="card">
+          <p className="muted small">
+            {advice.message} {advice.suggestion}
+          </p>
+          {advice.action && (
+            <button type="button" className="chip" onClick={p.onToggleSleep}>
+              {advice.action === 'wake' ? 'Wake now' : 'Log sleep'}
+            </button>
+          )}
+        </output>
+      )}
+
       <div className="save-bar">
-        <button type="button" className="pill primary wide tall" disabled={entry.drafts(p.now).length === 0} onClick={save}>
+        <button type="button" className="pill primary wide tall" disabled={previewDrafts.length === 0 || advice?.severity === 'error'} onClick={save}>
           <CheckIcon width={20} height={20} /> {longSleep ? 'Save anyway' : SAVE_LABELS[p.tab]}
         </button>
       </div>

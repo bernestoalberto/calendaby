@@ -1,9 +1,18 @@
 import { z } from 'zod'
 import type { ChoiceGroup, ChoiceIcon, FeatureOn, TimelineFilter, UiChoice, UiChoiceDbRow, UiChoiceSeedRow } from './choices.model'
-import { DEFAULT_UI_CHOICES } from './choices.seed'
+import { DEFAULT_UI_CHOICES, UI_CHOICES_V2 } from './choices.seed'
 import { splitFeatures } from './featureList'
 
-const CHOICE_GROUPS = ['timelineFilter', 'mapScale'] as const satisfies readonly ChoiceGroup[]
+const CHOICE_GROUPS = [
+  'timelineFilter',
+  'mapScale',
+  'appearanceBackground',
+  'appearanceShape',
+  'appearanceLook',
+  'diaperContents',
+  'side',
+  'analyticsRange',
+] as const satisfies readonly ChoiceGroup[]
 const TIMELINE_FILTERS = ['all', 'sleep', 'feed', 'diaper', 'med', 'activity'] as const satisfies readonly TimelineFilter[]
 /** The icon ids the UI maps; any other id in a row is dropped. */
 export const CHOICE_ICONS = ['moon', 'bottle', 'diaper', 'pill', 'face'] as const satisfies readonly ChoiceIcon[]
@@ -26,9 +35,17 @@ function isMapHour(value: string): boolean {
   return hour >= MAP_HOUR_MIN && hour <= MAP_HOUR_MAX
 }
 
+const oneOf = (allowed: readonly string[]) => (value: string) => allowed.includes(value)
+
 const VALUE_RULES: Record<ChoiceGroup, (value: string) => boolean> = {
   timelineFilter: isTimelineFilter,
   mapScale: isMapHour,
+  appearanceBackground: oneOf(['gingham', 'plain']),
+  appearanceShape: oneOf(['sharp', 'soft', 'round']),
+  appearanceLook: oneOf(['default', 'tint', 'solid', 'outline']),
+  diaperContents: oneOf(['wet', 'dirty', 'both']),
+  side: oneOf(['left', 'right', 'both']),
+  analyticsRange: oneOf(['7', '30']),
 }
 
 const UiChoiceRowSchema = z
@@ -65,7 +82,7 @@ const fromSeed = (row: UiChoiceSeedRow): UiChoice[] => {
   const choice = parseChoiceRow({ ...row, enabled: ENABLED })
   return choice ? [choice] : []
 }
-const SEED_CHOICES: readonly UiChoice[] = DEFAULT_UI_CHOICES.flatMap(fromSeed)
+const SEED_CHOICES: readonly UiChoice[] = [...DEFAULT_UI_CHOICES, ...UI_CHOICES_V2].flatMap(fromSeed)
 
 const isAlwaysShown = (c: UiChoice): boolean => c.group === FILTER_GROUP && c.value === ALL_FILTER
 const featureAllows = (c: UiChoice, on: FeatureOn): boolean => isAlwaysShown(c) || c.features.length === 0 || c.features.some(on)

@@ -1,32 +1,45 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 
 const CODE_EXT = /\.(ts|tsx|mts|cts)$/
 const TEST_OR_E2E = /(^e2e\/|\.test\.(ts|tsx)$|\.test-util\.ts$)/
-const MODEL_FILE = /\.model\.ts$/
 const INLINE_EXPORTED_TYPE = /^export\s+(?:interface|type)\s+[A-Z]\w*/m
 
+const GIT_PATHS =
+  process.platform === 'win32'
+    ? ['C:/Program Files/Git/cmd/git.exe', 'C:/Program Files (x86)/Git/cmd/git.exe']
+    : ['/usr/bin/git', '/usr/local/bin/git']
+const GIT_BIN = GIT_PATHS.find((p) => existsSync(p))
+const NPX_BIN = join(dirname(process.execPath), process.platform === 'win32' ? 'npx.cmd' : 'npx')
+const OXLINT_BIN = resolve('node_modules/oxlint/bin/oxlint')
+
+function gitExec(args) {
+  if (!GIT_BIN) return ''
+  return execFileSync(GIT_BIN, args, { encoding: 'utf8' })
+}
+
 function changedFiles() {
-  const tracked = execFileSync('git', ['diff', '--name-only', 'HEAD'], { encoding: 'utf8' })
-  const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard'], { encoding: 'utf8' })
+  const tracked = gitExec(['diff', '--name-only', 'HEAD'])
+  const untracked = gitExec(['ls-files', '--others', '--exclude-standard'])
   const all = new Set([...tracked.split(/\r?\n/), ...untracked.split(/\r?\n/)])
   return [...all].filter((f) => f && CODE_EXT.test(f) && existsSync(f))
 }
 
-function runOrExit(cmd, args) {
-  const res = spawnSync(cmd, args, { stdio: 'inherit', shell: process.platform === 'win32' })
+function runOrExit(cmd, args, useShell = false) {
+  const res = spawnSync(cmd, args, { stdio: 'inherit', shell: useShell })
   if (res.status !== 0) process.exit(res.status ?? 1)
 }
 
 // 1. Repo-wide Fallow dead-code and duplication checks (fast: ~0.5s).
-runOrExit('npx', ['--yes', 'fallow', 'dead-code'])
-runOrExit('npx', ['--yes', 'fallow', 'dupes'])
+runOrExit(NPX_BIN, ['--yes', 'fallow', 'dead-code'], process.platform === 'win32')
+runOrExit(NPX_BIN, ['--yes', 'fallow', 'dupes'], process.platform === 'win32')
 
-// 2. SonarQube-equivalent oxlint rules + Rule 8 (*.model.ts) on changed non-test files.
+// 2. SonarQube-equivalent oxlint rules + Rule 8 (*.model.ts) + S6772 JSX spacing on changed non-test files.
 const files = changedFiles().filter((f) => !TEST_OR_E2E.test(f))
 if (files.length > 0) {
-  runOrExit('npx', [
-    'oxlint',
+  runOrExit(process.execPath, [
+    OXLINT_BIN,
     '-D',
     'no-nested-ternary',
     '-D',
@@ -37,12 +50,16 @@ if (files.length > 0) {
     'no-negated-condition',
     '-D',
     'unicorn/prefer-array-find',
+    '-D',
+    'jsx-a11y/prefer-tag-over-role',
+    '-D',
+    'react/prefer-read-only-props',
     ...files,
   ])
 
   const modelViolations = files.filter((f) => {
-    if (MODEL_FILE.test(f)) return false
-    const diff = execFileSync('git', ['diff', '-U0', 'HEAD', '--', f], { encoding: 'utf8' })
+    if (f.endsWith('.model.ts')) return false
+    const diff = gitExec(['diff', '-U0', 'HEAD', '--', f])
     const added = diff
       .split(/\r?\n/)
       .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
@@ -52,6 +69,12 @@ if (files.length > 0) {
   })
   if (modelViolations.length > 0) {
     console.error('Rule 8 violation: move exported interface/type into a *.model.ts file:\n' + modelViolations.map((f) => `  - ${f}`).join('\n'))
+    process.exit(1)
+  }
+
+  const spacingViolations = files.filter((f) => f.endsWith('.tsx') && /<\/span>\r?\n\s*[A-Za-z]/.test(readFileSync(f, 'utf8')))
+  if (spacingViolations.length > 0) {
+    console.error("SonarQube S6772: add {' '} after </span> before text on a new line:\n" + spacingViolations.map((f) => `  - ${f}`).join('\n'))
     process.exit(1)
   }
 }

@@ -4,28 +4,12 @@ import { useRef, useState, type ChangeEvent } from 'react'
 import type { BackgroundPhoto } from '../state/backgroundPhoto.model'
 import { afterPhotoRemoved, afterPhotoSaved, photoButtonLabel, shownBackground } from './backgroundChoice'
 import type { BackgroundOutcome, BackgroundRowProps } from './backgroundChoice.model'
+import { useChoices } from './choicesContext'
 import { Segmented } from './controls'
 import { resizeBackgroundJpeg } from './photoCrop'
 
 const PHOTO_FAILED = 'Could not use that photo'
-const BACKGROUND_OPTIONS = [
-  { value: 'gingham', label: 'Gingham' },
-  { value: 'plain', label: 'Plain' },
-] as const
 const PHOTO_OPTION = { value: 'photo', label: 'Photo' } as const
-
-const SHAPE_OPTIONS = [
-  { value: 'sharp', label: 'Sharp' },
-  { value: 'soft', label: 'Soft' },
-  { value: 'round', label: 'Round' },
-] as const
-
-const LOOK_OPTIONS = [
-  { value: 'default', label: 'Default' },
-  { value: 'tint', label: 'Tint' },
-  { value: 'solid', label: 'Solid' },
-  { value: 'outline', label: 'Outline' },
-] as const
 
 interface Props {
   theme: Theme
@@ -63,11 +47,12 @@ function SectionColour({ label, color, pickerStart, onChange }: Readonly<{ label
 
 /** A section's own colour and fill. */
 function SectionFill({ label, own = {}, pickerStart, onChange }: Readonly<{ label: string; own?: SectionStyle; pickerStart: string; onChange: (patch: Partial<SectionStyle>) => void }>) {
+  const lookOptions = useChoices('appearanceLook').map((c) => ({ value: c.value as Look, label: c.label }))
   return (
     <>
       <SectionColour label={label} color={own.color} pickerStart={pickerStart} onChange={(color) => onChange({ color })} />
       <Row label="Fill">
-        <Segmented value={own.look ?? 'default'} onChange={(v: Look) => onChange({ look: v === 'default' ? undefined : v })} options={[...LOOK_OPTIONS]} />
+        <Segmented value={own.look ?? 'default'} onChange={(v: Look) => onChange({ look: v === 'default' ? undefined : v })} options={lookOptions} />
       </Row>
     </>
   )
@@ -113,7 +98,8 @@ function BackgroundRow({ theme, photo, onTheme, hasPhoto, onPhotoChanged }: Read
     else onTheme({ ...theme, background: v })
   }
 
-  const options = photo ? [...BACKGROUND_OPTIONS, PHOTO_OPTION] : [...BACKGROUND_OPTIONS]
+  const bgOptions = useChoices('appearanceBackground').map((c) => ({ value: c.value as Theme['background'], label: c.label }))
+  const options = photo ? [...bgOptions, PHOTO_OPTION] : bgOptions
   return (
     <Row label="Background">
       <Segmented value={shownBackground(theme.background, hasPhoto)} onChange={choose} options={options} />
@@ -140,6 +126,7 @@ export function Appearance({ theme, swatches, photo, onTheme }: Readonly<Props>)
   // One source of truth: the photo instance itself, re-read after every upload, remove or reset.
   const [hasPhoto, setHasPhoto] = useState(() => Boolean(photo?.current()))
   const syncPhoto = () => setHasPhoto(Boolean(photo?.current()))
+  const shapeOptions = useChoices('appearanceShape').map((c) => ({ value: c.value as Shape, label: c.label }))
   const palette = swatches.map(parseSwatch)
   // The picker needs some colour to start from: the first swatch, else a neutral grey.
   const pickerStart = theme.accent ?? palette[0]?.hex ?? '#808080'
@@ -218,7 +205,7 @@ export function Appearance({ theme, swatches, photo, onTheme }: Readonly<Props>)
         <BackgroundRow theme={theme} photo={photo} onTheme={onTheme} hasPhoto={hasPhoto} onPhotoChanged={syncPhoto} />
 
         <Row label="Corners">
-          <Segmented value={theme.shape} onChange={(v) => set('shape', v)} options={[...SHAPE_OPTIONS]} />
+          <Segmented value={theme.shape} onChange={(v) => set('shape', v)} options={shapeOptions} />
         </Row>
         <Row label="Spacing">
           <Segmented
@@ -287,7 +274,7 @@ export function Appearance({ theme, swatches, photo, onTheme }: Readonly<Props>)
                 <Segmented
                   value={own?.shape ?? 'page'}
                   onChange={(v: Shape | 'page') => setSection(s.id, { shape: v === 'page' ? undefined : v })}
-                  options={[{ value: 'page', label: 'Like page' }, ...SHAPE_OPTIONS]}
+                  options={[{ value: 'page', label: 'Like page' }, ...shapeOptions]}
                 />
               </Row>
               {own && (

@@ -20,6 +20,7 @@ import {
 } from './domain/children'
 import type { ChildProfile, NewChildInput } from './domain/children.model'
 import { findCoParentDuplicates } from './domain/duplicateEvents'
+import { checkLogRule } from './domain/logRules'
 import { parseTimingConfig } from './domain/timingConfig'
 import type { WhatsNewItem } from './domain/whatsNew.model'
 import { goalNote, needFor, smartSleepGoal, type SleepNeed } from './domain/sleepGoal'
@@ -680,15 +681,24 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   async function logAll(drafts: DraftEvent[]): Promise<{ added: BabyEvent[]; problems: string[] }> {
     const added: BabyEvent[] = []
     const problems: string[] = []
+    let runningEvents = childEvents
     await inOrder(drafts, async (d) => {
-      const why = vaccineProblem(d, nowMs())
+      const now = nowMs()
+      const why = vaccineProblem(d, now)
       if (why) {
         problems.push(why)
         return
       }
+      const advice = checkLogRule(d, runningEvents, now)
+      if (advice?.severity === 'error') {
+        problems.push([advice.message, advice.suggestion].filter(Boolean).join(' '))
+        return
+      }
       try {
         const scoped = activeChild.id === DEFAULT_CHILD_ID ? d : { ...d, childId: activeChild.id }
-        added.push(await store.append(scoped, caregiver))
+        const saved = await store.append(scoped, caregiver)
+        added.push(saved)
+        runningEvents = [...runningEvents, saved]
         track('log_entry', { kind: d.kind })
       } catch (err) {
         problems.push(err instanceof DuplicateEventError ? err.message : `Couldn't save a ${d.kind}`)
@@ -1310,6 +1320,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             quickMinutes={lists.activityMinutes.map(Number)}
             goalMin={curTummyGoal}
             timing={timing}
+            asleep={asleep}
+            onToggleSleep={toggleSleep}
             onGoal={changeTummyGoal}
             onLog={(draft) => void quickLog(draft)}
             onEdit={setEditing}

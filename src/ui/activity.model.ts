@@ -15,6 +15,8 @@ export interface ActivityProps {
   /** Daily tummy time goal in minutes; chosen by the parent, not medical advice. */
   goalMin: number
   timing?: Pick<TimingConfig, 'activityRecentCount' | 'activityHistoryDays'>
+  asleep?: boolean
+  onToggleSleep?: () => void
   onGoal: (minutes: number) => void
   onLog: (draft: DraftEvent) => void
   onEdit: (events: BabyEvent[]) => void

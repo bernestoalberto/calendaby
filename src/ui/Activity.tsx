@@ -247,7 +247,7 @@ function WeeklyHistoryCard({
   )
 }
 
-export function Activity({ baby, events, now, types, trackers, quickMinutes, goalMin, timing, onGoal, onLog, onEdit, onManageTrackers }: Readonly<ActivityProps>) {
+export function Activity({ baby, events, now, types, trackers, quickMinutes, goalMin, timing, asleep, onToggleSleep, onGoal, onLog, onEdit, onManageTrackers }: Readonly<ActivityProps>) {
   const historyDays = timing?.activityHistoryDays ?? DEFAULT_TIMING_CONFIG.activityHistoryDays
   const recentCount = timing?.activityRecentCount ?? DEFAULT_TIMING_CONFIG.activityRecentCount
   const days = useMemo(() => activityDays(events, historyDays, now), [events, historyDays, now])
@@ -306,6 +306,16 @@ export function Activity({ baby, events, now, types, trackers, quickMinutes, goa
             <span className="muted small">One tap</span>
           )}
         </div>
+        {asleep && (
+          <output className="row-field">
+            <span className="muted small">Baby is asleep — log Wake before recording active play.</span>
+            {onToggleSleep && (
+              <button type="button" className="chip" onClick={onToggleSleep}>
+                Wake
+              </button>
+            )}
+          </output>
+        )}
         {quickRows.map((t) => (
           <QuickTrackerRow key={t.id} t={t} quickMinutes={quickMinutes} onLog={onLog} />
         ))}

@@ -9,6 +9,7 @@ import type { NewTrackerInput, TrackerDef } from '../domain/trackerStore.model'
 import type { MeasureType } from '../domain/trackerSync.model'
 import type { VaccineType } from '../domain/vaccines'
 import type { When } from '../domain/when'
+import { useChoices } from './choicesContext'
 import { Badge, Segmented, SleepWarning, TagChips } from './controls'
 import { BottleIcon, BreastIcon, ClockIcon, DiaperIcon, FaceIcon, MinusIcon, PauseIcon, PillIcon, PlayIcon, PlusIcon, PumpIcon, RulerIcon, StopIcon, SwapIcon } from './icons'
 import { clock } from './kinds'
@@ -328,13 +329,8 @@ function SleepCards(p: Readonly<LogCardProps>) {
   )
 }
 
-const CONTENTS = [
-  { value: 'wet', label: 'Wet' },
-  { value: 'dirty', label: 'Dirty' },
-  { value: 'both', label: 'Wet & Dirty' },
-] as const
-
 function DiaperCard({ lists, form, set }: Readonly<LogCardProps>) {
+  const contents = useChoices('diaperContents')
   return (
     <>
       <section className="card">
@@ -344,8 +340,8 @@ function DiaperCard({ lists, form, set }: Readonly<LogCardProps>) {
           </CardTitle>
         </div>
         <div className="choice-grid">
-          {CONTENTS.map((c) => (
-            <button key={c.value} type="button" aria-pressed={form.contents === c.value} onClick={() => set({ contents: c.value })}>
+          {contents.map((c) => (
+            <button key={c.value} type="button" aria-pressed={form.contents === c.value} onClick={() => set({ contents: c.value as LogForm['contents'] })}>
               {c.label}
             </button>
           ))}
@@ -474,13 +470,8 @@ function ActivityCard({ lists, form, set, activityTypes, trackers, onAddActivity
   )
 }
 
-const PUMP_SIDES = [
-  { value: 'left', label: 'Left' },
-  { value: 'right', label: 'Right' },
-  { value: 'both', label: 'Both' },
-] as const
-
 function PumpCard({ unit, form, set }: Readonly<LogCardProps>) {
+  const pumpSides = useChoices('side').map((c) => ({ value: c.value as NonNullable<LogForm['pumpSide']>, label: c.label }))
   return (
     <section className="card">
       <div className="card-head">
@@ -489,7 +480,7 @@ function PumpCard({ unit, form, set }: Readonly<LogCardProps>) {
         </CardTitle>
       </div>
       <TextField label={`Amount (${unit})`} inputMode="decimal" value={form.pumpAmount} onChange={(pumpAmount) => set({ pumpAmount })} placeholder={unit === 'oz' ? '4' : '120'} />
-      <Chips options={[...PUMP_SIDES]} value={form.pumpSide} onPick={(side) => set({ pumpSide: form.pumpSide === side ? null : side })} />
+      <Chips options={pumpSides} value={form.pumpSide} onPick={(side) => set({ pumpSide: form.pumpSide === side ? null : side })} />
       <TextField label="Minutes (optional)" inputMode="numeric" value={form.minutes} onChange={(minutes) => set({ minutes })} placeholder="20" />
       <NoteField form={form} set={set} />
     </section>

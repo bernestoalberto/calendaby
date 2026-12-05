@@ -1,5 +1,13 @@
 /** The option lists stored in `ui_choice`. Each later batch adds its groups here and in a new seed. */
-export type ChoiceGroup = 'timelineFilter' | 'mapScale'
+export type ChoiceGroup =
+  | 'timelineFilter'
+  | 'mapScale'
+  | 'appearanceBackground'
+  | 'appearanceShape'
+  | 'appearanceLook'
+  | 'diaperContents'
+  | 'side'
+  | 'analyticsRange'
 
 /** The Timeline's filter pills. Lives in domain so the store can validate stored rows against it. */
 export type TimelineFilter = 'all' | 'sleep' | 'feed' | 'diaper' | 'med' | 'activity'
