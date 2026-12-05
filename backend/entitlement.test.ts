@@ -44,7 +44,7 @@ let app: ReturnType<typeof createApp>
 beforeEach(async () => {
   store = await openShared({ url: ':memory:' })
   play = new StubPlay()
-  app = createApp(openDb(':memory:'), { verify, shared: async () => store, play, entitlements: entitlementsFrom(async () => store, () => NOW) })
+  app = createApp(openDb(':memory:'), { verify, shared: async () => store, play, entitlements: entitlementsFrom(async () => store, () => NOW), now: () => NOW })
 })
 
 async function call<T = Record<string, unknown>>(who: string | undefined, op: string, body: unknown = {}) {
