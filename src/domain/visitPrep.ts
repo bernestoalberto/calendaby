@@ -3,9 +3,10 @@ import { weeksOld } from '../knowledge/index.js'
 import type { RedFlag } from '../knowledge/red-flags.model.js'
 import { SOURCES, type Source } from '../knowledge/sources.js'
 import type { Appointment } from './appointments.js'
-import { LEAVE_LEAD_MS } from './appointmentAlerts.js'
 import type { BabyEvent } from './events.js'
 import { feedForecast } from './predictions.js'
+import { DEFAULT_TIMING_CONFIG } from './timingConfig.js'
+import type { TimingConfig } from './timingConfig.model.js'
 import { formatMinutes } from './summary.js'
 import { matchListed } from './vaccineRecord.js'
 import { DEFAULT_VACCINE_TYPES } from './vaccines.js'
@@ -79,11 +80,12 @@ export function visitPrep(
   events: BabyEvent[],
   now: number,
   redFlags: readonly RedFlag[],
+  timing: Pick<TimingConfig, 'visitLeaveLeadMin'> = DEFAULT_TIMING_CONFIG,
 ): VisitPrep {
   const start = a.startsAt
   if (start === undefined) return { expect: [], plan: [] }
 
-  const plan = [`Leave by ${clockText(start - LEAVE_LEAD_MS)}.`]
+  const plan = [`Leave by ${clockText(start - timing.visitLeaveLeadMin * 60_000)}.`]
   const feed = feedForecast(events, now)
   if (feed) {
     plan.push(`${baby} usually feeds about every ${formatMinutes(feed.intervalMin)}. Plan a feed 30 to 45 minutes before the visit.`)

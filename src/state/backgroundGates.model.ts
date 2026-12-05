@@ -1,5 +1,6 @@
 import type { Appointment } from '../domain/appointments'
 import type { InsightCard } from '../domain/insights'
+import type { TimingConfig } from '../domain/timingConfig.model'
 import type { NotificationAccess } from '../notifications.model'
 
 export type AppointmentAnnounceInput = {
@@ -27,6 +28,7 @@ export type InsightsGateInput = {
   readonly lastSignature: string | undefined
   readonly lastRun: number | undefined
   readonly now: number
+  readonly timing?: Pick<TimingConfig, 'insightsMinGapHours' | 'insightsDailyHours'>
 }
 
 export type InsightsAnnounceInput = {

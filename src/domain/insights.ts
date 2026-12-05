@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { SOURCES, type Source, type SourceId } from '../knowledge/sources.js'
 import type { BabyEvent } from './events.js'
+import { DEFAULT_TIMING_CONFIG } from './timingConfig.js'
+import type { TimingConfig } from './timingConfig.model.js'
 
 const INSIGHT_TOPICS = ['growth', 'milestones', 'sleep', 'rhythm', 'health'] as const
 type InsightTopic = (typeof INSIGHT_TOPICS)[number]
@@ -59,10 +61,6 @@ export function sanitizeInsights(raw: unknown): InsightCard[] {
 }
 
 const HOUR = 3_600_000
-/** Fewest hours between two runs when something changed. */
-const MIN_GAP_HOURS = 6
-/** A run happens at least this often while there is data to talk about. */
-const MAX_GAP_HOURS = 24
 
 /**
  * What the insights are about: how many measurements and milestone answers there are, the newest of each, and the
@@ -82,12 +80,23 @@ export function insightSignature(events: BabyEvent[], ageMonths: number | undefi
 }
 
 /** Whether to ask for new insights now. `lastRun` is epoch ms, or undefined if never. */
-export function insightsDue(opts: { enabled: boolean; online: boolean; hasBirth: boolean; signature: string; lastSignature?: string; lastRun?: number; now: number }): boolean {
+export function insightsDue(opts: {
+  enabled: boolean
+  online: boolean
+  hasBirth: boolean
+  signature: string
+  lastSignature?: string
+  lastRun?: number
+  now: number
+  timing?: Pick<TimingConfig, 'insightsMinGapHours' | 'insightsDailyHours'>
+}): boolean {
   if (!opts.enabled || !opts.online || !opts.hasBirth) return false
   if (opts.lastRun === undefined) return true
+  const minGap = opts.timing?.insightsMinGapHours ?? DEFAULT_TIMING_CONFIG.insightsMinGapHours
+  const daily = opts.timing?.insightsDailyHours ?? DEFAULT_TIMING_CONFIG.insightsDailyHours
   const hours = (opts.now - opts.lastRun) / HOUR
-  if (hours < MIN_GAP_HOURS) return false
-  return opts.signature !== opts.lastSignature || hours >= MAX_GAP_HOURS
+  if (hours < minGap) return false
+  return opts.signature !== opts.lastSignature || hours >= daily
 }
 
 /** The notification text for fresh cards: the first card's title, and its body cut to fit. */

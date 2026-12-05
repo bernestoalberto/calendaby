@@ -387,12 +387,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const sessions = useMemo(() => sleepSessions(childEvents), [childEvents])
   const { forecast, napDropped } = useMemo(() => napOutlook(childEvents, now, schedule), [childEvents, now, schedule])
   const weeks = weeksOld(curBirth, now)
+  const timing = useMemo(() => parseTimingConfig((key) => store.setting(key)), [store])
   const lastVaccine = useMemo(() => childEvents.findLast((e): e is Extract<BabyEvent, { kind: 'vaccine' }> => e.kind === 'vaccine'), [childEvents])
   const checkup = weeks === undefined ? undefined : nextCheckups(weeks, 'us', 1)[0]
-  const view = useMemo(() => outlook(childEvents, normFor(ageNorms, weeks), weeks, now, schedule), [childEvents, ageNorms, weeks, now, schedule])
+  const view = useMemo(() => outlook(childEvents, normFor(ageNorms, weeks), weeks, now, schedule, timing), [childEvents, ageNorms, weeks, now, schedule, timing])
   const agenda = useMemo(
-    () => buildAgenda(appointments, calEvents, sleepForecast(childEvents, now, schedule), feedForecast(childEvents, now), now),
-    [appointments, calEvents, childEvents, now, schedule],
+    () => buildAgenda(appointments, calEvents, sleepForecast(childEvents, now, schedule, timing), feedForecast(childEvents, now), now, timing),
+    [appointments, calEvents, childEvents, now, schedule, timing],
   )
   const pending = useMemo(() => appointments.filter((a) => a.status === 'proposed' || a.status === 'review'), [appointments])
   const current = sessions.at(-1)
@@ -413,7 +414,6 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     [sleepAuto, sleepGoalHours, sleepNeeds, weeks, childEvents, now, schedule],
   )
   const sleepProblems = useMemo(() => sleepIssues(childEvents, now, sleepLimitH, schedule), [childEvents, now, sleepLimitH, schedule])
-  const timing = useMemo(() => parseTimingConfig((key) => store.setting(key)), [store])
   const coParentDuplicates = useMemo(
     () => findCoParentDuplicates(childEvents, timing.duplicateWindowSec * 1000),
     [childEvents, timing.duplicateWindowSec],
@@ -423,7 +423,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const announcedSleep = useRef<Set<string>>(new Set(JSON.parse(store.setting(SLEEP_NOTIFIED_KEY) ?? '[]') as string[]))
   const quiet = useMemo(() => logGap(childEvents, logGapSetting, now, schedule), [childEvents, logGapSetting, now, schedule])
 
-  useAlertSync(appState, { baby: curBaby, events: childEvents, appointments, schedule, on, briefingTime, tonight: view.tonight, logGapSetting })
+  useAlertSync(appState, { baby: curBaby, events: childEvents, appointments, schedule, on, briefingTime, tonight: view.tonight, logGapSetting, timing })
 
   useEffect(() => {
     const next = sleepAnnouncement({
@@ -445,9 +445,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   const prep = useMemo(() => {
     const out: Record<string, VisitPrep> = {}
-    for (const a of appointments) if (a.status !== 'dismissed') out[a.id] = visitPrep(a, curBaby, curBirth || undefined, childEvents, now, redFlags)
+    for (const a of appointments) if (a.status !== 'dismissed') out[a.id] = visitPrep(a, curBaby, curBirth || undefined, childEvents, now, redFlags, timing)
     return out
-  }, [appointments, curBaby, curBirth, childEvents, now, redFlags])
+  }, [appointments, curBaby, curBirth, childEvents, now, redFlags, timing])
 
   /** The newest values for code that runs later (timers, listeners), which would otherwise see old ones. */
   const latest = useRef({ reminders, notifAccess, baby: curBaby })
@@ -553,6 +553,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       lastSignature: store.setting('insightsSignature'),
       lastRun,
       now: nowMs(),
+      timing,
     })
     if (!due) return
     insightsBusy.current = true
@@ -722,7 +723,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     handoff: () => handoffText(brief),
     today: () => describeDay(day, curBaby),
     upcoming: () =>
-      describeUpcoming(feedForecast(childEvents, nowMs()), sleepForecast(childEvents, nowMs(), schedule), diaperForecast(childEvents, nowMs()), curBaby),
+      describeUpcoming(feedForecast(childEvents, nowMs()), sleepForecast(childEvents, nowMs(), schedule, timing), diaperForecast(childEvents, nowMs()), curBaby),
     logMeasurement: logMeasurementForAssistant,
     growth: () => describeGrowth(growthTiles(childEvents, bodyUnits('ml'), curSex, curBirth || undefined, growthRef), curBaby),
     milestones: () => describeMilestones(milestoneReport(milestones, childEvents, wholeMonths(curBirth || undefined, nowMs())), curBaby),

@@ -72,6 +72,12 @@ describe('insightsDue', () => {
     expect(insightsDue({ ...base, online: false })).toBe(false)
     expect(insightsDue({ ...base, hasBirth: false })).toBe(false)
   })
+
+  it('respects custom insightsMinGapHours and insightsDailyHours', () => {
+    expect(insightsDue({ ...base, signature: 'b', lastRun: now - 3 * H, timing: { insightsMinGapHours: 2, insightsDailyHours: 12 } })).toBe(true)
+    expect(insightsDue({ ...base, signature: 'b', lastRun: now - 8 * H, timing: { insightsMinGapHours: 10, insightsDailyHours: 24 } })).toBe(false)
+    expect(insightsDue({ ...base, lastRun: now - 15 * H, timing: { insightsMinGapHours: 6, insightsDailyHours: 12 } })).toBe(true)
+  })
 })
 
 describe('insightAlert', () => {

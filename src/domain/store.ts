@@ -24,6 +24,7 @@ import type { Reminder, ReminderWriter } from './reminders.model'
 import { SEEDS, type Seed } from './seeds'
 import { offerExistingChoices } from './sharedChoices'
 import { parseTodayCardRow, type TodayCardRow, type TodayCardDbRow } from './todayCards.model'
+import { parseTimingConfig } from './timingConfig'
 import { isListKey, isSharedKey, listIdOf, parseListValue, SettingChange, SHARED_LIST_IDS, type ListKey, type SharedListId, type SharedSetting } from './sharedSettings'
 
 interface EventStore {
@@ -32,8 +33,6 @@ interface EventStore {
   remove(id: string): Promise<void>
 }
 
-/** Fallback duplicate window when the `duplicateWindowSec` setting is absent or unreadable. */
-const DEFAULT_DUPLICATE_WINDOW_MS = 2 * 60 * 1000
 // The shared keys as they were when migration 7 shipped. Frozen: a shipped migration must not change with SHARED_KEYS.
 const MIGRATION_7_SHARED_KEYS = ['baby', 'birth', 'tummyGoal', 'babySex', 'dayStart', 'nightStart', 'wakeWindows', 'napLength'] as const
 
@@ -544,8 +543,7 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
   }
 
   private duplicateWindowMs(): number {
-    const raw = Number(this.settings.get('duplicateWindowSec'))
-    return Number.isFinite(raw) && raw > 0 ? raw * 1000 : DEFAULT_DUPLICATE_WINDOW_MS
+    return parseTimingConfig((key) => this.settings.get(key)).duplicateWindowSec * 1000
   }
 
   async append(draft: DraftEvent, loggedBy: string): Promise<BabyEvent> {

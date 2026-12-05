@@ -1,5 +1,7 @@
 import type { Appointment } from './appointments.js'
 import type { SleepForecast, FeedForecast } from './predictions.model.js'
+import { DEFAULT_TIMING_CONFIG } from './timingConfig.js'
+import type { TimingConfig } from './timingConfig.model.js'
 
 export interface AgendaItem {
   id: string
@@ -24,7 +26,6 @@ export interface CalendarEvent {
 const HOUR = 3_600_000
 const DEFAULT_VISIT = HOUR
 const DEFAULT_NAP_MIN = 60
-const FEED_MARGIN = 20 * 60_000
 
 function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
   return aStart < bEnd && bStart < aEnd
@@ -44,7 +45,9 @@ export function buildAgenda(
   sleep: SleepForecast | undefined,
   feed: FeedForecast | undefined,
   now: number,
+  timing: Pick<TimingConfig, 'calendarMarginMin'> = DEFAULT_TIMING_CONFIG,
 ): AgendaItem[] {
+  const feedMargin = timing.calendarMarginMin * 60_000
   const items: AgendaItem[] = []
   for (const a of appointments) {
     if (a.status === 'dismissed' || a.startsAt === undefined) continue
@@ -71,7 +74,7 @@ export function buildAgenda(
       if (napAt !== undefined && napEnd !== undefined && overlaps(i.startsAt, i.endsAt, napAt, napEnd)) {
         return { ...i, clash: `Overlaps the predicted nap around ${clockText(napAt)}` }
       }
-      if (feedAt !== undefined && overlaps(i.startsAt, i.endsAt, feedAt - FEED_MARGIN, feedAt + FEED_MARGIN)) {
+      if (feedAt !== undefined && overlaps(i.startsAt, i.endsAt, feedAt - feedMargin, feedAt + feedMargin)) {
         return { ...i, clash: `Close to the next feed around ${clockText(feedAt)}` }
       }
       return i

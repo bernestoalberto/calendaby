@@ -244,6 +244,12 @@ export const SEEDS: Seed[] = [
       `INSERT OR IGNORE INTO settings (key, value) VALUES ('insightsDailyHours', '24')`,
     ],
   },
+  {
+    // Aligns untouched installs with the 20 min calendar margin used in code without overwriting a parent's choice.
+    id: 'calendarMargin-v2',
+    since: Infinity,
+    statements: [`UPDATE settings SET value = '20' WHERE key = 'calendarMarginMin' AND value = '30'`],
+  },
   // Frozen: only the timelineFilter and mapScale groups. A later batch of option lists gets a new seed id.
   {
     id: 'uiChoices-v1',

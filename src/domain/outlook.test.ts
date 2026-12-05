@@ -175,4 +175,22 @@ describe('set windows at night and when due', () => {
       expect(napForecast(sleep(at(0), woke), woke, set)).toBeUndefined()
     }
   })
+
+  it('uses napWindDownMin in nap advice and predictionMinSamples for own wake windows', () => {
+    const [nap] = outlook(sleep(at(10), at(11)), norm16, 16, at(11, 5), DEFAULT_SCHEDULE, { napWindDownMin: 20, predictionMinSamples: 3 }).items
+    expect(nap?.advice).toContain('20-minute wind-down')
+
+    // With 2 samples of 60m first-nap wake windows: default minSamples=3 falls back to norm16 (75..120m); minSamples=2 uses own 60m.
+    const twoDays = [
+      ...sleep(at(6) - 48 * 3_600_000, at(7) - 48 * 3_600_000),
+      ...sleep(at(8) - 48 * 3_600_000, at(9) - 48 * 3_600_000),
+      ...sleep(at(6) - 24 * 3_600_000, at(7) - 24 * 3_600_000),
+      ...sleep(at(8) - 24 * 3_600_000, at(9) - 24 * 3_600_000),
+      ...sleep(at(6), at(7)),
+    ]
+    const with3 = outlook(twoDays, norm16, 16, at(7, 5), DEFAULT_SCHEDULE, { napWindDownMin: 15, predictionMinSamples: 3 }).items[0]
+    const with2 = outlook(twoDays, norm16, 16, at(7, 5), DEFAULT_SCHEDULE, { napWindDownMin: 15, predictionMinSamples: 2 }).items[0]
+    expect(with3?.basis).toBe('blend')
+    expect(with2?.basis).toBe('own')
+  })
 })

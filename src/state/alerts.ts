@@ -37,10 +37,10 @@ export function startWebRearm({ resync, watch }: WebRearmOptions): () => void {
 export function buildScheduledAlerts(input: ScheduledAlertsInput): NapAlert[] {
   if (!alertsActive(input)) return []
   const raw = [
-    ...smartAlerts(input.baby, input.events, input.at, input.schedule, input.on),
+    ...smartAlerts(input.baby, input.events, input.at, input.schedule, input.on, input.timing),
     ...(input.on('alertBriefing') ? [briefingAlert(input.baby, input.briefingTime, input.tonight, input.at)] : []),
     ...(input.on('alertNoLogs') ? logGapAlert(input.baby, logGap(input.events, input.logGapSetting, input.at, input.schedule), input.at) : []),
-    ...appointmentAlerts(input.baby, input.appointments, input.events, input.at, input.schedule),
+    ...appointmentAlerts(input.baby, input.appointments, input.events, input.at, input.schedule, input.timing),
     ...reminderAlerts(input.baby, input.reminderList, input.at),
   ]
   return filterScheduledAlerts(raw, input.at, input.schedule)

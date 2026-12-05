@@ -41,4 +41,11 @@ describe('buildAgenda', () => {
     expect(clash.free).toBeUndefined()
     expect(clash.day).toBeUndefined()
   })
+
+  it('uses calendarMarginMin when checking feed clashes', () => {
+    const feed = { intervalMin: 180, lastFeedAt: at('06:00'), nextFeedAt: at('09:00') }
+    const item = { id: 'v1', title: 'Checkup', startsAt: at('09:45'), endsAt: at('10:30'), allDay: false }
+    expect(buildAgenda([], [item], undefined, feed, now)[0]?.clash).toBeUndefined()
+    expect(buildAgenda([], [item], undefined, feed, now, { calendarMarginMin: 60 })[0]?.clash).toMatch(/next feed/)
+  })
 })

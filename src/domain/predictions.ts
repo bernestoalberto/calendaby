@@ -1,9 +1,13 @@
 import { dailyStats, napForecast, startOfDay } from './analytics.js'
-import { PAST_WEEK_MS, RECENT_DAYS_MS } from './durations.js'
+import { RECENT_DAYS_MS } from './durations.js'
 import type { BabyEvent } from './events.js'
 import type { DiaperForecast, FeedForecast, FeedItem, SleepForecast, SmartInsight } from './predictions.model.js'
 import { atMinute, isDaytime, minuteOfDay, type Schedule } from './schedule.js'
 import { formatMinutes, sleepSessions, type SleepSession } from './summary.js'
+import { DEFAULT_TIMING_CONFIG } from './timingConfig.js'
+import type { TimingConfig } from './timingConfig.model.js'
+
+const DAY_MS = 86_400_000
 
 export function clockText(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
@@ -73,10 +77,15 @@ function averageRounded(values: number[], minCount: number): number | undefined 
   return Math.round(values.reduce((a, b) => a + b, 0) / values.length)
 }
 
-/** Deduces usual nap length, expected wake time when asleep, and typical evening bedtime over the last 7 days. */
-export function sleepForecast(events: BabyEvent[], now: number, schedule: Schedule): SleepForecast {
+/** Deduces usual nap length, expected wake time when asleep, and typical evening bedtime over the lookback window. */
+export function sleepForecast(
+  events: BabyEvent[],
+  now: number,
+  schedule: Schedule,
+  timing: Pick<TimingConfig, 'predictionLookbackDays'> = DEFAULT_TIMING_CONFIG,
+): SleepForecast {
   const nap = napForecast(events, now, schedule)
-  const since = now - PAST_WEEK_MS
+  const since = now - timing.predictionLookbackDays * DAY_MS
   const sessions = sleepSessions(events).filter((s) => s.start >= since && s.start <= now)
 
   const napLengths = sessions.map((s) => completedDayNapMinutes(s, schedule)).filter((v): v is number => v !== undefined)
@@ -133,17 +142,23 @@ function buildWakeInsight(baby: string, sleep: SleepForecast, currentSleep: Slee
   }
 }
 
-function buildNapAdvice(nextNapAt: number, leftMin: number, collidesWithFeed: boolean, isBedtime: boolean): string {
+function buildNapAdvice(nextNapAt: number, leftMin: number, collidesWithFeed: boolean, isBedtime: boolean, windDownMin: number): string {
   if (collidesWithFeed) {
     return `Next feed and ${isBedtime ? 'bedtime' : 'nap'} overlap around ${clockText(nextNapAt)} — offer a feed 20m early so hunger doesn't cut ${isBedtime ? 'bedtime' : 'the nap'} short.`
   }
-  if (leftMin <= 15) {
+  if (leftMin <= windDownMin) {
     return 'Start winding down now (dim lights, fresh diaper) before overtiredness kicks in.'
   }
-  return `In ~${formatMinutes(Math.max(1, leftMin - 15))}, start a calm 15-minute wind-down routine.`
+  return `In ~${formatMinutes(Math.max(1, leftMin - windDownMin))}, start a calm ${windDownMin}-minute wind-down routine.`
 }
 
-function buildNapInsight(baby: string, sleep: SleepForecast, feed: FeedForecast | undefined, now: number): SmartInsight | undefined {
+function buildNapInsight(
+  baby: string,
+  sleep: SleepForecast,
+  feed: FeedForecast | undefined,
+  now: number,
+  windDownMin: number,
+): SmartInsight | undefined {
   if (sleep.nap?.nextNapAt === undefined) return undefined
   const nextNapAt = sleep.nap.nextNapAt
   const leftMin = Math.round((nextNapAt - now) / 60_000)
@@ -158,10 +173,10 @@ function buildNapInsight(baby: string, sleep: SleepForecast, feed: FeedForecast 
   return {
     id: 'nap-prediction',
     kind: 'sleep',
-    tone: leftMin <= 15 ? 'oat' : 'lilac',
+    tone: leftMin <= windDownMin ? 'oat' : 'lilac',
     title,
     prediction: `Based on ${baby}'s ${formatMinutes(sleep.nap.wakeWindowMin)} wake window${napSuffix}.`,
-    advice: buildNapAdvice(nextNapAt, leftMin, collidesWithFeed, isBedtime),
+    advice: buildNapAdvice(nextNapAt, leftMin, collidesWithFeed, isBedtime, windDownMin),
   }
 }
 
@@ -232,9 +247,15 @@ function buildRhythmInsight(
 }
 
 /** Synthesizes data-backed predictions, deductions, and actionable advice from the baby's past logs. */
-export function deduceInsights(events: BabyEvent[], baby: string, now: number, schedule: Schedule): SmartInsight[] {
+export function deduceInsights(
+  events: BabyEvent[],
+  baby: string,
+  now: number,
+  schedule: Schedule,
+  timing: Pick<TimingConfig, 'napWindDownMin' | 'predictionLookbackDays'> = DEFAULT_TIMING_CONFIG,
+): SmartInsight[] {
   const insights: SmartInsight[] = []
-  const sleep = sleepForecast(events, now, schedule)
+  const sleep = sleepForecast(events, now, schedule, timing)
   const feed = feedForecast(events, now)
   const diaper = diaperForecast(events, now)
   const currentSleep = sleepSessions(events).at(-1)
@@ -242,7 +263,7 @@ export function deduceInsights(events: BabyEvent[], baby: string, now: number, s
 
   const sleepCard = asleep
     ? buildWakeInsight(baby, sleep, currentSleep, now)
-    : buildNapInsight(baby, sleep, feed, now)
+    : buildNapInsight(baby, sleep, feed, now, timing.napWindDownMin)
   if (sleepCard) insights.push(sleepCard)
 
   const feedCard = buildFeedInsight(baby, feed, now)

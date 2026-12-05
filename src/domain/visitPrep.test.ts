@@ -62,4 +62,11 @@ describe('visitPrep', () => {
     const prep = visitPrep(visit('Checkup', now + 24 * HOUR), 'EJ', born(17), feeds(150), now, DEFAULT_RED_FLAGS)
     expect(prep.plan.join(' ')).toMatch(/every 2h 30m/)
   })
+
+  it('uses visitLeaveLeadMin for the Leave by time', () => {
+    const start = now + 24 * HOUR
+    const expected = new Date(start - 45 * 60_000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    const prep = visitPrep(visit('Dentist for mom', start), 'EJ', born(17), [], now, DEFAULT_RED_FLAGS, { visitLeaveLeadMin: 45 })
+    expect(prep.plan[0]).toBe(`Leave by ${expected}.`)
+  })
 })

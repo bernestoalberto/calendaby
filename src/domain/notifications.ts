@@ -7,6 +7,8 @@ import type { FeedForecast } from './predictions.model.js'
 import { clockText, diaperForecast, feedForecast, sleepForecast } from './predictions.js'
 import { isDaytime, type Schedule } from './schedule.js'
 import { formatMinutes, sleepSessions } from './summary.js'
+import { DEFAULT_TIMING_CONFIG } from './timingConfig.js'
+import type { TimingConfig } from './timingConfig.model.js'
 import type { NapAlert } from './notifications.model.js'
 
 const ROUTINE = 'routine' as const
@@ -73,10 +75,17 @@ function feedTipText(feed: FeedForecast): string {
  * 1) 15 minutes before the predicted nap (wind-down reminder)
  * 2) At the predicted nap time
  */
-export function napAlerts(baby: string, forecast: NapForecast | undefined, asleep: boolean, now: number): NapAlert[] {
+export function napAlerts(
+  baby: string,
+  forecast: NapForecast | undefined,
+  asleep: boolean,
+  now: number,
+  timing: Pick<TimingConfig, 'napWindDownMin'> = DEFAULT_TIMING_CONFIG,
+): NapAlert[] {
   if (asleep || forecast?.nextNapAt === undefined) return []
   const next = forecast.nextNapAt
-  const soonAt = next - NAP_LEAD_MS
+  const windDownMin = timing.napWindDownMin
+  const soonAt = next - windDownMin * 60_000
   const isBedtime = forecast.kind === 'bedtime'
   const out: NapAlert[] = []
 
@@ -84,7 +93,7 @@ export function napAlerts(baby: string, forecast: NapForecast | undefined, aslee
     out.push({
       id: NAP_SOON_ID,
       at: soonAt,
-      title: isBedtime ? `${baby}: bedtime in 15 minutes` : `${baby}: nap in 15 minutes`,
+      title: isBedtime ? `${baby}: bedtime in ${windDownMin} minutes` : `${baby}: nap in ${windDownMin} minutes`,
       body: `Predicted ${isBedtime ? 'bedtime' : 'nap'} around ${clockText(next)}. Good time to start winding down.`,
       kind: ROUTINE,
     })
@@ -114,12 +123,13 @@ export function smartAlerts(
   now: number,
   schedule: Schedule,
   on: (feature: string) => boolean = () => true,
+  timing: Pick<TimingConfig, 'napWindDownMin'> = DEFAULT_TIMING_CONFIG,
 ): NapAlert[] {
   const sessions = sleepSessions(events)
   const currentSleep = sessions.at(-1)
   const asleep = currentSleep !== undefined && currentSleep.end === undefined
   const sleep = sleepForecast(events, now, schedule)
-  const out = napAlerts(baby, sleep.nap, asleep, now)
+  const out = napAlerts(baby, sleep.nap, asleep, now, timing)
 
   if (asleep && sleep.expectedWakeAt !== undefined && sleep.usualNapMin !== undefined && sleep.expectedWakeAt > now) {
     out.push({

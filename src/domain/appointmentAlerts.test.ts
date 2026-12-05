@@ -27,4 +27,10 @@ describe('appointmentAlerts', () => {
     const ids = appointmentAlerts('Mia', [visit('a', 48), visit('b', 72)], [], now, DEFAULT_SCHEDULE).map((a) => a.id)
     expect(new Set(ids).size).toBe(ids.length)
   })
+
+  it('uses visitLeaveLeadMin for the leave alert time', () => {
+    const out = appointmentAlerts('Mia', [visit('a', 48)], [], now, DEFAULT_SCHEDULE, { visitLeaveLeadMin: 45, calendarMarginMin: 20 })
+    const leave = out.find((a) => a.kind === 'visit-leave')
+    expect(leave?.at).toBe(now + (48 * 60 - 45) * 60_000)
+  })
 })

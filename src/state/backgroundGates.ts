@@ -33,6 +33,7 @@ export function shouldFetchInsights(input: InsightsGateInput): boolean {
     lastSignature: input.lastSignature,
     lastRun: input.lastRun,
     now: input.now,
+    timing: input.timing,
   })
 }
 

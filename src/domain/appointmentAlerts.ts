@@ -5,6 +5,8 @@ import type { NapAlert } from './notifications.model.js'
 import { feedForecast, sleepForecast } from './predictions.js'
 import type { Schedule } from './schedule.js'
 import { formatMinutes } from './summary.js'
+import { DEFAULT_TIMING_CONFIG } from './timingConfig.js'
+import type { TimingConfig } from './timingConfig.model.js'
 
 /** Legacy ids 1000..1059 cleaned up on reschedule; current appointment alerts hash into 200000..289999. */
 export const APPT_ID_BASE = 1000
@@ -14,7 +16,6 @@ export const APPT_HASH_BASE = 200_000
 const APPT_HASH_SLOTS = 30_000
 
 const HOUR = 3_600_000
-export const LEAVE_LEAD_MS = 30 * 60_000
 
 /** Deterministic positive notification id for one appointment and slot (0 = day before, 1 = 2h before, 2 = leave). */
 export function appointmentAlertId(appointmentId: string, slot: 0 | 1 | 2): number {
@@ -40,14 +41,16 @@ export function appointmentAlerts(
   events: BabyEvent[],
   now: number,
   schedule: Schedule,
+  timing: Pick<TimingConfig, 'visitLeaveLeadMin' | 'calendarMarginMin'> = DEFAULT_TIMING_CONFIG,
 ): NapAlert[] {
+  const leaveLeadMs = timing.visitLeaveLeadMin * 60_000
   const upcoming = appointments
     .filter((a) => a.status === 'confirmed' && a.startsAt !== undefined && a.startsAt > now)
     .sort((a, b) => (a.startsAt ?? 0) - (b.startsAt ?? 0))
     .slice(0, MAX_APPOINTMENTS)
 
   const clashes = new Map(
-    buildAgenda(upcoming, [], sleepForecast(events, now, schedule), feedForecast(events, now), now).map((i) => [i.id, i.clash]),
+    buildAgenda(upcoming, [], sleepForecast(events, now, schedule), feedForecast(events, now), now, timing).map((i) => [i.id, i.clash]),
   )
   const lastFeed = feedForecast(events, now)?.lastFeedAt
 
@@ -77,10 +80,10 @@ export function appointmentAlerts(
         kind: 'visit-soon',
       })
     }
-    if (start - LEAVE_LEAD_MS > now) {
+    if (start - leaveLeadMs > now) {
       out.push({
         id: appointmentAlertId(a.id, 2),
-        at: start - LEAVE_LEAD_MS,
+        at: start - leaveLeadMs,
         title: `Time to leave: ${a.title}`,
         body: `${baby}'s appointment is at ${clockText(start)}${where}.`,
         kind: 'visit-leave',

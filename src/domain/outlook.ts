@@ -6,12 +6,13 @@ import { feedForecast } from './predictions.js'
 import { activeWindow, atMinute, isDaytime, minuteOfDay, setWindowTarget, type Schedule } from './schedule.js'
 import type { Basis, Outlook, OutlookItem, RangeResult, SetWindow, Tonight, WakeWindow } from './outlook.model.js'
 import { formatMinutes, sleepSessions, type SleepSession } from './summary.js'
+import { DEFAULT_TIMING_CONFIG } from './timingConfig.js'
+import type { TimingConfig } from './timingConfig.model.js'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
-const OWN_SAMPLES = 3
 const BEDTIME_WINDOW_MIN = 300
-const WIND_DOWN_ADVICE = 'Start a calm 15-minute wind-down (dim light, fresh diaper) as the window opens; yawning or rubbing eyes means now.'
+const windDownAdvice = (min: number) => `Start a calm ${min}-minute wind-down (dim light, fresh diaper) as the window opens; yawning or rubbing eyes means now.`
 const BEDTIME_ROUTINE_ADVICE = 'Start your bedtime routine 20–30 minutes before.'
 const NEXT_FEED_ADVICE = 'Good window to get the next feed ready.'
 const HUNGER_CUES_ADVICE = 'Watch for early hunger cues: rooting, hands to mouth.'
@@ -49,8 +50,8 @@ function recentWakeWindows(sessions: SleepSession[], now: number, schedule: Sche
 }
 
 /** Range in minutes from own data, the age norm, or a blend of both. */
-function rangeFor(own: number[], norm: [number, number] | undefined): RangeResult | undefined {
-  if (own.length >= OWN_SAMPLES) return { range: middleHalf(own), basis: 'own' }
+function rangeFor(own: number[], norm: [number, number] | undefined, minSamples: number): RangeResult | undefined {
+  if (own.length >= minSamples) return { range: middleHalf(own), basis: 'own' }
   if (!norm) return own.length >= 2 ? { range: middleHalf(own), basis: 'own' } : undefined
   if (own.length === 0) return { range: norm, basis: 'age' }
   const mid = quantile(own, 0.5)
@@ -76,6 +77,7 @@ function parentSetItem(
   weeks: number | undefined,
   now: number,
   schedule: Schedule,
+  windDownMin: number,
 ): OutlookItem | undefined {
   const t = setWindowTarget(wokeAt, active.kind, active.minutes, schedule)
   if (t === undefined || now > t + HOUR) return undefined
@@ -87,7 +89,7 @@ function parentSetItem(
     to: t,
     basis: 'set',
     note: basisNote('set', weeks),
-    advice: bed ? BEDTIME_ROUTINE_ADVICE : WIND_DOWN_ADVICE,
+    advice: bed ? BEDTIME_ROUTINE_ADVICE : windDownAdvice(windDownMin),
   }
 }
 
@@ -99,12 +101,13 @@ function forecastNapItem(
   weeks: number | undefined,
   now: number,
   schedule: Schedule,
+  windDownMin: number,
 ): OutlookItem | undefined {
   const from = wokeAt + r.range[0] * MIN
   const to = wokeAt + r.range[1] * MIN
   // Far past the range means a sleep was not logged; a stale nap would only mislead.
   if (now > to + HOUR || !isDaytime(from, schedule)) return undefined
-  return { id: 'nap', title: napTitle(index), from, to, basis: r.basis, note: basisNote(r.basis, weeks), advice: WIND_DOWN_ADVICE }
+  return { id: 'nap', title: napTitle(index), from, to, basis: r.basis, note: basisNote(r.basis, weeks), advice: windDownAdvice(windDownMin) }
 }
 
 function napItem(
@@ -113,6 +116,7 @@ function napItem(
   weeks: number | undefined,
   now: number,
   schedule: Schedule,
+  timing: Pick<TimingConfig, 'napWindDownMin' | 'predictionMinSamples'>,
 ): OutlookItem | undefined {
   const wokeAt = sessions.at(-1)?.end
   if (wokeAt === undefined) return undefined
@@ -121,20 +125,20 @@ function napItem(
   const dayNaps = sessions.filter((s) => s.start >= day && s.start <= wokeAt && isDaytime(s.start, schedule)).length
   const nextIndex = isDaytime(wokeAt, schedule) ? napIndex(sessions, { start: now }, schedule) : 0
   const sameSlot = windows.filter((w) => w.napIndex === nextIndex).map((w) => w.minutes)
-  const own = sameSlot.length >= OWN_SAMPLES ? sameSlot : windows.map((w) => w.minutes)
-  const r = rangeFor(own, norm && [norm.wakeMinLow, norm.wakeMinHigh])
+  const own = sameSlot.length >= timing.predictionMinSamples ? sameSlot : windows.map((w) => w.minutes)
+  const r = rangeFor(own, norm && [norm.wakeMinLow, norm.wakeMinHigh], timing.predictionMinSamples)
   const autoWakeMin = r ? Math.round((r.range[0] + r.range[1]) / 2) : undefined
   const usualNapMin = usualNapLength(sessions, now, schedule)
   const active = activeWindow({ awakeSince: wokeAt, dayNaps, schedule, autoWakeMin, usualNapMin })
 
   if (active.minutes !== null) {
-    return parentSetItem({ kind: active.kind, minutes: active.minutes }, wokeAt, dayNaps, weeks, now, schedule)
+    return parentSetItem({ kind: active.kind, minutes: active.minutes }, wokeAt, dayNaps, weeks, now, schedule, timing.napWindDownMin)
   }
   if (active.kind === 'bedtime') return undefined
 
   // Plenty of history but never this many naps: the next sleep is bedtime, not another nap.
-  if (sameSlot.length === 0 && windows.length >= 2 * OWN_SAMPLES) return undefined
-  return r && forecastNapItem(r, wokeAt, nextIndex, weeks, now, schedule)
+  if (sameSlot.length === 0 && windows.length >= 2 * timing.predictionMinSamples) return undefined
+  return r && forecastNapItem(r, wokeAt, nextIndex, weeks, now, schedule, timing.napWindDownMin)
 }
 
 function wakeItem(sessions: SleepSession[], now: number, schedule: Schedule): OutlookItem | undefined {
@@ -250,9 +254,10 @@ export function outlook(
   weeks: number | undefined,
   now: number,
   schedule: Schedule,
+  timing: Pick<TimingConfig, 'napWindDownMin' | 'predictionMinSamples'> = DEFAULT_TIMING_CONFIG,
 ): Outlook {
   const sessions = sleepSessions(events)
-  const nextSleep = napItem(sessions, norm, weeks, now, schedule)
+  const nextSleep = napItem(sessions, norm, weeks, now, schedule, timing)
   const historicalBed = nextSleep?.id === 'bedtime' ? undefined : bedtimeItem(sessions, now, schedule)
   const items = [nextSleep, wakeItem(sessions, now, schedule), feedItem(events, now), historicalBed]
     .filter((i): i is OutlookItem => i !== undefined && i.to + (i.basis === 'set' ? HOUR : 0) >= now)

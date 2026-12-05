@@ -45,6 +45,50 @@ describe('napAlerts', () => {
     expect(alerts[0]).toMatchObject({ id: NAP_SOON_ID, title: 'Maya: bedtime in 15 minutes' })
     expect(alerts[1]).toMatchObject({ id: NAP_DUE_ID, title: 'Maya: bedtime' })
   })
+
+  it('uses napWindDownMin for the wind-down lead time and title', () => {
+    const alerts = napAlerts('Maya', forecast, false, base + 30 * 60_000, { napWindDownMin: 25 })
+    expect(alerts[0]).toMatchObject({
+      id: NAP_SOON_ID,
+      at: forecast.nextNapAt - 25 * 60_000,
+      title: 'Maya: nap in 25 minutes',
+    })
+  })
+
+  it('uses predictionLookbackDays in sleepForecast and napWindDownMin in deduceInsights', () => {
+    const now = new Date(2026, 9, 22, 13, 0, 0).getTime()
+    const day = 24 * 3_600_000
+    // Two naps 5 days ago (50m) and two naps 1 day ago (90m).
+    const events: BabyEvent[] = [
+      { id: 's1', kind: 'sleep', phase: 'start', at: now - 5 * day + 600_000, loggedBy: 'Dad' },
+      { id: 's2', kind: 'sleep', phase: 'end', at: now - 5 * day + 600_000 + 50 * 60_000, loggedBy: 'Dad' },
+      { id: 's3', kind: 'sleep', phase: 'start', at: now - 5 * day + 10_000_000, loggedBy: 'Dad' },
+      { id: 's4', kind: 'sleep', phase: 'end', at: now - 5 * day + 10_000_000 + 50 * 60_000, loggedBy: 'Dad' },
+      { id: 's5', kind: 'sleep', phase: 'start', at: now - 1 * day + 600_000, loggedBy: 'Dad' },
+      { id: 's6', kind: 'sleep', phase: 'end', at: now - 1 * day + 600_000 + 90 * 60_000, loggedBy: 'Dad' },
+      { id: 's7', kind: 'sleep', phase: 'start', at: now - 1 * day + 10_000_000, loggedBy: 'Dad' },
+      { id: 's8', kind: 'sleep', phase: 'end', at: now - 1 * day + 10_000_000 + 90 * 60_000, loggedBy: 'Dad' },
+      { id: 's9', kind: 'sleep', phase: 'start', at: now - 120 * 60_000, loggedBy: 'Dad' },
+      { id: 's10', kind: 'sleep', phase: 'end', at: now - 30 * 60_000, loggedBy: 'Dad' },
+    ]
+    expect(sleepForecast(events, now, DEFAULT_SCHEDULE, { predictionLookbackDays: 3 }).usualNapMin).toBe(90)
+    expect(sleepForecast(events, now, DEFAULT_SCHEDULE, { predictionLookbackDays: 7 }).usualNapMin).toBe(74)
+
+    const hr = 3_600_000
+    const insightEvents: BabyEvent[] = [
+      { id: 'i0a', kind: 'sleep', phase: 'start', at: now - 7.5 * hr, loggedBy: 'Dad' },
+      { id: 'i0b', kind: 'sleep', phase: 'end', at: now - 7 * hr, loggedBy: 'Dad' },
+      { id: 'i1', kind: 'sleep', phase: 'start', at: now - 5.5 * hr, loggedBy: 'Dad' },
+      { id: 'i2', kind: 'sleep', phase: 'end', at: now - 5 * hr, loggedBy: 'Dad' },
+      { id: 'i3', kind: 'sleep', phase: 'start', at: now - 3.5 * hr, loggedBy: 'Dad' },
+      { id: 'i4', kind: 'sleep', phase: 'end', at: now - 3 * hr, loggedBy: 'Dad' },
+      { id: 'i5', kind: 'sleep', phase: 'start', at: now - 1.5 * hr, loggedBy: 'Dad' },
+      { id: 'i6', kind: 'sleep', phase: 'end', at: now - 1 * hr, loggedBy: 'Dad' },
+    ]
+    const insights = deduceInsights(insightEvents, 'Maya', now, DEFAULT_SCHEDULE, { napWindDownMin: 20, predictionLookbackDays: 7 })
+    const nap = insights.find((i) => i.id === 'nap-prediction')
+    expect(nap?.advice).toContain('20-minute wind-down')
+  })
 })
 
 describe('smart predictions, deductions, and alerts', () => {
