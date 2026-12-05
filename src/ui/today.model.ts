@@ -11,6 +11,7 @@ import type { CoParentDuplicate } from '../domain/duplicateEvents.model'
 import type { SleepIssue } from '../domain/sleepIssues'
 import type { StoredInsight } from '../domain/store'
 import type { TodayCardRow } from '../domain/todayCards.model'
+import type { TrackerDef } from '../domain/trackerStore.model'
 import type { DaySummary, SleepSession } from '../domain/summary'
 import type { Checkup } from '../knowledge/checkups'
 import type { SpeechControl } from './speech.model'
@@ -84,6 +85,9 @@ export interface TodayProps {
   onShareHandoff: () => void
   onSharePlan?: () => void
   onAsk: (prompt?: string) => void
+  trackers?: readonly TrackerDef[]
+  events?: readonly BabyEvent[]
+  onOpenActivity?: () => void
 }
 
 export type SayItProps = Pick<TodayProps, 'text' | 'onText' | 'onSubmitText' | 'onAssistantText' | 'speech'>
@@ -98,10 +102,11 @@ export type GrowthCardProps = Pick<TodayProps, 'growth' | 'onGrowth'>
 export type VaccineCardProps = Pick<TodayProps, 'lastVaccine' | 'onVaccines'>
 export type TotalsCardProps = Pick<TodayProps, 'on' | 'day' | 'unit' | 'sleepGoalHours' | 'sleepGoalNote' | 'onFullStats'>
 export type ComingUpProps = Pick<TodayProps, 'on' | 'baby' | 'now' | 'schedule' | 'outlook' | 'checkup' | 'onAsk' | 'onSharePlan'>
+export type TrackersCardProps = Pick<TodayProps, 'now' | 'trackers' | 'events' | 'onQuickLog' | 'onOpenActivity'>
 export type HandoffCardProps = Pick<TodayProps, 'on' | 'brief' | 'onShareHandoff' | 'onAsk'>
 
 /** The colour of a card's logo; each is a `.round-icon` class. */
-type CardTone = 'feed' | 'diaper' | 'sleep' | 'lilac' | 'oat'
+type CardTone = 'feed' | 'diaper' | 'sleep' | 'lilac' | 'oat' | 'sage'
 
 /** A button at the foot of a card. */
 export interface CardAction {

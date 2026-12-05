@@ -1,9 +1,14 @@
 import type { CardId } from './cardOrder'
-import { parseTodayCardRow, type TodayCardRow } from './todayCards.model'
+import { parseTodayCardRow, type TodayCardRow, type TodayCardSeedRow } from './todayCards.model'
 import { DEFAULT_TODAY_CARDS } from './todayCards.seed'
 
+const ALL_SEEDED_CARDS: readonly TodayCardSeedRow[] = [
+  ...DEFAULT_TODAY_CARDS,
+  { sort: 85, id: 'trackers', label: 'Pinned trackers', size: 'full', features: 'activities' },
+]
+
 /** The rows a fresh today_card table gives, in its sort order. Tests pass this where the app passes store.todayCards(). */
-export const TABLE_CARDS: readonly TodayCardRow[] = DEFAULT_TODAY_CARDS.toSorted((a, b) => a.sort - b.sort).flatMap(
+export const TABLE_CARDS: readonly TodayCardRow[] = ALL_SEEDED_CARDS.toSorted((a, b) => a.sort - b.sort).flatMap(
   (c) => parseTodayCardRow({ ...c, enabled: 1 }) ?? [],
 )
 

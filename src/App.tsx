@@ -1224,6 +1224,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onOrder={changeTodayOrder}
             onResetOrder={resetTodayOrder}
             onQuick={openLog}
+            trackers={trackers}
+            events={childEvents}
+            onOpenActivity={() => setTab('activity')}
             bottleAmounts={(unit === 'ml' ? lists.amountsMl : lists.amountsOz).slice(0, 3)}
             onQuickLog={(draft) => void quickLog(draft)}
             unseenWhatsNewCount={unseenWhatsNew.length}

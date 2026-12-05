@@ -224,6 +224,11 @@ export const SEEDS: Seed[] = [
     statements: [HIDE_MED_CARD_SQL, HALF_NAP_CARD_SQL, MOVE_NAP_IN_SAVED_ORDER_SQL],
   },
   {
+    id: 'todayCards-v3',
+    since: Infinity,
+    statements: [insertTodayCardSql({ sort: 85, id: 'trackers', label: 'Pinned trackers', size: 'full', features: 'activities' })],
+  },
+  {
     id: 'timingDefaults-v1',
     since: Infinity,
     statements: [

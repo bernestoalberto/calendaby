@@ -12,6 +12,7 @@ import { HandoffCard, LogGapCard } from './TipCards'
 import type { TodayProps } from './today.model'
 import { visibleCards } from './todayRules'
 import { TotalsCard } from './TotalsCard'
+import { TrackersCard } from './TrackersCard'
 import { WhatsNewBanner } from './WhatsNew'
 
 /** How each card is drawn. Whether it is shown at all is decided by `visibleCards`. */
@@ -24,6 +25,7 @@ const CARDS: Record<CardId, (p: TodayProps) => ReactNode> = {
   sleep: (p) => <LastSleepCard {...p} />,
   med: (p) => <LastMedCard {...p} />,
   nap: (p) => <NapCard {...p} />,
+  trackers: (p) => <TrackersCard {...p} />,
   insights: (p) => <InsightCards cards={p.insights} limit={2} onDismiss={p.onDismissInsight} />,
   sleepIssues: (p) => <SleepIssuesCard {...p} />,
   growth: (p) => <GrowthSummaryCard {...p} />,
