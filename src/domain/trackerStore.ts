@@ -70,6 +70,10 @@ const FIELD_COLUMN: Record<TrackerField, string> = {
 const updateFieldSql = (field: TrackerField) => `UPDATE activity_types SET ${FIELD_COLUMN[field]} = ? WHERE id = ?`
 const SET_PINNED_SQL = 'UPDATE activity_types SET pinned = ? WHERE id = ?'
 
+async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown>): Promise<void> {
+  await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
+}
+
 function parseQuick(raw: string): number[] {
   if (!raw) return []
   try {
@@ -132,9 +136,7 @@ export async function createTracker(db: SqlDriver, input: NewTrackerInput): Prom
   await db.exec(INSERT_TRACKER_SQL, [id, label, input.measure, unit, icon, color, quick, goal])
   const [row] = await db.query<TrackerDbRow>(GET_TRACKER_SQL, [id])
   const created = toTrackerDef(row)
-  for (const field of TRACKER_FIELDS) {
-    await db.exec(UPSERT_SYNC_SQL, [id, field, 1, 0])
-  }
+  await inOrder(TRACKER_FIELDS, (field) => db.exec(UPSERT_SYNC_SQL, [id, field, 1, 0]))
   return created
 }
 
@@ -167,7 +169,38 @@ export async function pendingTrackerChanges(db: SqlDriver): Promise<TrackerField
 }
 
 export async function markTrackerChangesSynced(db: SqlDriver, sent: readonly Pick<TrackerFieldChange, 'trackerId' | 'field'>[]): Promise<void> {
-  for (const s of sent) await db.exec(CLEAR_SYNC_SQL, [s.trackerId, s.field])
+  await inOrder(sent, (s) => db.exec(CLEAR_SYNC_SQL, [s.trackerId, s.field]))
+}
+
+async function applyOneRemoteField(
+  db: SqlDriver,
+  f: TrackerFieldRow,
+  allFields: readonly TrackerFieldRow[],
+  dirty: ReadonlySet<string>,
+  current: Map<string, TrackerDbRow>,
+): Promise<boolean> {
+  if (dirty.has(`${f.trackerId}:${f.field}`)) return false
+  const parsed = TrackerFieldChange.safeParse({ trackerId: f.trackerId, field: f.field, value: f.value })
+  if (!parsed.success) return false
+
+  let changed = false
+  if (!current.has(f.trackerId)) {
+    const label = allFields.find((x) => x.trackerId === f.trackerId && x.field === 'label')?.value ?? f.trackerId
+    await db.exec(INSERT_REMOTE_TRACKER_SQL, [f.trackerId, label])
+    const [inserted] = await db.query<TrackerDbRow>(GET_TRACKER_SQL, [f.trackerId])
+    if (inserted) current.set(f.trackerId, inserted)
+    changed = true
+  }
+
+  const existing = current.get(f.trackerId)
+  const curVal = existing ? String(existing[parsed.data.field]) : undefined
+  if (curVal === parsed.data.value) return changed
+
+  await db.exec(updateFieldSql(parsed.data.field), [
+    parsed.data.field === 'sort' ? Number(parsed.data.value) : parsed.data.value,
+    parsed.data.trackerId,
+  ])
+  return true
 }
 
 export async function applyRemoteTrackerFields(db: SqlDriver, fields: readonly TrackerFieldRow[]): Promise<boolean> {
@@ -176,37 +209,16 @@ export async function applyRemoteTrackerFields(db: SqlDriver, fields: readonly T
   const dirty = new Set(dirtyRows.map((d) => `${d.trackerId}:${d.field}`))
   const current = new Map((await db.query<TrackerDbRow>(LIST_TRACKERS_SQL)).map((t) => [t.id, t]))
   let changed = false
-
-  for (const f of fields) {
-    if (dirty.has(`${f.trackerId}:${f.field}`)) continue
-    const parsed = TrackerFieldChange.safeParse({ trackerId: f.trackerId, field: f.field, value: f.value })
-    if (!parsed.success) continue
-    if (!current.has(f.trackerId)) {
-      const label = fields.find((x) => x.trackerId === f.trackerId && x.field === 'label')?.value ?? f.trackerId
-      await db.exec(INSERT_REMOTE_TRACKER_SQL, [f.trackerId, label])
-      const [inserted] = await db.query<TrackerDbRow>(GET_TRACKER_SQL, [f.trackerId])
-      if (inserted) current.set(f.trackerId, inserted)
-      changed = true
-    }
-    const existing = current.get(f.trackerId)
-    const curVal = existing ? String(existing[parsed.data.field]) : undefined
-    if (curVal === parsed.data.value) continue
-    await db.exec(updateFieldSql(parsed.data.field), [
-      parsed.data.field === 'sort' ? Number(parsed.data.value) : parsed.data.value,
-      parsed.data.trackerId,
-    ])
-    changed = true
-  }
+  await inOrder(fields, async (f) => {
+    if (await applyOneRemoteField(db, f, fields, dirty, current)) changed = true
+  })
   return changed
 }
 
 export async function resetTrackerSync(db: SqlDriver): Promise<void> {
   const rows = await db.query<TrackerDbRow>(LIST_TRACKERS_SQL)
-  for (const row of rows) {
-    for (const field of TRACKER_FIELDS) {
-      await db.exec(UPSERT_SYNC_SQL, [row.id, field, 1, 1])
-    }
-  }
+  const pairs = rows.flatMap((row) => TRACKER_FIELDS.map((field) => [row.id, field] as const))
+  await inOrder(pairs, ([id, field]) => db.exec(UPSERT_SYNC_SQL, [id, field, 1, 1]))
 }
 
 export async function offerTrackerChanges(db: SqlDriver): Promise<void> {

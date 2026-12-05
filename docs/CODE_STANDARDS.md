@@ -11,6 +11,12 @@
 9. Write to [ECMAScript 2026](https://tc39.es/ecma262/2026/) only where the TypeScript settings (currently ES2023), Node 22, Safari and Android WebView all support the feature.
 10. Code is maintainable, scalable, performant and loosely coupled. Where something varies, use an abstraction or design pattern, weighed against rule 1 (keep it simple). No hardcoded data: it is database driven (working rule 9).
 11. TypeScript is written to the highest standards of https://www.typescriptlang.org/docs/. (Owner, 2026-12-03.)
+12. SonarQube / IDE checks must stay at zero warnings:
+    - Prefer `.findLast(...)` over `.filter(...).at(-1)` (`S7750`).
+    - No nested ternaries (`S3358`); extract to an independent statement or helper.
+    - Keep Cognitive Complexity `<= 15` per function (`S3776`).
+    - Never use `await` inside `for`/`while` loops (`S9382`); use `inOrder(...)` or `Promise.all(...)`.
+    - Never use deprecated React types like `React.FormEvent` (`S1874`); handle `e.preventDefault()` inline in `onSubmit` or use non-deprecated event types.
 
 ## Nine working rules
 

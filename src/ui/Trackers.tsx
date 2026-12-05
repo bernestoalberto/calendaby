@@ -157,8 +157,7 @@ export function TrackersSheet({ trackers, icons, colors, measures, onCreate, onU
   const [unit, setUnit] = useState('')
   const [error, setError] = useState<string>()
 
-  async function add(e: React.FormEvent) {
-    e.preventDefault()
+  async function add() {
     setError(undefined)
     try {
       await onCreate({ label: name, measure, unit })
@@ -180,7 +179,13 @@ export function TrackersSheet({ trackers, icons, colors, measures, onCreate, onU
   return (
     <Sheet title="Manage trackers" onClose={onClose}>
       <div className="stack">
-        <form className="card stack" onSubmit={(e) => void add(e)}>
+        <form
+          className="card stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void add()
+          }}
+        >
           <div className="card-head">
             <h3>Add tracker</h3>
           </div>
