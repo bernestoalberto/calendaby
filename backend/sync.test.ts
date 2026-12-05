@@ -468,5 +468,53 @@ describe('two phones, two accounts, one household', () => {
     await expect(callAs('tok_mom')('setBabyPhoto', { photo: 'data:image/png;base64,abc' })).rejects.toThrow()
     await expect(callAs('tok_mom')('setBabyPhoto', { photo: `data:image/jpeg;base64,${'A'.repeat(70_000)}` })).rejects.toThrow()
   })
+
+  it('syncs tracker fields across parents, keeps measure insert-only, enforces cap, ignores wrong household, and cleans up on forget', async () => {
+    await join(callAs('tok_mom'), callAs('tok_dad'), 'Dad')
+
+    // Mom creates a tracker and Dad updates its color concurrently: both fields survive.
+    await callAs('tok_mom')('syncTrackers', {
+      changes: [
+        { trackerId: 'vitd', field: 'label', value: 'Vitamin D' },
+        { trackerId: 'vitd', field: 'measure', value: 'done' },
+      ],
+    })
+    const dadRes = (await callAs('tok_dad')('syncTrackers', {
+      changes: [
+        { trackerId: 'vitd', field: 'color', value: '#2e8b57' },
+        // Measure is insert-only: trying to change it to 'count' is ignored.
+        { trackerId: 'vitd', field: 'measure', value: 'count' },
+      ],
+    })) as { household: string; fields: { trackerId: string; field: string; value: string }[] }
+
+    expect(dadRes.fields).toEqual(
+      expect.arrayContaining([
+        { trackerId: 'vitd', field: 'label', value: 'Vitamin D' },
+        { trackerId: 'vitd', field: 'measure', value: 'done' },
+        { trackerId: 'vitd', field: 'color', value: '#2e8b57' },
+      ]),
+    )
+
+    // Wrong household id: changes are ignored.
+    const wrongRes = (await callAs('tok_mom')('syncTrackers', {
+      household: 'wrong-household',
+      changes: [{ trackerId: 'vitd', field: 'label', value: 'Should Not Apply' }],
+    })) as { fields: { trackerId: string; field: string; value: string }[] }
+    expect(wrongRes.fields.find((f) => f.field === 'label')?.value).toBe('Vitamin D')
+
+    // Cap per household (30 trackers): 29 more succeed, 31st is skipped.
+    const batch = Array.from({ length: 31 }, (_, i) => ({ trackerId: `tr-${i}`, field: 'label', value: `T${i}` }))
+    const capped = (await callAs('tok_mom')('syncTrackers', { changes: batch })) as {
+      fields: { trackerId: string; field: string; value: string }[]
+    }
+    const distinctIds = new Set(capped.fields.map((f) => f.trackerId))
+    expect(distinctIds.size).toBe(30)
+
+    // Forgetting the last member deletes household_tracker_field rows.
+    await callAs('tok_dad')('deleteMyData', {})
+    await callAs('tok_mom')('deleteMyData', {})
+    const afterForget = (await callAs('tok_mom')('syncTrackers', { changes: [] })) as { fields: unknown[] }
+    expect(afterForget.fields).toEqual([])
+  })
 })
 

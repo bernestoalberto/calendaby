@@ -4,6 +4,8 @@ import { BabyEvent } from '../src/domain/events.js'
 import { EntitlementState, type Entitlement } from './entitlementTypes.js'
 import { mergeList } from '../src/domain/mergeList.js'
 import { PhotoSetting } from '../src/domain/photo.js'
+import { MAX_HOUSEHOLD_TRACKERS, TrackerFieldChange } from '../src/domain/trackerSync.js'
+import type { TrackerField, TrackerFieldRow } from '../src/domain/trackerSync.model.js'
 import { isListKey, MAX_LIST_ITEMS, parseListValue, SettingChange, type SharedSetting } from '../src/domain/sharedSettings.js'
 
 /** A stored event body, or undefined when it is not valid JSON or no longer a known event. */
@@ -85,6 +87,8 @@ export interface SharedStore {
    * and returns every shared setting the household has.
    */
   syncSettings(householdId: string, changes: SettingChange[]): Promise<SharedSetting[]>
+  /** Applies tracker field updates (measure is insert-only; capped per household) and returns every stored field. */
+  syncTrackers(householdId: string, changes: TrackerFieldChange[]): Promise<TrackerFieldRow[]>
   /** The household's shared baby photo as a JPEG data URL, or undefined when none is set. */
   getBabyPhoto(householdId: string): Promise<string | undefined>
   /** Saves or clears (`''`) the household's shared baby photo. */
@@ -132,6 +136,12 @@ const GET_PHOTO_SQL = 'SELECT photo FROM household_photo WHERE household_id = ?'
 const SET_PHOTO_SQL = `INSERT INTO household_photo (household_id, photo, updated_at) VALUES (?, ?, ?)
   ON CONFLICT (household_id) DO UPDATE SET photo = excluded.photo, updated_at = excluded.updated_at`
 const DELETE_PHOTO_SQL = 'DELETE FROM household_photo WHERE household_id = ?'
+const FILL_TRACKER_FIELD_SQL =
+  'INSERT OR IGNORE INTO household_tracker_field (household_id, tracker_id, field, value, updated_at) VALUES (?, ?, ?, ?, ?)'
+const PUT_TRACKER_FIELD_SQL = `INSERT INTO household_tracker_field (household_id, tracker_id, field, value, updated_at) VALUES (?, ?, ?, ?, ?)
+  ON CONFLICT (household_id, tracker_id, field) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+const LIST_TRACKER_FIELDS_SQL = 'SELECT tracker_id, field, value FROM household_tracker_field WHERE household_id = ? ORDER BY tracker_id, field'
+const LIST_TRACKER_IDS_SQL = 'SELECT DISTINCT tracker_id FROM household_tracker_field WHERE household_id = ?'
 
 const TOKEN_OWNER_SQL ='SELECT user_id FROM entitlement WHERE purchase_token = ?'
 const UPSERT_ENTITLEMENT_SQL = `INSERT INTO entitlement (user_id, product_id, purchase_token, state, expires_at, auto_renewing, updated_at)
@@ -152,6 +162,7 @@ const FORGET_HOUSEHOLD_SQL = [
   'DELETE FROM event WHERE household_id = ?',
   'DELETE FROM household_setting WHERE household_id = ?',
   'DELETE FROM household_photo WHERE household_id = ?',
+  'DELETE FROM household_tracker_field WHERE household_id = ?',
   'DELETE FROM invite WHERE household_id = ?',
   'DELETE FROM household WHERE id = ?',
 ]
@@ -219,6 +230,17 @@ const MIGRATIONS: string[][] = [
       household_id TEXT PRIMARY KEY REFERENCES household(id),
       photo TEXT NOT NULL,
       updated_at INTEGER NOT NULL
+    )`,
+  ],
+  [
+    // docs/PLAN_TRACKERS.md Phase 2. One row per (household, tracker, field) so concurrent edits merge cleanly.
+    `CREATE TABLE household_tracker_field (
+      household_id TEXT NOT NULL REFERENCES household(id),
+      tracker_id TEXT NOT NULL,
+      field TEXT NOT NULL,
+      value TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (household_id, tracker_id, field)
     )`,
   ],
 ]
@@ -470,6 +492,35 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
       return rows
         .map((r) => ({ key: text(r.key) as SharedSetting['key'], value: text(r.value) }))
         .filter((s) => !overLimit.has(s.key))
+    },
+
+    async syncTrackers(householdId, changes) {
+      const valid = changes.map((c) => TrackerFieldChange.parse(c))
+      if (valid.length > 0) {
+        const existing = await db.execute({ sql: LIST_TRACKER_IDS_SQL, args: [householdId] })
+        const known = new Set(existing.rows.map((r) => text(r.tracker_id)))
+        const accepted: TrackerFieldChange[] = []
+        for (const c of valid) {
+          if (!known.has(c.trackerId)) {
+            if (known.size >= MAX_HOUSEHOLD_TRACKERS) continue
+            known.add(c.trackerId)
+          }
+          accepted.push(c)
+        }
+        if (accepted.length > 0) {
+          const at = now()
+          await db.batch(
+            accepted.map((c) => ({
+              // `measure` is fixed once created, so it is always insert-only.
+              sql: c.fill || c.field === 'measure' ? FILL_TRACKER_FIELD_SQL : PUT_TRACKER_FIELD_SQL,
+              args: [householdId, c.trackerId, c.field, c.value, at],
+            })),
+            'write',
+          )
+        }
+      }
+      const { rows } = await db.execute({ sql: LIST_TRACKER_FIELDS_SQL, args: [householdId] })
+      return rows.map((r) => ({ trackerId: text(r.tracker_id), field: text(r.field) as TrackerField, value: text(r.value) }))
     },
 
     async getBabyPhoto(householdId) {

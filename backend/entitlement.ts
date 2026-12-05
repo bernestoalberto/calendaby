@@ -6,7 +6,7 @@ import type { Env, SharedProvider } from './sharing.js'
 
 // Server routes behind the paywall (docs/PLAN_SUBSCRIPTION.md). Joining, leaving, deleting data and reading the lock stay open.
 // Which route belongs to which feature is logic, not a choice; the on-device `features` table decides what the screens show.
-export const PAID_ROUTES = ['/importAppointments', '/listCalendar', '/createInvite', '/pushChanges', '/pullChanges', '/syncSettings']
+export const PAID_ROUTES = ['/importAppointments', '/listCalendar', '/createInvite', '/pushChanges', '/pullChanges', '/syncSettings', '/syncTrackers']
 
 export function entitlementsFrom(provider: SharedProvider, now: () => number = Date.now): Entitlements {
   return {

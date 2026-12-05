@@ -2,6 +2,7 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { BabyEvent } from '../src/domain/events.js'
 import { PhotoSetting } from '../src/domain/photo.js'
+import { MAX_TRACKER_CHANGES, TrackerFieldChange } from '../src/domain/trackerSync.js'
 import { LEGACY_SHARED_KEYS, SettingChange } from '../src/domain/sharedSettings.js'
 import { HouseholdError, type SharedStore } from './household.js'
 import type { RouteContext } from './sharing.model.js'
@@ -187,4 +188,16 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
     await store.setBabyPhoto(householdId, photo)
     return { ok: true }
   })
+
+  route(
+    'syncTrackers',
+    z.strictObject({
+      changes: z.array(TrackerFieldChange).max(MAX_TRACKER_CHANGES),
+      household: z.string().min(1).max(MAX_HOUSEHOLD_ID_LENGTH).optional(),
+    }),
+    async ({ store, householdId }, { changes, household }) => {
+      const apply = household === undefined || household === householdId ? changes : []
+      return { household: householdId, fields: await store.syncTrackers(householdId, apply) }
+    },
+  )
 }
