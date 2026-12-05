@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_MEASURE_TEXT } from '../domain/growth'
-import { clearedForm, emptyForm, holdsAmount, logDrafts, logTimes, toMinutes, type LogContext, type LogForm, type LogTab } from './logDrafts'
+import { clearedForm, emptyForm, holdsAmount, logDrafts, logTimes, prefilledForm, toMinutes, type LogContext, type LogForm, type LogTab } from './logDrafts'
 
 const NOW = 1_000_000_000
 const context: LogContext = {
@@ -65,6 +65,23 @@ describe('logDrafts', () => {
   it('keeps what a parent repeats after clearing', () => {
     const cleared = clearedForm(form({ milk: 'formula', med: 'tylenol', note: 'x', amount: 3 }))
     expect(cleared).toMatchObject({ milk: 'formula', med: 'tylenol', activity: 'tummy', note: '', amount: null })
+  })
+
+  it('pre-fills predicted defaults and picks pump vs activity minutes by tab', () => {
+    const defaults = {
+      milk: 'formula' as const,
+      amount: 4,
+      med: 'tylenol',
+      dose: '2.5',
+      activity: 'bath',
+      minutes: '10',
+      pumpAmount: '3.5',
+      pumpSide: 'left' as const,
+      pumpMinutes: '15',
+    }
+    expect(prefilledForm(defaults, 'feed')).toMatchObject({ milk: 'formula', amount: 4, med: 'tylenol', dose: '2.5', activity: 'bath', minutes: '10' })
+    expect(prefilledForm(defaults, 'pump')).toMatchObject({ pumpAmount: '3.5', pumpSide: 'left', minutes: '15' })
+    expect(clearedForm(form(), defaults, 'pump').minutes).toBe('15')
   })
 
   it('reads whole positive minutes only', () => {

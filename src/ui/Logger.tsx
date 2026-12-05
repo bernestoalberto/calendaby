@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { ActivityType } from '../domain/activities'
-import type { DraftEvent } from '../domain/events'
+import type { BabyEvent, DraftEvent } from '../domain/events'
+import { predictLogDefaults } from '../domain/logDefaults'
 import { nursingDraft, EMPTY_TIMER, type NursingTimer } from '../domain/nursing'
 import type { ListId } from '../domain/options'
 import type { SleepSession } from '../domain/summary'
@@ -11,7 +12,7 @@ import { Badge, Segmented } from './controls'
 import { BottleIcon, BreastIcon, CheckIcon, DiaperIcon, FaceIcon, MoonIcon, NoteIcon, PillIcon, PumpIcon, RulerIcon } from './icons'
 import { LogCards, type LogCardProps } from './LogCards'
 import { tabChanged } from './logEntry'
-import { clearedForm, emptyForm, holdsAmount, logDrafts, logTimes, sleepRangeOk, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
+import { clearedForm, holdsAmount, logDrafts, logTimes, prefilledForm, sleepRangeOk, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
 import { duration, type Unit } from './time'
 import { WhenField } from './WhenField'
 
@@ -26,6 +27,7 @@ interface Props {
   baby: string
   now: number
   unit: Unit
+  events?: readonly BabyEvent[]
   activityTypes: ActivityType[]
   vaccineTypes: VaccineType[]
   /** The editable lists (tags, medicines, preset amounts and durations), read from the database. */
@@ -76,7 +78,20 @@ const TABS: { value: LogTab; label: string; Icon: typeof BottleIcon; feature?: s
 
 /** What the parent has filled in and chosen, until it is saved or the tab changes. */
 function useLogEntry(p: Readonly<Props>) {
-  const [form, setForm] = useState(() => emptyForm(p.lists.meds[0] ?? '', p.activityTypes[0]?.id ?? ''))
+  // A unit synced from the other parent only applies while no amount is typed, so "4" oz never turns into 4 ml.
+  const [unit, setUnit] = useState(p.unit)
+  const defaults = useMemo(
+    () =>
+      predictLogDefaults({
+        events: p.events ?? [],
+        unit,
+        defaultMed: p.lists.meds[0] ?? '',
+        defaultActivity: p.activityTypes[0]?.id ?? '',
+        activityIds: new Set(p.activityTypes.map((a) => a.id)),
+      }),
+    [p.events, unit, p.lists.meds, p.activityTypes],
+  )
+  const [form, setForm] = useState(() => prefilledForm(defaults, p.tab))
   const [chosen, setChosen] = useState(UNTOUCHED)
   // Remounts the time fields after a save, so none stays on "Another day".
   const [round, setRound] = useState(0)
@@ -84,12 +99,10 @@ function useLogEntry(p: Readonly<Props>) {
   if (tabChanged(seenTab, p.tab)) {
     // The tab can change from outside (widget, Growth, Vaccines), so reset here, not only on a tab press.
     setSeenTab(p.tab)
-    setForm(clearedForm)
+    setForm((current) => clearedForm(current, defaults, p.tab))
     setChosen(UNTOUCHED)
     setRound((n) => n + 1)
   }
-  // A unit synced from the other parent only applies while no amount is typed, so "4" oz never turns into 4 ml.
-  const [unit, setUnit] = useState(p.unit)
   if (unit !== p.unit && !holdsAmount(form)) setUnit(p.unit)
   const nursing = nursingDraft(p.timer, p.now)
   const stopwatchStart = p.tab === 'breast' ? nursing?.at : undefined
@@ -114,7 +127,7 @@ function useLogEntry(p: Readonly<Props>) {
     setTime: (key: keyof ChosenTimes) => (value: When | null) => setChosen((current) => ({ ...current, [key]: value })),
     drafts: (now: number) => logDrafts(p.tab, form, context(now)),
     reset() {
-      setForm(clearedForm)
+      setForm((current) => clearedForm(current, defaults, p.tab))
       setChosen(UNTOUCHED)
       setRound((n) => n + 1)
     },

@@ -1178,6 +1178,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             baby={curBaby}
             now={now}
             unit={unit}
+            events={childEvents}
             activityTypes={activityTypes}
             vaccineTypes={vaccineTypes}
             lists={lists}

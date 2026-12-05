@@ -1,5 +1,6 @@
 import type { DraftEvent } from '../domain/events'
 import { bodyUnits, EMPTY_MEASURE_TEXT, hasMeasure, measureDraft, type MeasureText } from '../domain/growth'
+import type { LogDefaults } from '../domain/logDefaults.model'
 import type { VaccineType } from '../domain/vaccines'
 import { resolveWhen, type When } from '../domain/when'
 import { OZ, type Unit } from './time'
@@ -49,8 +50,28 @@ export const emptyForm = (med: string, activity: string): LogForm => ({
 export const holdsAmount = (form: LogForm): boolean =>
   form.amount !== null || form.pumpAmount.trim() !== '' || Object.values(form.growth).some((v) => v.trim() !== '')
 
-/** After a save or a change of tab. What a parent usually repeats (milk, medicine, activity) stays chosen. */
-export const clearedForm = (form: LogForm): LogForm => ({ ...emptyForm(form.med, form.activity), milk: form.milk })
+/** Pre-fills repeating choices and typical amounts from the baby's recent log. */
+export const prefilledForm = (defaults: LogDefaults, tab: LogTab): LogForm => ({
+  ...emptyForm(defaults.med, defaults.activity),
+  milk: defaults.milk,
+  amount: defaults.amount,
+  dose: defaults.dose,
+  minutes: tab === 'pump' ? defaults.pumpMinutes : defaults.minutes,
+  pumpAmount: defaults.pumpAmount,
+  pumpSide: defaults.pumpSide,
+})
+
+/** After a save or a change of tab. What a parent usually repeats stays chosen. */
+export const clearedForm = (form: LogForm, defaults?: LogDefaults, tab: LogTab = 'feed'): LogForm =>
+  defaults
+    ? {
+        ...prefilledForm(defaults, tab),
+        // Keep what the parent just chose in case events have not reloaded yet.
+        milk: form.milk,
+        med: form.med || defaults.med,
+        activity: form.activity || defaults.activity,
+      }
+    : { ...emptyForm(form.med, form.activity), milk: form.milk }
 
 export interface LogContext {
   unit: Unit
