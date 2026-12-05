@@ -15,6 +15,12 @@ const EDGE_TOLERANCE_PX = 0.5
 test.use({ locale: 'en-US' })
 const TODAY_WEEKDAY = '5'
 const PAST_FEEDS = [new Date(2026, 10, 18, 8).getTime(), new Date(2026, 10, 18, 11).getTime()]
+// A night and two naps on the past day, so the Sleep stat carries its long "Day … · Night …" line.
+const PAST_SLEEPS: [number, number, number, 'start' | 'end'][] = [
+  [17, 19, 30, 'start'], [18, 6, 50, 'end'], [18, 9, 5, 'start'], [18, 10, 40, 'end'], [18, 13, 15, 'start'], [18, 14, 55, 'end'],
+]
+const STAT_VIEWPORTS = [NARROW_VIEWPORT, { width: 360, height: 740 }]
+const STAT_COUNT = 4
 
 const errors: string[] = []
 
@@ -25,7 +31,10 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(NOW)
   await page.addInitScript(
     (data) => localStorage.setItem('calendaby.events.v1', data),
-    JSON.stringify(PAST_FEEDS.map((at, i) => ({ id: `f${i}`, kind: 'feed', method: 'bottle', amountMl: 90, at, loggedBy: 'Dad' }))),
+    JSON.stringify([
+      ...PAST_FEEDS.map((at, i) => ({ id: `f${i}`, kind: 'feed', method: 'bottle', amountMl: 90, at, loggedBy: 'Dad' })),
+      ...PAST_SLEEPS.map(([d, h, m, phase], i) => ({ id: `s${i}`, kind: 'sleep', phase, at: new Date(2026, 10, d, h, m).getTime(), loggedBy: 'Dad' })),
+    ]),
   )
   await page.goto('/')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Timeline' }).click()
@@ -97,6 +106,27 @@ test('the five map labels show inside the map at 320px', async ({ page }) => {
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
+
+for (const viewport of STAT_VIEWPORTS) {
+  test(`all four day stats sit inside the stat row at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await picker(page).fill(PAST_DAY)
+    const row = page.locator('.stat-row')
+    const stats = row.locator(':scope > div')
+    await expect(stats).toHaveCount(STAT_COUNT)
+    await expect(stats.nth(STAT_COUNT - 1).locator('b')).toHaveText(String(PAST_FEEDS.length))
+    expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    const box = await row.boundingBox()
+    expect(box).not.toBeNull()
+    for (const stat of await stats.all()) {
+      const b = await stat.boundingBox()
+      expect(b).not.toBeNull()
+      if (!b || !box) continue
+      expect(b.x).toBeGreaterThanOrEqual(box.x - EDGE_TOLERANCE_PX)
+      expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width + EDGE_TOLERANCE_PX)
+    }
+  })
+}
 
 test('clearing the picker shows the displayed day again once it loses focus', async ({ page }) => {
   await picker(page).fill(PAST_DAY)

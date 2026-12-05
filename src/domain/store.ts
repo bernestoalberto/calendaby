@@ -689,7 +689,7 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     for (const key of this.settings.keys()) if (key.startsWith(BASE_PREFIX)) this.settings.delete(key)
     await inOrder(SHARED_LIST_IDS.filter((id) => this.isCustomized(id)), (id) => this.db.exec(ADD_SYNCED_SETTING_SQL, [`list.${id}`]))
     await this.db.exec(RESEND_SETTINGS_SQL)
-    await this.putSetting('babyPhotoDirty', '0')
+    await this.putSetting('babyPhotoDirty', this.settings.get('babyPhoto') ? 'fill' : '0')
     await this.setSyncState(household, 0)
   }
 
@@ -852,16 +852,30 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     return Promise.resolve(PhotoSetting.safeParse(value).success ? value : undefined)
   }
 
+  /** Returns the local baby photo to offer to a household that has none yet (on upgrade or move), else undefined. */
+  offerBabyPhoto(): Promise<string | undefined> {
+    const dirty = this.settings.get('babyPhotoDirty')
+    if (dirty !== 'fill' && dirty !== undefined) return Promise.resolve(undefined)
+    const value = this.settings.get('babyPhoto') ?? ''
+    if (!value) return Promise.resolve(undefined)
+    return Promise.resolve(PhotoSetting.safeParse(value).success ? value : undefined)
+  }
+
   async markBabyPhotoSynced(): Promise<void> {
     await this.putSetting('babyPhotoDirty', '0')
   }
 
   /** Applies the household's baby photo from the server unless a local photo edit is waiting to upload. */
   async applyRemoteBabyPhoto(photo: string): Promise<boolean> {
-    if (this.settings.get('babyPhotoDirty') === '1') return false
+    const dirty = this.settings.get('babyPhotoDirty')
+    if (dirty === '1') return false
     if (!PhotoSetting.safeParse(photo).success) return false
-    if ((this.settings.get('babyPhoto') ?? '') === photo) return false
+    const current = this.settings.get('babyPhoto') ?? ''
+    // Never wipe an un-synced or fill-only local photo with an empty server reply.
+    if (photo === '' && current !== '' && dirty !== '0') return false
+    if (current === photo) return false
     await this.putSetting('babyPhoto', photo)
+    await this.putSetting('babyPhotoDirty', '0')
     return true
   }
 

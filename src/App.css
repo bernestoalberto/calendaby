@@ -1517,25 +1517,35 @@ fieldset.presets {
 }
 
 .stat-row {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
   padding: 12px;
   border-radius: 20px;
   background: var(--surface-low);
+}
+
+@media (min-width: 32rem) {
+  .stat-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .stat-row > div {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  flex: 1 0 auto;
+  min-inline-size: 0;
   color: var(--primary-2);
+}
+
+.stat-row > div > svg {
+  flex-shrink: 0;
 }
 
 .stat-row > div > span {
   display: grid;
+  min-inline-size: 0;
   line-height: 1.2;
   color: var(--text);
 }

@@ -301,3 +301,63 @@ describe('syncOnce re-pull after skipped changes', () => {
     expect(sinces).toEqual([0, 5])
   })
 })
+
+describe('babyPhoto sync', () => {
+  const PHOTO_A = 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='
+  const PHOTO_B = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ=='
+
+  it('keeps and offers an existing babyPhoto that has no dirty flag when the server is empty', async () => {
+    const db = new NodeSqlDriver()
+    const before = await SqliteEventStore.open(db)
+    await before.setSetting('babyPhoto', PHOTO_A)
+    await db.exec("DELETE FROM settings WHERE key = 'babyPhotoDirty'")
+    const store = await SqliteEventStore.open(db)
+
+    let uploaded: string | undefined
+    const call: Call = async (op, body) => {
+      if (op === 'pushChanges') return { household: 'h1', stored: 0, removed: 0 }
+      if (op === 'pullChanges') return { household: 'h1', changes: [], seq: 1, more: false }
+      if (op === 'syncSettings') return { household: 'h1', settings: [] }
+      if (op === 'getBabyPhoto') return { photo: uploaded ?? '' }
+      if (op === 'setBabyPhoto') {
+        uploaded = (body as { photo: string }).photo
+        return {}
+      }
+      throw new Error(`unexpected ${op}`)
+    }
+
+    await syncOnce(store, call)
+    expect(uploaded).toBe(PHOTO_A)
+    expect(await store.getSetting('babyPhoto')).toBe(PHOTO_A)
+  })
+
+  it('offers an existing babyPhoto after resetSync when the new household has none, and adopts when it does', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.setSetting('babyPhoto', PHOTO_A)
+    await store.markBabyPhotoSynced()
+    await store.resetSync('h2')
+
+    let serverPhoto = ''
+    const call: Call = async (op, body) => {
+      if (op === 'pushChanges') return { household: 'h2', stored: 0, removed: 0 }
+      if (op === 'pullChanges') return { household: 'h2', changes: [], seq: 1, more: false }
+      if (op === 'syncSettings') return { household: 'h2', settings: [] }
+      if (op === 'getBabyPhoto') return { photo: serverPhoto }
+      if (op === 'setBabyPhoto') {
+        serverPhoto = (body as { photo: string }).photo
+        return {}
+      }
+      throw new Error(`unexpected ${op}`)
+    }
+
+    await syncOnce(store, call)
+    expect(serverPhoto).toBe(PHOTO_A)
+    expect(await store.getSetting('babyPhoto')).toBe(PHOTO_A)
+
+    // When the new household already has a photo, resetSync adopts it instead of overwriting.
+    await store.resetSync('h3')
+    serverPhoto = PHOTO_B
+    await syncOnce(store, call)
+    expect(await store.getSetting('babyPhoto')).toBe(PHOTO_B)
+  })
+})

@@ -186,7 +186,17 @@ async function run(store: SqliteEventStore, call: Call, progress: SyncProgress, 
     await store.markBabyPhotoSynced()
   }
   const remotePhoto = BabyPhotoResponse.parse(await call('getBabyPhoto', {}))
-  if (await store.applyRemoteBabyPhoto(remotePhoto.photo)) progress.settingsChanged = true
+  if (remotePhoto.photo === '') {
+    const offer = await store.offerBabyPhoto()
+    if (offer !== undefined) {
+      await call('setBabyPhoto', { photo: offer })
+      await store.markBabyPhotoSynced()
+    } else if (await store.applyRemoteBabyPhoto(remotePhoto.photo)) {
+      progress.settingsChanged = true
+    }
+  } else if (await store.applyRemoteBabyPhoto(remotePhoto.photo)) {
+    progress.settingsChanged = true
+  }
   const waiting = await store.pendingCount()
   const heldBack = state.rejected.size + state.unreadable
   return { pushed, pulled, fromOthers: state.fromOthers, settingsChanged: progress.settingsChanged, heldBack, skipped: state.skipped, waiting, seq: state.seq, household: state.household }
