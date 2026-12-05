@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BabyEvent } from './events'
-import { checkLogRule } from './logRules'
+import { checkLogRule } from '@calendaby/domain/logRules'
 
 const NOW = new Date(2026, 11, 5, 14, 0).getTime()
 const MIN = 60_000

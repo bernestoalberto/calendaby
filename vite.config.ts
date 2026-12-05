@@ -146,6 +146,11 @@ export default defineConfig({
     }),
   ],
   // SQLite WASM loads its own .wasm file; pre-bundling breaks that.
+  resolve: {
+    alias: {
+      '@calendaby': join(CONFIG_DIR, 'src'),
+    },
+  },
   optimizeDeps: {
     entries: ['index.html'],
     exclude: ['@sqlite.org/sqlite-wasm'],

@@ -12,7 +12,10 @@
     "noEmit": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "erasableSyntaxOnly": true
+    "erasableSyntaxOnly": true,
+    "paths": {
+      "@calendaby/*": ["./src/*"]
+    }
   },
   "include": ["api", "agent/*.ts", "backend"]
 }

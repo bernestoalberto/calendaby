@@ -6,7 +6,10 @@
     "moduleResolution": "bundler",
     "verbatimModuleSyntax": true,
     "types": ["node"],
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": {
+      "@calendaby/*": ["./src/*"]
+    }
   },
   "files": [],
   "references": [
