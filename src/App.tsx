@@ -74,6 +74,7 @@ import type { Milestone } from './knowledge/milestones'
 import type { RedFlag } from './knowledge/red-flags.model'
 import type { LogTab } from './ui/Logger'
 import { applyTheme, ThemeContext } from './ui/themeContext'
+import { ChoicesContext, storeChoicesReader } from './ui/choicesContext'
 import { babyAge, localDay, type Unit } from './ui/time'
 import { useSync } from './ui/useSync'
 import { useWidgetPrompt } from './ui/useWidgetPrompt'
@@ -195,6 +196,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME)
   const backgroundPhoto = useMemo(() => createBackgroundPhoto(store, document.documentElement), [store])
   const [todayCards] = useState(() => store.todayCards())
+  const choicesReader = useMemo(() => storeChoicesReader(store), [store])
   const tableOrder = todayCards.map((c) => c.id)
   const [todayOrder, setTodayOrder] = useState(() => parseCardOrder(store.setting('todayOrder'), tableOrder))
   const [joinCode, setJoinCode] = useState(peekPendingJoin)
@@ -1094,6 +1096,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   return (
     <ThemeContext.Provider value={theme}>
+    <ChoicesContext value={choicesReader}>
     <div className="app">
       <a className="skip-link" href="#main">
         Skip to main content
@@ -1364,6 +1367,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         onShareHandoff={() => void share('Baby handoff', handoffText(brief))}
       />
     </div>
+    </ChoicesContext>
     </ThemeContext.Provider>
   )
 }

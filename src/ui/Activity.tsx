@@ -1,36 +1,27 @@
 import { useMemo } from 'react'
-import { activityLabel, type ActivityType } from '../domain/activities'
+import { activityLabel } from '../domain/activities'
 import { activityDays } from '../domain/activity'
-import type { BabyEvent, DraftEvent } from '../domain/events'
 import { formatMinutes } from '../domain/summary'
 import { Badge } from './controls'
 import { FaceIcon, PencilIcon } from './icons'
 import { clock } from './kinds'
+import type { ActivityProps } from './activity.model'
 
 const RECENT = 8
+/** How many days of tummy time the history shows. */
+const HISTORY_DAYS = 7
+/** Stands in for a day with nothing logged, so lookups need no undefined checks. */
+const NO_MINUTES: Readonly<Record<string, number>> = {}
 
-interface Props {
-  baby: string
-  events: BabyEvent[]
-  now: number
-  types: ActivityType[]
-  /** One-tap lengths, from the database. */
-  quickMinutes: number[]
-  /** Daily tummy time goal in minutes; chosen by the parent, not medical advice. */
-  goalMin: number
-  onGoal: (minutes: number) => void
-  onLog: (draft: DraftEvent) => void
-  onEdit: (events: BabyEvent[]) => void
-}
-
-export function Activity({ baby, events, now, types, quickMinutes, goalMin, onGoal, onLog, onEdit }: Readonly<Props>) {
-  const days = useMemo(() => activityDays(events, 7, now), [events, now])
-  const today = days[days.length - 1]
-  const tummy = today.byType.tummy ?? 0
+export function Activity({ baby, events, now, types, quickMinutes, goalMin, onGoal, onLog, onEdit }: Readonly<ActivityProps>) {
+  const days = useMemo(() => activityDays(events, HISTORY_DAYS, now), [events, now])
+  const todayByType = days.at(-1)?.byType ?? NO_MINUTES
+  const tummy = todayByType.tummy ?? 0
+  const progressMax = Math.max(1, goalMin)
   const week = days.reduce((sum, d) => sum + d.totalMin, 0)
   const maxDay = Math.max(1, ...days.map((d) => d.totalMin))
   const recent = useMemo(() => events.filter((e) => e.kind === 'activity').slice(-RECENT).reverse(), [events])
-  const typesToday = types.filter((t) => t.id in today.byType)
+  const typesToday = types.filter((t) => t.id in todayByType)
 
   return (
     <div className="stack">
@@ -39,8 +30,7 @@ export function Activity({ baby, events, now, types, quickMinutes, goalMin, onGo
           <h3>
             <span className="round-icon sage small">
               <FaceIcon />
-            </span>
-            Tummy time today
+            </span>Tummy time today
           </h3>
           {tummy >= goalMin && goalMin > 0 && <Badge tone="sage">Goal met</Badge>}
         </div>
@@ -49,9 +39,7 @@ export function Activity({ baby, events, now, types, quickMinutes, goalMin, onGo
             <b>{formatMinutes(tummy)}</b> / {goalMin} min goal
           </span>
         </div>
-        <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={goalMin} aria-valuenow={Math.min(tummy, goalMin)}>
-          <span style={{ width: `${Math.min(100, (tummy / Math.max(1, goalMin)) * 100)}%` }} />
-        </div>
+        <progress className="progress" aria-label="Tummy time toward the daily goal" max={progressMax} value={Math.min(tummy, progressMax)} />
         <label className="row-field">
           <span>Daily goal (minutes)</span>
           <input
@@ -106,7 +94,7 @@ export function Activity({ baby, events, now, types, quickMinutes, goalMin, onGo
             {typesToday.map((t) => (
               <div key={t.id}>
                 <small>{t.label}</small>
-                <b>{formatMinutes(today.byType[t.id])}</b>
+                <b>{formatMinutes(todayByType[t.id])}</b>
               </div>
             ))}
           </div>

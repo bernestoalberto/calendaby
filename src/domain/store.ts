@@ -15,8 +15,12 @@ import { LockScreenChoiceRowSchema, type LockScreenChoice, type LockScreenChoice
 import { RedFlagSchema, type RedFlag, type RedFlagDbRow } from '../knowledge/red-flags.model'
 import { DEFAULT_LISTS, OPTION_LISTS, optionProblem, type ListId } from './options'
 import { PhotoSetting } from './photo'
+import { CREATE_UI_CHOICE_SQL, listChoices } from './choiceStore'
+import { resolveChoices } from './choices'
+import { ALWAYS_ON } from './featureList'
+import type { ChoiceGroup, FeatureOn, UiChoice } from './choices.model'
 import { CREATE_REMINDER_SQL, deleteReminder, listReminders, occupiedReminderSlots, saveReminder } from './reminderStore'
-import type { Reminder } from './reminders.model'
+import type { Reminder, ReminderWriter } from './reminders.model'
 import { SEEDS, type Seed } from './seeds'
 import { offerExistingChoices } from './sharedChoices'
 import { parseTodayCardRow, type TodayCardRow, type TodayCardDbRow } from './todayCards.model'
@@ -53,7 +57,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 20
+const SCHEMA_VERSION = 21
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -290,6 +294,8 @@ const MIGRATIONS: Record<number, string[]> = {
   // How alerts look on a locked Android phone, planted by the lockScreen-v1 seed.
   19: [CREATE_LOCK_SCREEN_CHOICE_SQL],
   20: [CREATE_REMINDER_SQL],
+  // Every component's option lists, planted by the uiChoices-v1 seed.
+  21: [CREATE_UI_CHOICE_SQL],
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
@@ -333,12 +339,14 @@ export const LEGACY_KEY = 'calendaby.events.v1'
  * Events in SQLite, with an in-memory copy so the UI reads synchronously.
  * Each row keeps the full event as JSON and is validated again on read.
  */
-export class SqliteEventStore implements EventStore {
+export class SqliteEventStore implements EventStore, ReminderWriter {
   private events: BabyEvent[] = []
   private readonly settings = new Map<string, string>()
   private readonly lists = new Map<string, string[]>()
   private cards: TodayCardRow[] = []
   private lockChoices: LockScreenChoice[] = []
+  /** Undefined until loaded and after wipe(); an empty list still falls back to the seed rows. */
+  private uiChoices: UiChoice[] | undefined
   private readonly db: SqlDriver
   private readonly newId: () => string
 
@@ -420,6 +428,7 @@ export class SqliteEventStore implements EventStore {
     await this.loadLists()
     await this.loadTodayCards()
     await this.loadLockScreenChoices()
+    this.uiChoices = await listChoices(this.db)
     await this.reloadEvents()
   }
 
@@ -435,6 +444,14 @@ export class SqliteEventStore implements EventStore {
   /** The lock screen choices in strictness order (show, hide, off), read from memory. */
   lockScreenChoices(): LockScreenChoice[] {
     return this.lockChoices.map((c) => ({ ...c }))
+  }
+
+  /**
+   * A group's option list, read from memory as copies: its enabled valid rows, or the seed rows when none are left.
+   * `on` filters by each row's features (any-of); the default shows every row. Empty after wipe() until reopened.
+   */
+  choices(group: ChoiceGroup, on: FeatureOn = ALWAYS_ON): UiChoice[] {
+    return this.uiChoices ? resolveChoices(group, this.uiChoices, on) : []
   }
 
   private async loadTodayCards(): Promise<void> {
@@ -762,6 +779,7 @@ export class SqliteEventStore implements EventStore {
     this.events = []
     this.cards = []
     this.lockChoices = []
+    this.uiChoices = undefined
     this.settings.clear()
     this.lists.clear()
   }

@@ -1120,14 +1120,7 @@ main {
   overflow: hidden;
 }
 
-.progress span {
-  display: block;
-  height: 100%;
-  border-radius: var(--r-pill);
-  background: var(--primary-2);
-}
-
-/* A native <progress> drawn like the bar above. The two engines need separate rules: grouped, both are dropped. */
+/* A native <progress> drawn as that bar. The two engines need separate rules: grouped, both are dropped. */
 progress.progress {
   appearance: none;
   display: block;
@@ -1478,12 +1471,49 @@ fieldset.presets {
   justify-content: space-between;
 }
 
+/* The pill is a label over a transparent native date input, so a tap anywhere opens the system calendar. */
 .date-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
   padding: 8px 20px;
   border-radius: var(--r-pill);
-  background: var(--surface-mid);
+  background: var(--day, var(--surface-mid));
+  color: var(--on-day, var(--text));
   font-size: 1.125rem;
   font-weight: 600;
+  cursor: pointer;
+}
+
+.date-pill:focus-within {
+  outline: 2px solid var(--day, var(--primary));
+  outline-offset: 3px;
+}
+
+.date-pill-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.today-button {
+  align-self: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 2px solid var(--day, var(--primary));
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+
+.day-map-card {
+  border: 2px solid var(--day, var(--card-line));
 }
 
 .stat-row {
@@ -1519,12 +1549,23 @@ fieldset.presets {
   font-size: 1rem;
 }
 
+/* Each label sits at its hour (--at, 0 to 1 of the day) and shifts back by the same share of its own width,
+   so 12a at 0 is anchored left, 12a at 24 anchored right, and noon centred; neither edge clips. */
 .map-scale {
-  display: flex;
-  justify-content: space-between;
+  position: relative;
+  /* The labels are out of flow, so the row keeps one line of height; 1.2em for WebViews without lh. */
+  height: 1.2em;
+  height: 1lh;
   font-size: 0.6875rem;
   color: var(--text-2);
   margin-bottom: 4px;
+}
+
+.map-scale span {
+  position: absolute;
+  left: calc(var(--at) * 100%);
+  translate: calc(var(--at) * -100%) 0;
+  white-space: nowrap;
 }
 
 .day-map {
@@ -1617,7 +1658,7 @@ fieldset.presets {
   left: 17px;
   top: 12px;
   bottom: 12px;
-  border-left: 2px dashed var(--lilac-thread);
+  border-left: 2px dashed var(--day, var(--lilac-thread));
 }
 
 .thread-item,

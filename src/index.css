@@ -37,6 +37,22 @@
   --sage-text: #006e1c;
   --on-sage: #002204;
   --danger: #ba1a1a;
+  /* One colour per weekday (0 = Sunday), the same every week, for the Timeline date pill, map border and thread.
+     Hues stay clear of feed green, diaper grey and sleep blue; a picked accent never repaints them. */
+  --day-0: #b3261e;
+  --on-day-0: #ffffff;
+  --day-1: #a14400;
+  --on-day-1: #ffffff;
+  --day-2: #7a5900;
+  --on-day-2: #ffffff;
+  --day-3: #00696b;
+  --on-day-3: #ffffff;
+  --day-4: #6a3fb5;
+  --on-day-4: #ffffff;
+  --day-5: #a3246e;
+  --on-day-5: #ffffff;
+  --day-6: #4a4f9e;
+  --on-day-6: #ffffff;
   --shadow: 0 8px 24px -4px rgb(124 82 204 / 0.06), 0 2px 6px -1px rgb(35 31 32 / 0.03);
   --shadow-up: 0 12px 32px -4px rgb(124 82 204 / 0.16);
   --nap-gradient: linear-gradient(135deg, #f9f1fa 0%, #fbf8fd 50%, #f2faf3 100%);
@@ -97,6 +113,20 @@
     --sage-text: #94f990;
     --on-sage: #002204;
     --danger: #ffb4ab;
+    --day-0: #ffb4ab;
+    --on-day-0: #1b1020;
+    --day-1: #ffb77c;
+    --on-day-1: #1b1020;
+    --day-2: #e9c349;
+    --on-day-2: #1b1020;
+    --day-3: #4fd8d6;
+    --on-day-3: #1b1020;
+    --day-4: #cfbcff;
+    --on-day-4: #1b1020;
+    --day-5: #ffaed6;
+    --on-day-5: #1b1020;
+    --day-6: #bcc2ff;
+    --on-day-6: #1b1020;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
     --shadow-up: 0 12px 32px -4px rgb(0 0 0 / 0.5);
     --nap-gradient: linear-gradient(135deg, #2b2238 0%, #241f2b 50%, #1f2b22 100%);
@@ -144,6 +174,20 @@
   --sage-text: #94f990;
   --on-sage: #002204;
   --danger: #ffb4ab;
+  --day-0: #ffb4ab;
+  --on-day-0: #1b1020;
+  --day-1: #ffb77c;
+  --on-day-1: #1b1020;
+  --day-2: #e9c349;
+  --on-day-2: #1b1020;
+  --day-3: #4fd8d6;
+  --on-day-3: #1b1020;
+  --day-4: #cfbcff;
+  --on-day-4: #1b1020;
+  --day-5: #ffaed6;
+  --on-day-5: #1b1020;
+  --day-6: #bcc2ff;
+  --on-day-6: #1b1020;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-up: 0 12px 32px -4px rgb(0 0 0 / 0.5);
   --nap-gradient: linear-gradient(135deg, #2b2238 0%, #241f2b 50%, #1f2b22 100%);
@@ -154,6 +198,36 @@
   --lift: 22%;
   --tint-mix: 28%;
   --tint2-mix: 48%;
+}
+
+/* The Timeline root carries data-weekday (0 = Sunday); these pick that day's colour for the pill, map and thread. */
+[data-weekday='0'] {
+  --day: var(--day-0);
+  --on-day: var(--on-day-0);
+}
+[data-weekday='1'] {
+  --day: var(--day-1);
+  --on-day: var(--on-day-1);
+}
+[data-weekday='2'] {
+  --day: var(--day-2);
+  --on-day: var(--on-day-2);
+}
+[data-weekday='3'] {
+  --day: var(--day-3);
+  --on-day: var(--on-day-3);
+}
+[data-weekday='4'] {
+  --day: var(--day-4);
+  --on-day: var(--on-day-4);
+}
+[data-weekday='5'] {
+  --day: var(--day-5);
+  --on-day: var(--on-day-5);
+}
+[data-weekday='6'] {
+  --day: var(--day-6);
+  --on-day: var(--on-day-6);
 }
 
 /* A picked colour (page-wide on <html>, or per section) drives every purple surface from one --accent.

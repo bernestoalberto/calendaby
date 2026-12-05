@@ -50,6 +50,43 @@ describe.each(Object.entries(palettes))('%s palette', (_, tokens) => {
   })
 })
 
+const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6]
+const TEXT_CONTRAST = 4.5
+const LINE_CONTRAST = 3
+
+describe.each(Object.entries(palettes))('%s weekday colours', (_, tokens) => {
+  const value = (name: string) => rgb(tokens.get(name) ?? '')
+
+  it.each(WEEKDAYS)('reads the date pill text on day %i', (day) => {
+    expect(contrast(value(`--on-day-${day}`), value(`--day-${day}`))).toBeGreaterThanOrEqual(TEXT_CONTRAST)
+  })
+
+  it.each(WEEKDAYS.flatMap((day) => [[day, '--bg'], [day, '--surface']] as const))('shows the day %i line on %s', (day, under) => {
+    expect(contrast(value(`--day-${day}`), value(under))).toBeGreaterThanOrEqual(LINE_CONTRAST)
+  })
+})
+
+it('gives each weekday its own colour, apart from feed, diaper and sleep', () => {
+  for (const tokens of Object.values(palettes)) {
+    const days = WEEKDAYS.map((day) => tokens.get(`--day-${day}`))
+    const kinds = KINDS.flatMap((k) => [tokens.get(`--${k}`), tokens.get(`--${k}-mark`)])
+    expect(new Set(days).size).toBe(WEEKDAYS.length)
+    expect(days.filter((d) => kinds.includes(d))).toEqual([])
+  }
+})
+
+it('never lets a picked colour repaint a weekday colour', () => {
+  expect([...block(':is(:root, [data-sec])[data-accent] {').keys()].filter((name) => name.includes('day'))).toEqual([])
+})
+
+it('picks the weekday colour from data-weekday', () => {
+  for (const day of WEEKDAYS) {
+    const rule = block(`[data-weekday='${day}'] {`)
+    expect(rule.get('--day')).toBe(`var(--day-${day})`)
+    expect(rule.get('--on-day')).toBe(`var(--on-day-${day})`)
+  }
+})
+
 it('keeps both night blocks the same', () => {
   expect([...palettes['OS night']]).toEqual([...palettes['Mode night']])
 })

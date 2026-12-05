@@ -10,6 +10,8 @@ import { WHO_GROWTH_REFERENCE } from './growthReference'
 import { DEFAULT_LISTS, DEFAULT_SETTINGS, OPTION_LISTS } from './options'
 import type { TodayCardSeedRow } from './todayCards.model'
 import { DEFAULT_TODAY_CARDS } from './todayCards.seed'
+import type { UiChoiceSeedRow } from './choices.model'
+import { DEFAULT_UI_CHOICES } from './choices.seed'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings'
 
 /**
@@ -64,6 +66,10 @@ function featureRows(rows: typeof DEFAULT_FEATURES, firstSort: number): string[]
 // A new card row starts enabled; a parent's later choice is kept by INSERT OR IGNORE.
 const insertTodayCardSql = (c: TodayCardSeedRow) =>
   `INSERT OR IGNORE INTO today_card (id, label, sort, size, features, enabled) VALUES (${[c.id, c.label].map(sqlText).join(', ')}, ${c.sort}, ${[c.size, c.features].map(sqlText).join(', ')}, 1)`
+
+// A parent's later edit of a choice row is kept by INSERT OR IGNORE.
+const insertUiChoiceSql = (c: UiChoiceSeedRow) =>
+  `INSERT OR IGNORE INTO ui_choice (grp, value, label, hint, icon, features, sort, enabled) VALUES (${[c.grp, c.value, c.label, c.hint, c.icon, c.features].map(sqlText).join(', ')}, ${c.sort}, 1)`
 
 export const SEEDS: Seed[] = [
   // Exception to "never edit a shipped seed": lastCards left DEFAULT_FEATURES (the Today cards are now the way to log, so they cannot be hidden); schema v16 deletes the stored row.
@@ -237,6 +243,12 @@ export const SEEDS: Seed[] = [
       `INSERT OR IGNORE INTO settings (key, value) VALUES ('insightsMinGapHours', '6')`,
       `INSERT OR IGNORE INTO settings (key, value) VALUES ('insightsDailyHours', '24')`,
     ],
+  },
+  // Frozen: only the timelineFilter and mapScale groups. A later batch of option lists gets a new seed id.
+  {
+    id: 'uiChoices-v1',
+    since: Infinity,
+    statements: DEFAULT_UI_CHOICES.map(insertUiChoiceSql),
   },
   // A per-phone choice, kept in settings only (never shared_setting).
   {

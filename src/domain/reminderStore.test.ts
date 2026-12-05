@@ -5,7 +5,8 @@ import { deleteReminder, listReminders, occupiedReminderSlots, saveReminder } fr
 import { SqliteEventStore } from './store'
 
 const PREVIOUS_VERSION = 19
-const CURRENT_VERSION = 20
+const REMINDER_VERSION = 20
+const CURRENT_VERSION = 21
 const SLOT_A = 0
 const SLOT_B = 3
 const CORRUPT_SLOT = 7
@@ -29,6 +30,19 @@ describe('reminder storage', () => {
     await SqliteEventStore.open(db)
     expect(await userVersion(db)).toBe(CURRENT_VERSION)
     expect(await listReminders(db)).toEqual([])
+  })
+
+  it('upgrades a v20 phone to v21 with the seeded ui_choice table', async () => {
+    const db = new NodeSqlDriver()
+    await SqliteEventStore.open(db)
+    await db.exec('DROP TABLE ui_choice')
+    await db.exec("DELETE FROM seed_applied WHERE id = 'uiChoices-v1'")
+    await db.exec(`PRAGMA user_version = ${REMINDER_VERSION}`)
+
+    await SqliteEventStore.open(db)
+    expect(await userVersion(db)).toBe(CURRENT_VERSION)
+    const [{ n }] = await db.query<{ n: number }>('SELECT COUNT(*) AS n FROM ui_choice')
+    expect(n).toBeGreaterThan(0)
   })
 
   it('saves by slot, replaces the same slot, lists in slot order and deletes', async () => {

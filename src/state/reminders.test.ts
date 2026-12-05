@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Reminder } from '../domain/reminders.model'
+import type { Reminder, ReminderWriter } from '../domain/reminders.model'
 import { REMINDER_SLOTS, reminderIds } from '../domain/reminders'
 import { createAppStateStore } from './appStateStore'
-import type { ReminderActionsDeps, ReminderWriter } from './reminders.model'
+import type { ReminderActionsDeps } from './reminders.model'
 import { createReminderActions, REMINDER_CANCEL_FAILED, REMINDERS_NOT_LOADED, REMINDER_DELETE_FAILED, REMINDER_INVALID, REMINDER_LIMIT_REACHED, REMINDER_NOT_FOUND, REMINDER_SAVE_FAILED } from './reminders'
 
 const NOW = new Date(2026, 11, 4, 12, 0).getTime()

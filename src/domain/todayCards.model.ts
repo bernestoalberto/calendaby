@@ -1,8 +1,6 @@
 import { z } from 'zod'
 import { CARD_IDS } from './cardOrder'
-
-/** Separates the feature ids stored in one `today_card.features` text column. */
-const TODAY_CARD_FEATURE_SEPARATOR = ','
+import { splitFeatures } from './featureList'
 
 const TODAY_CARD_SIZES = ['half', 'full'] as const
 
@@ -18,12 +16,6 @@ export type TodayCardDbRow = {
   features: string
   enabled: number
 }
-
-const splitFeatures = (text: string): string[] =>
-  text
-    .split(TODAY_CARD_FEATURE_SEPARATOR)
-    .map((f) => f.trim())
-    .filter((f) => f.length > 0)
 
 const TodayCardSchema = z.object({
   id: z.enum(CARD_IDS),

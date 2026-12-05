@@ -22,5 +22,13 @@ export type ReminderDbRow = {
   body: string
 }
 
+/** Where reminders are written; `SqliteEventStore` implements it. */
+export interface ReminderWriter {
+  saveReminder(reminder: Reminder): Promise<void>
+  deleteReminder(slot: number): Promise<void>
+  /** Every slot with a stored row, readable or not. */
+  occupiedReminderSlots(): Promise<number[]>
+}
+
 /** Why a reminder cannot be saved, or that it can. */
 export type SaveCheck = { ok: true } | { ok: false; reason: string }

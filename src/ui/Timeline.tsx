@@ -1,307 +1,217 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { addDays, startOfDay } from '../domain/analytics'
+import { MIN_PICK_YEAR, pickDay, summaryEnd } from '../domain/dayPick'
 import type { BabyEvent } from '../domain/events'
-import { isDaytime, type Schedule } from '../domain/schedule'
 import { formatMinutes, sleepSessions, summarizeDay } from '../domain/summary'
-import type { CoParentDuplicate } from '../domain/duplicateEvents.model'
-import type { SleepIssue } from '../domain/sleepIssues'
 import { Badge, Segmented } from './controls'
-import { BottleIcon, BreastIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, DiaperIcon, FaceIcon, MoonIcon, NoteIcon, PencilIcon, PillIcon, PumpIcon, RulerIcon, SunIcon, TrashIcon } from './icons'
-import type { ActivityType } from '../domain/activities'
-import { clock, eventDetail, eventHeading } from './kinds'
-import { duration, type Unit } from './time'
+import { isTimelineFilter } from '../domain/choices'
+import type { UiChoice } from '../domain/choices.model'
+import { CHOICE_ICON_COMPONENTS } from './choiceIcons'
+import { useChoices } from './choicesContext'
+import { BottleIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, DiaperIcon, MoonIcon, SunIcon } from './icons'
+import { localDay } from './time'
+import { buildDayItems, buildDayMap, filterItems, mapTickStyle, visibleFilter } from './timelineItems'
+import type { DateNavProps, DayDraft, DayMapCardProps, FilterOption, PickerOpenEvent, StatRowProps, TimelineFilter, TimelineProps } from './timelineItems.model'
+import { Thread } from './TimelineThread'
 
-type Filter = 'all' | 'sleep' | 'feed' | 'diaper' | 'med' | 'activity'
+const PICK_DAY_LABEL = 'Pick a day'
+/** The earliest day the picker offers, from the earliest year it commits. */
+const MIN_PICK_DATE = `${MIN_PICK_YEAR}-01-01`
+const FULL_DATE: Intl.DateTimeFormatOptions = { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }
+const TODAY_DATE: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const OTHER_DATE: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }
+const STAT_ICON = 18
+const PILL_ICON = 16
+const MAP_ICON = 20
+const MIN_SEG_WIDTH = 0.8
 
-type Item =
-  | { type: 'sleep'; at: number; start: number; end?: number; events: BabyEvent[] }
-  | { type: 'event'; at: number; event: BabyEvent }
-  | { type: 'wake'; at: number; minutes: number }
-
-interface Props {
-  events: BabyEvent[]
-  now: number
-  schedule: Schedule
-  unit: Unit
-  baby: string
-  caregiver?: string
-  caregiverPhoto?: string
-  activityTypes: ActivityType[]
-  on: (feature: string) => boolean
-  /** Problems found in the sleep log or co-parent duplicates; the entries they point to are marked. */
-  issues: readonly (SleepIssue | CoParentDuplicate)[]
-  onDelete: (events: BabyEvent[]) => void
-  onEdit: (events: BabyEvent[]) => void
+/** Opens the native calendar on a tap anywhere on the pill. showPicker() is missing in older WebViews and throws
+ *  without a user gesture or in a cross-origin frame; then the input's own tap behaviour still opens it. */
+function openPicker(event: PickerOpenEvent) {
+  const input = event.currentTarget
+  if (typeof input.showPicker !== 'function') return
+  try {
+    input.showPicker()
+  } catch {
+    input.focus()
+  }
 }
 
-export function Timeline({ events, now, schedule, unit, baby, caregiver, caregiverPhoto, activityTypes, on, issues, onDelete, onEdit }: Readonly<Props>) {
-  const problemFor = (ids: string[]) => issues.find((i) => i.eventIds.some((id) => ids.includes(id)))
+/** A stored filter row as a pill: its icon (if any) and label. Rows whose value is not a filter are left out. */
+function filterOption(choice: UiChoice): FilterOption[] {
+  if (!isTimelineFilter(choice.value)) return []
+  const Icon = choice.icon ? CHOICE_ICON_COMPONENTS[choice.icon] : undefined
+  const label = Icon ? <><Icon width={PILL_ICON} height={PILL_ICON} /> {choice.label}</> : choice.label
+  return [{ value: choice.value, label }]
+}
+
+export function Timeline({ events, on, ...ctx }: Readonly<TimelineProps>) {
+  const { now, schedule } = ctx
   const today = startOfDay(now)
-  const [day, setDay] = useState(today)
-  const [filter, setFilter] = useState<Filter>('all')
-  const next = addDays(day, 1)
-  const to = Math.min(next, now)
+  // null means "today", so the view follows midnight instead of sticking to the day it was opened on.
+  const [picked, setPicked] = useState<number | null>(null)
+  const day = picked !== null && picked < today ? picked : today
+  const setDay = (next: number) => setPicked(next >= today ? null : next)
+  const [filter, setFilter] = useState<TimelineFilter>('all')
+  const to = summaryEnd(day, now)
+  const pickerRef = useRef<HTMLInputElement>(null)
+  // The Today button unmounts once today is shown, so focus moves to the day picker instead of being lost.
+  const backToToday = () => {
+    setPicked(null)
+    pickerRef.current?.focus()
+  }
 
   const summary = useMemo(() => summarizeDay(events, new Date(to), schedule), [events, to, schedule])
-
-  const items = useMemo(() => {
-    const out: Item[] = []
-    const sessions = sleepSessions(events)
-    const sleepEvents = events.filter((e) => e.kind === 'sleep')
-    let prevEnd: number | undefined
-    for (const s of sessions) {
-      const end = s.end
-      const touches = s.start < next && (end ?? now) >= day
-      if (touches) {
-        const own = sleepEvents.filter((e) => e.at === s.start || e.at === end)
-        out.push({ type: 'sleep', at: s.start, start: s.start, end, events: own })
-        if (prevEnd !== undefined && s.start - prevEnd < 8 * 3_600_000 && prevEnd >= day) {
-          out.push({ type: 'wake', at: prevEnd + 1, minutes: Math.round((s.start - prevEnd) / 60_000) })
-        }
-      }
-      prevEnd = end
-    }
-    const paired = new Set(sleepEvents.filter((e) => sessions.some((s) => s.start === e.at || s.end === e.at)).map((e) => e.id))
-    for (const e of events) {
-      // A wake-up with no fell-asleep is in no session, so it would be hidden; it is shown so it can be fixed.
-      if ((e.kind === 'sleep' && paired.has(e.id)) || e.at < day || e.at >= next) continue
-      out.push({ type: 'event', at: e.at, event: e })
-    }
-    return out.sort((a, b) => b.at - a.at)
-  }, [events, day, next, now])
-
-  const shown = items.filter((i) => {
-    if (filter === 'all') return true
-    if (filter === 'sleep') return i.type === 'sleep' || i.type === 'wake'
-    if (filter === 'activity') return i.type === 'event' && (i.event.kind === 'activity' || i.event.kind === 'pump')
-    return i.type === 'event' && i.event.kind === filter
-  })
-
-  const map = useMemo(() => {
-    const span = next - day
-    const pct = (ms: number) => ((Math.min(Math.max(ms, day), next) - day) / span) * 100
-    return {
-      sleeps: sleepSessions(events)
-        .filter((s) => s.start < next && (s.end ?? now) > day)
-        .map((s) => ({ left: pct(s.start), width: pct(s.end ?? now) - pct(s.start), key: s.start })),
-      feeds: events.filter((e) => e.kind === 'feed' && e.at >= day && e.at < next).map((e) => ({ left: pct(e.at), key: e.id })),
-      diapers: events.filter((e) => e.kind === 'diaper' && e.at >= day && e.at < next).map((e) => ({ left: pct(e.at), key: e.id })),
-      now: day === today ? pct(now) : undefined,
-    }
-  }, [events, day, next, now, today])
-
-  const label =
-    day === today
-      ? `Today, ${new Date(day).toLocaleDateString([], { month: 'short', day: 'numeric' })}`
-      : new Date(day).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
-  const lastSession = sleepSessions(events).at(-1)
-  const asleep = lastSession !== undefined && lastSession.end === undefined
+  const items = useMemo(() => buildDayItems(events, day, now), [events, day, now])
+  const map = useMemo(() => buildDayMap(events, day, now, today), [events, day, now, today])
+  const filterOptions = useChoices('timelineFilter', on).flatMap(filterOption)
+  const active = visibleFilter(
+    filter,
+    filterOptions.map((o) => o.value),
+  )
+  const shown = filterItems(items, active)
+  const isToday = day === today
 
   return (
-    <div className="stack">
-      <div className="date-nav">
-        <button type="button" className="icon-button" aria-label="Previous day" onClick={() => setDay(addDays(day, -1))}>
-          <ChevronLeftIcon />
+    <div className="stack" data-weekday={new Date(day).getDay()}>
+      <DateNav day={day} today={today} now={now} onDay={setDay} inputRef={pickerRef} />
+      {!isToday && (
+        <button type="button" className="today-button" onClick={backToToday}>
+          Today
         </button>
-        <span className="date-pill">{label}</span>
-        <button type="button" className="icon-button" aria-label="Next day" disabled={day >= today} onClick={() => setDay(addDays(day, 1))}>
-          <ChevronRightIcon />
-        </button>
-      </div>
-
-      <div className="stat-row">
-        <div>
-          <MoonIcon width={18} height={18} />
-          <span>
-            <small>Sleep</small>
-            <b>{formatMinutes(summary.sleepMinutes)}</b>
-            <small>Day {formatMinutes(summary.daySleepMinutes)} · Night {formatMinutes(summary.nightSleepMinutes)}</small>
-          </span>
-        </div>
-        <div>
-          <SunIcon width={18} height={18} />
-          <span>
-            <small>Naps</small>
-            <b>{summary.naps}</b>
-          </span>
-        </div>
-        <div>
-          <DiaperIcon width={18} height={18} />
-          <span>
-            <small>Diapers</small>
-            <b>{summary.changes}</b>
-          </span>
-        </div>
-        <div>
-          <BottleIcon width={18} height={18} />
-          <span>
-            <small>Feeds</small>
-            <b>{summary.feeds}</b>
-          </span>
-        </div>
-      </div>
-
-      <section className="card">
-        <div className="card-head">
-          <h3>
-            <ClockIcon width={20} height={20} /> 24-Hour Map
-          </h3>
-          {day === today && <Badge tone="sage">Live • {asleep ? 'Asleep' : 'Awake'}</Badge>}
-        </div>
-        <div className="map-scale">
-          <span>12a</span>
-          <span>6a</span>
-          <span>12p</span>
-          <span>6p</span>
-          <span>12a</span>
-        </div>
-        <div className="day-map" aria-label="Sleep, feeds and diapers across the day">
-          {map.sleeps.map((s) => (
-            <span key={s.key} className="seg sleep" style={{ left: `${s.left}%`, width: `${Math.max(0.8, s.width)}%` }} />
-          ))}
-          {map.feeds.map((f) => (
-            <span key={f.key} className="tick feed" style={{ left: `${f.left}%` }} />
-          ))}
-          {map.diapers.map((d) => (
-            <span key={d.key} className="tick diaper" style={{ left: `${d.left}%` }} />
-          ))}
-          {map.now !== undefined && <span className="now" style={{ left: `${map.now}%` }} />}
-        </div>
-        <div className="legend">
-          <span className="key sleep">Sleep</span>
-          <span className="key feed">Feed</span>
-          <span className="key diaper">Diaper</span>
-          <span className="key awake">Awake</span>
-        </div>
-      </section>
+      )}
+      <StatRow summary={summary} />
+      <DayMapCard map={map} live={isToday} asleep={isAsleep(events)} />
 
       <div className="tab-scroll">
-        <Segmented
-          variant="pills"
-          value={filter}
-          onChange={setFilter}
-          label="Filter"
-          options={[
-            { value: 'all', label: 'All Events' },
-            { value: 'sleep', label: <><MoonIcon width={16} height={16} /> Sleep</> },
-            { value: 'feed', label: <><BottleIcon width={16} height={16} /> Feeds</> },
-            { value: 'diaper', label: <><DiaperIcon width={16} height={16} /> Diapers</> },
-            { value: 'med', label: <><PillIcon width={16} height={16} /> Meds</> },
-            ...(on('activities') || on('pumping')
-              ? [{ value: 'activity' as const, label: <><FaceIcon width={16} height={16} /> Activities</> }]
-              : []),
-          ]}
-        />
+        <Segmented variant="pills" value={active} onChange={setFilter} label="Filter" options={filterOptions} />
       </div>
 
       {shown.length === 0 ? (
-        <p className="empty">Nothing logged {day === today ? 'yet today' : 'this day'}. Tap Log or tell Calendaby what happened.</p>
+        <p className="empty">Nothing logged {isToday ? 'yet today' : 'this day'}. Tap Log or tell Calendaby what happened.</p>
       ) : (
-        <ol className="thread">
-          {shown.map((i) => {
-            if (i.type === 'wake') {
-              return (
-                <li key={`w${i.at}`} className="thread-chip">
-                  <span className="thread-dot small" />
-                  <span className="wake-chip">
-                    <ClockIcon width={14} height={14} /> Wake window: {formatMinutes(i.minutes)}
-                  </span>
-                </li>
-              )
-            }
-            if (i.type === 'sleep') {
-              const end = i.end
-              const night = !isDaytime(i.start, schedule)
-              return (
-                <li key={`s${i.start}`} className="thread-item">
-                  <span className="thread-dot sleep">
-                    <MoonIcon width={18} height={18} />
-                  </span>
-                  <div className="card event">
-                    <div className="event-head">
-                      <h4>
-                        {night ? 'Night Sleep' : 'Nap'} {end !== undefined ? <Badge tone="lilac">{duration(end - i.start)}</Badge> : <Badge tone="sage">Sleeping</Badge>}
-                      </h4>
-                      <time>{clock(i.start)}</time>
-                    </div>
-                    <p>{end !== undefined ? `Woke at ${clock(end)}` : `${baby} has been asleep for ${duration(now - i.start)}`}</p>
-                    {i.events.find((e) => e.note)?.note && <p className="event-note">{i.events.find((e) => e.note)?.note}</p>}
-                    {problemFor(i.events.map((e) => e.id)) && <p className="warning">{problemFor(i.events.map((e) => e.id))?.message}</p>}
-                    {i.events.length > 0 && <EditButton label="Edit this sleep" onClick={() => onEdit(i.events)} />}
-                    <DeleteButton label="Delete this sleep" onClick={() => onDelete(i.events)} />
-                  </div>
-                </li>
-              )
-            }
-            const e = i.event
-            return (
-              <li key={e.id} className="thread-item">
-                <span className={`thread-dot ${e.kind}`}>{kindIcon(e)}</span>
-                <div className="card event">
-                  <div className="event-head">
-                    <h4>{eventHeading(e, activityTypes)}</h4>
-                    <time>{clock(e.at)}</time>
-                  </div>
-                  {e.kind !== 'note' && <p>{eventDetail(e, unit)}</p>}
-                  {problemFor([e.id]) && <p className="warning">{problemFor([e.id])?.message}</p>}
-                  {e.kind === 'feed' && e.method === 'breast' && (e.leftMin || e.rightMin) ? (
-                    <div className="split">
-                      <span>
-                        <b>L</b> Left side {e.leftMin ?? 0} mins
-                      </span>
-                      <span>
-                        <b>R</b> Right side {e.rightMin ?? 0} mins
-                      </span>
-                    </div>
-                  ) : null}
-                  {e.note && <p className={e.kind === 'note' ? '' : 'event-note'}>{e.note}</p>}
-                  <p className="by">
-                    {caregiverPhoto && e.loggedBy === caregiver && <img className="by-avatar" src={caregiverPhoto} alt="" />}
-                    by {e.loggedBy}
-                  </p>
-                  <EditButton label={`Edit ${eventHeading(e, activityTypes)}`} onClick={() => onEdit([e])} />
-                  <DeleteButton label={`Delete ${eventHeading(e, activityTypes)}`} onClick={() => onDelete([e])} />
-                </div>
-              </li>
-            )
-          })}
-        </ol>
+        <Thread items={shown} ctx={ctx} />
       )}
     </div>
   )
 }
 
-function kindIcon(e: BabyEvent) {
-  switch (e.kind) {
-    case 'feed':
-      return e.method === 'breast' ? <BreastIcon width={18} height={18} /> : <BottleIcon width={18} height={18} />
-    case 'diaper':
-      return <DiaperIcon width={18} height={18} />
-    case 'med':
-      return <PillIcon width={18} height={18} />
-    case 'activity':
-      return <FaceIcon width={18} height={18} />
-    case 'pump':
-      return <PumpIcon width={18} height={18} />
-    case 'measure':
-      return <RulerIcon width={18} height={18} />
-    default:
-      return <NoteIcon width={18} height={18} />
-  }
+function isAsleep(events: BabyEvent[]): boolean {
+  const last = sleepSessions(events).at(-1)
+  return last !== undefined && last.end === undefined
 }
 
-function EditButton({ label, onClick }: Readonly<{ label: string; onClick: () => void }>) {
+function DateNav({ day, today, now, onDay, inputRef }: Readonly<DateNavProps>) {
+  const label = day === today ? `Today, ${new Date(day).toLocaleDateString([], TODAY_DATE)}` : new Date(day).toLocaleDateString([], OTHER_DATE)
+  // A half-typed value (year 0002, 0202…) stays in the input while the shown day holds; arrows, Today or a
+  // committed day change `day`, so the draft no longer matches and the input follows the shown day again.
+  const [draft, setDraft] = useState<DayDraft | null>(null)
+  const value = draft?.day === day ? draft.text : localDay(day)
   return (
-    <button type="button" className="icon-button edit" aria-label={label} onClick={onClick}>
-      <PencilIcon width={16} height={16} />
-    </button>
+    <div className="date-nav">
+      <button type="button" className="icon-button" aria-label="Previous day" onClick={() => onDay(addDays(day, -1))}>
+        <ChevronLeftIcon />
+      </button>
+      <label className="date-pill">
+        <span aria-hidden="true">{label}</span>
+        <input
+          type="date"
+          className="date-pill-input"
+          aria-label={`${PICK_DAY_LABEL}, showing ${new Date(day).toLocaleDateString([], FULL_DATE)}`}
+          ref={inputRef}
+          value={value}
+          min={MIN_PICK_DATE}
+          max={localDay(today)}
+          onClick={openPicker}
+          onChange={(e) => {
+            const text = e.currentTarget.value
+            const chosen = pickDay(text, now)
+            // A half-typed value is kept, '' too: Chrome reports '' while a leading 0 waits for its next digit, and
+            // restoring the day then would swallow it. A committed (maybe clamped) day shows; blur restores the day.
+            setDraft(chosen === null ? { day, text } : null)
+            if (chosen !== null) onDay(chosen)
+          }}
+          onBlur={() => setDraft(null)}
+        />
+      </label>
+      <button type="button" className="icon-button" aria-label="Next day" disabled={day >= today} onClick={() => onDay(addDays(day, 1))}>
+        <ChevronRightIcon />
+      </button>
+    </div>
   )
 }
 
-function DeleteButton({ label, onClick }: Readonly<{ label: string; onClick: () => void }>) {
+function StatRow({ summary }: Readonly<StatRowProps>) {
   return (
-    <button type="button" className="icon-button delete" aria-label={label} onClick={onClick}>
-      <TrashIcon width={16} height={16} />
-    </button>
+    <div className="stat-row">
+      <div>
+        <MoonIcon width={STAT_ICON} height={STAT_ICON} />
+        <span>
+          <small>Sleep</small>
+          <b>{formatMinutes(summary.sleepMinutes)}</b>
+          <small>Day {formatMinutes(summary.daySleepMinutes)} · Night {formatMinutes(summary.nightSleepMinutes)}</small>
+        </span>
+      </div>
+      <div>
+        <SunIcon width={STAT_ICON} height={STAT_ICON} />
+        <span>
+          <small>Naps</small>
+          <b>{summary.naps}</b>
+        </span>
+      </div>
+      <div>
+        <DiaperIcon width={STAT_ICON} height={STAT_ICON} />
+        <span>
+          <small>Diapers</small>
+          <b>{summary.changes}</b>
+        </span>
+      </div>
+      <div>
+        <BottleIcon width={STAT_ICON} height={STAT_ICON} />
+        <span>
+          <small>Feeds</small>
+          <b>{summary.feeds}</b>
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function DayMapCard({ map, live, asleep }: Readonly<DayMapCardProps>) {
+  const scale = useChoices('mapScale')
+  return (
+    <section className="card day-map-card">
+      <div className="card-head">
+        <h3>
+          <ClockIcon width={MAP_ICON} height={MAP_ICON} /> 24-Hour Map
+        </h3>
+        {live && <Badge tone="sage">Live • {asleep ? 'Asleep' : 'Awake'}</Badge>}
+      </div>
+      <div className="map-scale">
+        {scale.map((tick) => (
+          <span key={tick.value} style={mapTickStyle(tick.value)}>
+            {tick.label}
+          </span>
+        ))}
+      </div>
+      <div className="day-map" aria-label="Sleep, feeds and diapers across the day">
+        {map.sleeps.map((s) => (
+          <span key={s.key} className="seg sleep" style={{ left: `${s.left}%`, width: `${Math.max(MIN_SEG_WIDTH, s.width)}%` }} />
+        ))}
+        {map.feeds.map((f) => (
+          <span key={f.key} className="tick feed" style={{ left: `${f.left}%` }} />
+        ))}
+        {map.diapers.map((d) => (
+          <span key={d.key} className="tick diaper" style={{ left: `${d.left}%` }} />
+        ))}
+        {map.now !== undefined && <span className="now" style={{ left: `${map.now}%` }} />}
+      </div>
+      <div className="legend">
+        <span className="key sleep">Sleep</span>
+        <span className="key feed">Feed</span>
+        <span className="key diaper">Diaper</span>
+        <span className="key awake">Awake</span>
+      </div>
+    </section>
   )
 }
