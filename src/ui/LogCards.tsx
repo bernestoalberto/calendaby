@@ -232,7 +232,7 @@ function BottleCard({ baby, unit, lists, form, set, onUnit }: Readonly<LogCardPr
   const presets = (unit === 'oz' ? lists.amountsOz : lists.amountsMl).map(Number)
   return (
     <>
-      <section className="card">
+      <section className="card" data-tour="bottle-card">
         <div className="card-head">
           <CardTitle tone="feed" icon={<BottleIcon />}>
             Bottle Feed

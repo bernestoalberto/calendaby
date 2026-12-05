@@ -10,6 +10,8 @@ describe('whatsNew store', () => {
     const items = store.whatsNew()
     expect(items.length).toBeGreaterThanOrEqual(3)
     expect(items.every((i) => !i.seen)).toBe(true)
+    expect(items[0].target).toBe('date-pill')
+    expect(items[0].where).toContain('Timeline')
 
     await store.markWhatsNewSeen([items[0].id])
     expect(store.whatsNew().find((i) => i.id === items[0].id)?.seen).toBe(true)
@@ -29,9 +31,11 @@ describe('whatsNew store', () => {
     await first.markWhatsNewSeen()
 
     const extra = {
-      id: 'whatsNew-v2',
+      id: 'whatsNew-test-v99',
       since: Infinity,
-      statements: [`INSERT OR IGNORE INTO whats_new (id, title, body, tab, sort) VALUES ('new-feature', 'New feature', 'Try it out.', 'today', 40)`],
+      statements: [
+        `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('new-feature', 'New feature', 'Try it out.', 'today', 'say-it', 'Today > Say it', 40)`,
+      ],
     }
     const upgraded = await SqliteEventStore.open(db, undefined, undefined, [...SEEDS, extra])
     const unseen = upgraded.whatsNew().filter((i) => !i.seen)

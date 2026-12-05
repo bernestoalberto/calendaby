@@ -5,7 +5,7 @@ import { EditSheet } from '../ui/EditSheet'
 import { ShareIcon } from '../ui/icons'
 import { Listen } from '../ui/Listen'
 import { SleepWhen } from '../ui/SleepWhen'
-import { WhatsNewSheet } from '../ui/WhatsNew'
+import { TourSpotlight, WhatsNewSheet } from '../ui/WhatsNew'
 import type { OverlaysProps } from './shell.model'
 
 export function Overlays({
@@ -34,6 +34,8 @@ export function Overlays({
   whatsNewItems = [],
   onVisitWhatsNew = () => undefined,
   onMarkWhatsNewSeen = () => undefined,
+  spotlight = null,
+  onDismissSpotlight = () => undefined,
 }: Readonly<OverlaysProps>) {
   return (
     <>
@@ -105,6 +107,7 @@ export function Overlays({
           onClose={onCloseSheet}
         />
       )}
+      {spotlight && <TourSpotlight item={spotlight} onDone={onDismissSpotlight} />}
     </>
   )
 }

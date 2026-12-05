@@ -16,7 +16,7 @@ import { RedFlagSchema, type RedFlag, type RedFlagDbRow } from '../knowledge/red
 import { DEFAULT_LISTS, OPTION_LISTS, optionProblem, type ListId } from './options'
 import { PhotoSetting } from './photo'
 import { CREATE_UI_CHOICE_SQL, listChoices } from './choiceStore'
-import { CREATE_WHATS_NEW_SQL, listWhatsNew, markWhatsNewSeen as saveWhatsNewSeen } from './whatsNewStore'
+import { CREATE_WHATS_NEW_SQL, MIGRATE_WHATS_NEW_23_SQL, listWhatsNew, markWhatsNewSeen as saveWhatsNewSeen } from './whatsNewStore'
 import type { WhatsNewItem } from './whatsNew.model'
 import { resolveChoices } from './choices'
 import { ALWAYS_ON } from './featureList'
@@ -58,7 +58,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 22
+const SCHEMA_VERSION = 23
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -299,6 +299,7 @@ const MIGRATIONS: Record<number, string[]> = {
   21: [CREATE_UI_CHOICE_SQL],
   // Rolled-out feature highlights, planted by whatsNew-v1 and future whatsNew-vN seeds.
   22: [CREATE_WHATS_NEW_SQL],
+  23: MIGRATE_WHATS_NEW_23_SQL,
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'

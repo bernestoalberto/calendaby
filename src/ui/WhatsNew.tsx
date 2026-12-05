@@ -1,21 +1,7 @@
-import { useState } from 'react'
-import type { Tab } from '../app.model'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { WhatsNewItem } from '../domain/whatsNew.model'
 import { Sheet } from './controls'
 import { SparkIcon } from './icons'
-
-const TAB_NAMES: Record<Tab, string> = {
-  today: 'Today',
-  timeline: 'Timeline',
-  activity: 'Activity',
-  log: 'Log',
-  analytics: 'Analytics',
-  growth: 'Growth & milestones',
-  vaccines: 'Vaccines',
-  calendar: 'Calendar',
-  agent: 'Agent',
-  profile: 'Profile',
-}
 
 interface WhatsNewBannerProps {
   readonly count: number
@@ -50,7 +36,7 @@ export function WhatsNewBanner({ count, onOpen, onDismiss }: Readonly<WhatsNewBa
 
 interface WhatsNewSheetProps {
   readonly items: readonly WhatsNewItem[]
-  readonly onVisitTab: (tab: Tab, id: string) => void
+  readonly onVisitTab: (item: WhatsNewItem) => void
   readonly onMarkSeen: (ids?: readonly string[]) => void
   readonly onClose: () => void
 }
@@ -77,10 +63,11 @@ export function WhatsNewSheet({ items, onVisitTab, onMarkSeen, onClose }: Readon
     <Sheet title={`What's new · Step ${index + 1} of ${items.length}`} onClose={onClose}>
       <div className="stack">
         <h4>{current.title}</h4>
+        {current.where && <p className="tour-where">Where: {current.where}</p>}
         <p>{current.body}</p>
         <div className="row-actions">
-          <button type="button" className="pill quiet" onClick={() => onVisitTab(current.tab, current.id)}>
-            Open {TAB_NAMES[current.tab]}
+          <button type="button" className="pill quiet" onClick={() => onVisitTab(current)}>
+            Show me where
           </button>
           <button type="button" className="pill primary" onClick={next}>
             {isLast ? 'Done' : 'Next'}
@@ -93,5 +80,58 @@ export function WhatsNewSheet({ items, onVisitTab, onMarkSeen, onClose }: Readon
         </div>
       </div>
     </Sheet>
+  )
+}
+
+/**
+ * Highlights the target control in place with a glowing ring and a manual popover callout
+ * tethered via CSS Anchor Positioning (falling back to a bottom card where unsupported).
+ */
+export function TourSpotlight({ item, onDone }: Readonly<{ item: WhatsNewItem; onDone: () => void }>) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useEffect(() => {
+    const target = item.target ? document.querySelector<HTMLElement>(`[data-tour="${item.target}"]`) : null
+    if (target) {
+      target.dataset.tourActive = 'true'
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+    const pop = ref.current as (HTMLDialogElement & { showPopover?: () => void; hidePopover?: () => void }) | null
+    if (pop) {
+      if (typeof pop.showPopover === 'function') {
+        try {
+          pop.showPopover()
+        } catch {
+          pop.setAttribute('open', '')
+        }
+      } else {
+        pop.setAttribute('open', '')
+      }
+      pop.querySelector('button')?.focus()
+    }
+    return () => {
+      if (target) delete target.dataset.tourActive
+      if (pop && typeof pop.hidePopover === 'function') {
+        try {
+          pop.hidePopover()
+        } catch {
+          /* already hidden */
+        }
+      }
+    }
+  }, [item])
+
+  return (
+    <dialog ref={ref} className="tour-callout" popover="manual" aria-labelledby={titleId}>
+      <div className="tour-callout-head">
+        <h2 id={titleId}>{item.title}</h2>
+        <button type="button" className="pill primary" onClick={onDone}>
+          Got it
+        </button>
+      </div>
+      {item.where && <p className="tour-where">Tap here: {item.where}</p>}
+      <p className="muted">{item.body}</p>
+    </dialog>
   )
 }

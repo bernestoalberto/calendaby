@@ -112,7 +112,7 @@ function DateNav({ day, today, now, onDay, inputRef }: Readonly<DateNavProps>) {
       <button type="button" className="icon-button" aria-label="Previous day" onClick={() => onDay(addDays(day, -1))}>
         <ChevronLeftIcon />
       </button>
-      <label className="date-pill">
+      <label className="date-pill" data-tour="date-pill">
         <span aria-hidden="true">{label}</span>
         <input
           type="date"

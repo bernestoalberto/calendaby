@@ -57,6 +57,8 @@ export type OverlaysProps = Readonly<{
   brief: HandoffBrief
   onShareHandoff: () => void
   whatsNewItems?: readonly WhatsNewItem[]
-  onVisitWhatsNew?: (tab: Tab, id: string) => void
+  onVisitWhatsNew?: (item: WhatsNewItem) => void
   onMarkWhatsNewSeen?: (ids?: readonly string[]) => void
+  spotlight?: WhatsNewItem | null
+  onDismissSpotlight?: () => void
 }>

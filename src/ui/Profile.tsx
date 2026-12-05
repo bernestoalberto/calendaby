@@ -274,7 +274,7 @@ export function Profile(p: Readonly<Props>) {
         </section>
       )}
 
-      <section className="card">
+      <section className="card" data-tour="smart-reminders">
         <div className="card-head">
           <h3>
             <MoonIcon width={18} height={18} /> Smart Reminders

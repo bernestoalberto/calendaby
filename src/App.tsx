@@ -21,6 +21,7 @@ import {
 import type { ChildProfile, NewChildInput } from './domain/children.model'
 import { findCoParentDuplicates } from './domain/duplicateEvents'
 import { parseTimingConfig } from './domain/timingConfig'
+import type { WhatsNewItem } from './domain/whatsNew.model'
 import { goalNote, needFor, smartSleepGoal, type SleepNeed } from './domain/sleepGoal'
 import { SLEEP_NOTIFIED_KEY, deliverSleepAnnouncement, sleepAnnouncement } from './domain/sleepAnnounce'
 import { sleepIssues } from './domain/sleepIssues'
@@ -199,6 +200,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [whatsNewItems, setWhatsNewItems] = useState(() => store.whatsNew())
   const unseenWhatsNew = useMemo(() => whatsNewItems.filter((i) => !i.seen), [whatsNewItems])
   const [whatsNewScope, setWhatsNewScope] = useState<'unseen' | 'all'>('unseen')
+  const [spotlight, setSpotlight] = useState<WhatsNewItem | null>(null)
   const choicesReader = useMemo(() => storeChoicesReader(store), [store])
   const tableOrder = todayCards.map((c) => c.id)
   const [todayOrder, setTodayOrder] = useState(() => parseCardOrder(store.setting('todayOrder'), tableOrder))
@@ -1410,12 +1412,16 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         brief={brief}
         onShareHandoff={() => void share('Baby handoff', handoffText(brief))}
         whatsNewItems={whatsNewScope === 'unseen' ? unseenWhatsNew : whatsNewItems}
-        onVisitWhatsNew={(target, id) => {
-          markWhatsNewSeen([id])
+        onVisitWhatsNew={(item) => {
+          markWhatsNewSeen([item.id])
           setSheet(null)
-          setTab(target)
+          if (item.target === 'bottle-card') setLogTab('feed')
+          setTab(item.tab)
+          setSpotlight(item)
         }}
         onMarkWhatsNewSeen={markWhatsNewSeen}
+        spotlight={spotlight}
+        onDismissSpotlight={() => setSpotlight(null)}
       />
     </div>
     </ChoicesContext>

@@ -103,6 +103,7 @@ export function Agent({ baby, chat, busy, online, onSend }: Readonly<Props>) {
 
       <form
         className="composer agent-composer"
+        data-tour="agent-ask"
         onSubmit={(e) => {
           e.preventDefault()
           send(text)

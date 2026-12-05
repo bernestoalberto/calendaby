@@ -294,6 +294,16 @@ export const SEEDS: Seed[] = [
       `INSERT OR IGNORE INTO settings (key, value) VALUES ('nightBriefingTime', '19:30')`,
     ],
   },
+  {
+    id: 'whatsNew-v2',
+    since: Infinity,
+    statements: [
+      `UPDATE whats_new SET target = 'date-pill', where_path = 'Timeline > Date pill at top' WHERE id = 'timeline-day-pick'`,
+      `UPDATE whats_new SET target = 'bottle-card', where_path = 'Top bar > + > Bottle' WHERE id = 'log-smart-defaults'`,
+      `UPDATE whats_new SET target = 'smart-reminders', where_path = 'Profile > Smart Reminders' WHERE id = 'reminders-bg'`,
+      `UPDATE whats_new SET target = 'agent-ask', where_path = 'Bottom bar > Agent' WHERE id = 'app-guide-agent'`,
+    ],
+  },
   // Frozen: only the timelineFilter and mapScale groups. A later batch of option lists gets a new seed id.
   {
     id: 'uiChoices-v1',

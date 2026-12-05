@@ -6,11 +6,18 @@ export const CREATE_WHATS_NEW_SQL = `CREATE TABLE IF NOT EXISTS whats_new (
   title TEXT NOT NULL,
   body TEXT NOT NULL,
   tab TEXT NOT NULL,
+  target TEXT NOT NULL DEFAULT '',
+  where_path TEXT NOT NULL DEFAULT '',
   sort INTEGER NOT NULL,
   seen INTEGER NOT NULL DEFAULT 0
 )`
 
-const LIST_WHATS_NEW_SQL = 'SELECT id, title, body, tab, sort, seen FROM whats_new ORDER BY sort, id'
+export const MIGRATE_WHATS_NEW_23_SQL = [
+  "ALTER TABLE whats_new ADD COLUMN target TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE whats_new ADD COLUMN where_path TEXT NOT NULL DEFAULT ''",
+]
+
+const LIST_WHATS_NEW_SQL = 'SELECT id, title, body, tab, target, where_path AS "where", sort, seen FROM whats_new ORDER BY sort, id'
 const MARK_ONE_SEEN_SQL = 'UPDATE whats_new SET seen = 1 WHERE id = ?'
 const MARK_ALL_SEEN_SQL = 'UPDATE whats_new SET seen = 1 WHERE seen = 0'
 
