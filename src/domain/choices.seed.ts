@@ -39,3 +39,22 @@ export const UI_CHOICES_V2: readonly UiChoiceSeedRow[] = [
   { grp: 'analyticsRange', value: '7', label: 'Past 7 Days', hint: '', icon: '', features: '', sort: 10 },
   { grp: 'analyticsRange', value: '30', label: 'Past 30 Days', hint: '', icon: '', features: '', sort: 20 },
 ]
+
+/** Batch 3 (`uiChoices-v3` seed): Log tabs and main bottom navigation. */
+export const UI_CHOICES_V3: readonly UiChoiceSeedRow[] = [
+  { grp: 'logTab', value: 'feed', label: 'Bottle', hint: '', icon: 'bottle', features: '', sort: 10 },
+  { grp: 'logTab', value: 'breast', label: 'Breast', hint: '', icon: 'breast', features: '', sort: 20 },
+  { grp: 'logTab', value: 'diaper', label: 'Diaper', hint: '', icon: 'diaper', features: '', sort: 30 },
+  { grp: 'logTab', value: 'sleep', label: 'Sleep', hint: '', icon: 'moon', features: '', sort: 40 },
+  { grp: 'logTab', value: 'med', label: 'Meds & Health', hint: '', icon: 'pill', features: '', sort: 50 },
+  { grp: 'logTab', value: 'activity', label: 'Tummy & Play', hint: '', icon: 'face', features: 'activities', sort: 60 },
+  { grp: 'logTab', value: 'pump', label: 'Pump', hint: '', icon: 'pump', features: 'pumping', sort: 70 },
+  { grp: 'logTab', value: 'growth', label: 'Growth', hint: '', icon: 'ruler', features: 'growth', sort: 80 },
+  { grp: 'logTab', value: 'vaccine', label: 'Vaccines', hint: '', icon: 'pill', features: 'vaccines', sort: 90 },
+  { grp: 'logTab', value: 'note', label: 'Note', hint: '', icon: 'note', features: '', sort: 100 },
+  { grp: 'bottomNav', value: 'today', label: 'Today', hint: '', icon: 'clock', features: '', sort: 10 },
+  { grp: 'bottomNav', value: 'timeline', label: 'Timeline', hint: '', icon: 'list', features: 'timeline', sort: 20 },
+  { grp: 'bottomNav', value: 'activity', label: 'Activity', hint: '', icon: 'face', features: 'activities', sort: 30 },
+  { grp: 'bottomNav', value: 'calendar', label: 'Calendar', hint: '', icon: 'today', features: 'calendar', sort: 40 },
+  { grp: 'bottomNav', value: 'agent', label: 'Agent', hint: '', icon: 'spark', features: 'agent', sort: 50 },
+]

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ChoiceGroup, ChoiceIcon, FeatureOn, TimelineFilter, UiChoice, UiChoiceDbRow, UiChoiceSeedRow } from './choices.model'
-import { DEFAULT_UI_CHOICES, UI_CHOICES_V2 } from './choices.seed'
+import { DEFAULT_UI_CHOICES, UI_CHOICES_V2, UI_CHOICES_V3 } from './choices.seed'
 import { splitFeatures } from './featureList'
 
 const CHOICE_GROUPS = [
@@ -12,10 +12,26 @@ const CHOICE_GROUPS = [
   'diaperContents',
   'side',
   'analyticsRange',
+  'logTab',
+  'bottomNav',
 ] as const satisfies readonly ChoiceGroup[]
 const TIMELINE_FILTERS = ['all', 'sleep', 'feed', 'diaper', 'med', 'activity'] as const satisfies readonly TimelineFilter[]
 /** The icon ids the UI maps; any other id in a row is dropped. */
-export const CHOICE_ICONS = ['moon', 'bottle', 'diaper', 'pill', 'face'] as const satisfies readonly ChoiceIcon[]
+export const CHOICE_ICONS = [
+  'moon',
+  'bottle',
+  'diaper',
+  'pill',
+  'face',
+  'breast',
+  'pump',
+  'ruler',
+  'note',
+  'clock',
+  'list',
+  'today',
+  'spark',
+] as const satisfies readonly ChoiceIcon[]
 /** The filter that is always offered, whatever its row says. */
 export const ALL_FILTER: TimelineFilter = 'all'
 const FILTER_GROUP: ChoiceGroup = 'timelineFilter'
@@ -46,6 +62,8 @@ const VALUE_RULES: Record<ChoiceGroup, (value: string) => boolean> = {
   diaperContents: oneOf(['wet', 'dirty', 'both']),
   side: oneOf(['left', 'right', 'both']),
   analyticsRange: oneOf(['7', '30']),
+  logTab: oneOf(['feed', 'breast', 'diaper', 'sleep', 'med', 'activity', 'pump', 'growth', 'vaccine', 'note']),
+  bottomNav: oneOf(['today', 'timeline', 'activity', 'calendar', 'agent']),
 }
 
 const UiChoiceRowSchema = z
@@ -82,7 +100,7 @@ const fromSeed = (row: UiChoiceSeedRow): UiChoice[] => {
   const choice = parseChoiceRow({ ...row, enabled: ENABLED })
   return choice ? [choice] : []
 }
-const SEED_CHOICES: readonly UiChoice[] = [...DEFAULT_UI_CHOICES, ...UI_CHOICES_V2].flatMap(fromSeed)
+const SEED_CHOICES: readonly UiChoice[] = [...DEFAULT_UI_CHOICES, ...UI_CHOICES_V2, ...UI_CHOICES_V3].flatMap(fromSeed)
 
 const isAlwaysShown = (c: UiChoice): boolean => c.group === FILTER_GROUP && c.value === ALL_FILTER
 const featureAllows = (c: UiChoice, on: FeatureOn): boolean => isAlwaysShown(c) || c.features.length === 0 || c.features.some(on)

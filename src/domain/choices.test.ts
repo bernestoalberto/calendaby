@@ -60,7 +60,21 @@ describe('choice rules', () => {
   })
 
   it('lists the icon ids the UI maps', () => {
-    expect([...CHOICE_ICONS].sort((a, b) => a.localeCompare(b))).toEqual(['bottle', 'diaper', 'face', 'moon', 'pill'])
+    expect([...CHOICE_ICONS].sort((a, b) => a.localeCompare(b))).toEqual([
+      'bottle',
+      'breast',
+      'clock',
+      'diaper',
+      'face',
+      'list',
+      'moon',
+      'note',
+      'pill',
+      'pump',
+      'ruler',
+      'spark',
+      'today',
+    ])
   })
 
   it('uses the seed rows when a group has no enabled valid row, before the feature filter', () => {

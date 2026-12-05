@@ -8,12 +8,27 @@ export type ChoiceGroup =
   | 'diaperContents'
   | 'side'
   | 'analyticsRange'
+  | 'logTab'
+  | 'bottomNav'
 
 /** The Timeline's filter pills. Lives in domain so the store can validate stored rows against it. */
 export type TimelineFilter = 'all' | 'sleep' | 'feed' | 'diaper' | 'med' | 'activity'
 
 /** Icon ids a choice row may name; the UI maps each to an icon. An unknown id is dropped, the row kept. */
-export type ChoiceIcon = 'moon' | 'bottle' | 'diaper' | 'pill' | 'face'
+export type ChoiceIcon =
+  | 'moon'
+  | 'bottle'
+  | 'diaper'
+  | 'pill'
+  | 'face'
+  | 'breast'
+  | 'pump'
+  | 'ruler'
+  | 'note'
+  | 'clock'
+  | 'list'
+  | 'today'
+  | 'spark'
 
 /** A `ui_choice` row as SQLite returns it, before validation. */
 export type UiChoiceDbRow = {

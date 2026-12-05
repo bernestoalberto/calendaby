@@ -10,8 +10,10 @@ import { sleepLengthWarning } from '../domain/sleepWhen'
 import type { NewTrackerInput, TrackerDef } from '../domain/trackerStore.model'
 import type { VaccineType } from '../domain/vaccines'
 import type { When } from '../domain/when'
+import { CHOICE_ICON_COMPONENTS } from './choiceIcons'
+import { useChoices } from './choicesContext'
 import { Badge, Segmented } from './controls'
-import { BottleIcon, BreastIcon, CheckIcon, DiaperIcon, FaceIcon, MoonIcon, NoteIcon, PillIcon, PumpIcon, RulerIcon } from './icons'
+import { CheckIcon, MoonIcon } from './icons'
 import { LogCards, type LogCardProps } from './LogCards'
 import { tabChanged } from './logEntry'
 import { clearedForm, holdsAmount, logDrafts, logTimes, prefilledForm, sleepRangeOk, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
@@ -65,20 +67,6 @@ const SAVE_LABELS: Record<LogTab, string> = {
   growth: 'Save Growth',
   vaccine: 'Save Vaccine',
 }
-
-/** The tabs in the order they are used; some belong to a feature switch. */
-const TABS: { value: LogTab; label: string; Icon: typeof BottleIcon; feature?: string }[] = [
-  { value: 'feed', label: 'Bottle', Icon: BottleIcon },
-  { value: 'breast', label: 'Breast', Icon: BreastIcon },
-  { value: 'diaper', label: 'Diaper', Icon: DiaperIcon },
-  { value: 'sleep', label: 'Sleep', Icon: MoonIcon },
-  { value: 'med', label: 'Meds & Health', Icon: PillIcon },
-  { value: 'activity', label: 'Tummy & Play', Icon: FaceIcon, feature: 'activities' },
-  { value: 'pump', label: 'Pump', Icon: PumpIcon, feature: 'pumping' },
-  { value: 'growth', label: 'Growth', Icon: RulerIcon, feature: 'growth' },
-  { value: 'vaccine', label: 'Vaccines', Icon: PillIcon, feature: 'vaccines' },
-  { value: 'note', label: 'Note', Icon: NoteIcon },
-]
 
 /** What the parent has filled in and chosen, until it is saved or the tab changes. */
 function useLogEntry(p: Readonly<Props>) {
@@ -191,25 +179,26 @@ export function Logger(p: Readonly<Props>) {
     },
   }
 
+  const logTabs = useChoices('logTab', p.on).map((c) => {
+    const Icon = c.icon ? CHOICE_ICON_COMPONENTS[c.icon] : undefined
+    return {
+      value: c.value as LogTab,
+      label: Icon ? (
+        <>
+          <Icon width={18} height={18} /> {c.label}
+        </>
+      ) : (
+        c.label
+      ),
+    }
+  })
+
   return (
     <div className="stack logger">
       <LoggerHead {...p} />
 
       <div className="tab-scroll">
-        <Segmented
-          variant="pills"
-          label="What to log"
-          value={p.tab}
-          onChange={p.onTab}
-          options={TABS.filter((t) => !t.feature || p.on(t.feature)).map(({ value, label, Icon }) => ({
-            value,
-            label: (
-              <>
-                <Icon width={18} height={18} /> {label}
-              </>
-            ),
-          }))}
-        />
+        <Segmented variant="pills" label="What to log" value={p.tab} onChange={p.onTab} options={logTabs} />
       </div>
 
       <LogCards tab={p.tab} {...cardProps} />
