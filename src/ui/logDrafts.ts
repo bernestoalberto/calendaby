@@ -1,6 +1,7 @@
 import type { DraftEvent } from '../domain/events'
 import { bodyUnits, EMPTY_MEASURE_TEXT, hasMeasure, measureDraft, type MeasureText } from '../domain/growth'
 import type { LogDefaults } from '../domain/logDefaults.model'
+import type { TrackerDef } from '../domain/trackerStore.model'
 import type { VaccineType } from '../domain/vaccines'
 import { resolveWhen, type When } from '../domain/when'
 import { OZ, type Unit } from './time'
@@ -18,6 +19,7 @@ export interface LogForm {
   dose: string
   activity: string
   minutes: string
+  trackValue: string
   pumpAmount: string
   pumpSide: 'left' | 'right' | 'both' | null
   growth: MeasureText
@@ -37,6 +39,7 @@ export const emptyForm = (med: string, activity: string): LogForm => ({
   dose: '',
   activity,
   minutes: '',
+  trackValue: '',
   pumpAmount: '',
   pumpSide: null,
   growth: EMPTY_MEASURE_TEXT,
@@ -84,6 +87,7 @@ export interface LogContext {
   wokeAt: number | undefined
   now: number
   vaccineTypes: VaccineType[]
+  trackers?: TrackerDef[]
 }
 
 /** A whole number of minutes, or undefined when the box is empty or not a positive number. */
@@ -120,13 +124,35 @@ const med: Build = (form, at) => {
 
 const note: Build = (form, at) => (form.note.trim() ? { kind: 'note', at, note: form.note.trim() } : undefined)
 
-const activity: Build = (form, at) =>
-  form.activity ? { kind: 'activity', at, type: form.activity, durationMin: toMinutes(form.minutes), ...withNote(form.note) } : undefined
+function trackDraft(form: LogForm, at: number, tracker: TrackerDef): DraftEvent | undefined {
+  const unit = tracker.unit || undefined
+  if (tracker.measure === 'done') {
+    return { kind: 'track', at, trackerId: tracker.id, label: tracker.label, measure: 'done', value: 1, unit, ...withNote(form.note) }
+  }
+  const raw = form.trackValue.trim()
+  if (tracker.measure === 'count') {
+    const val = raw === '' ? 1 : Math.round(Number(raw))
+    if (!Number.isFinite(val) || val <= 0) return undefined
+    return { kind: 'track', at, trackerId: tracker.id, label: tracker.label, measure: 'count', value: val, unit, ...withNote(form.note) }
+  }
+  const val = Number(raw)
+  if (raw === '' || !Number.isFinite(val) || val < 0) return undefined
+  return { kind: 'track', at, trackerId: tracker.id, label: tracker.label, measure: 'number', value: val, unit, ...withNote(form.note) }
+}
+
+const activity: Build = (form, at, { trackers }) => {
+  if (!form.activity) return undefined
+  const tracker = trackers?.find((t) => t.id === form.activity)
+  if (!tracker || tracker.measure === 'minutes') {
+    return { kind: 'activity', at, type: form.activity, durationMin: toMinutes(form.minutes), ...withNote(form.note) }
+  }
+  return trackDraft(form, at, tracker)
+}
 
 const pump: Build = (form, at, { unit }) => {
   const value = Number(form.pumpAmount)
   const durationMin = toMinutes(form.minutes)
-  if (!(value > 0) && durationMin === undefined) return undefined
+  if ((!Number.isFinite(value) || value <= 0) && durationMin === undefined) return undefined
   const amountMl = value > 0 ? millilitres(value, unit) : undefined
   return { kind: 'pump', at, amountMl, side: form.pumpSide ?? undefined, durationMin, ...withNote(form.note) }
 }

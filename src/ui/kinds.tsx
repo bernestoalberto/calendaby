@@ -34,6 +34,12 @@ function feedTitle(e: Of<'feed'>, unit: Unit): string {
   return `Nursing${e.side ? `, ${e.side}` : ''}`
 }
 
+function trackTitle(e: Of<'track'>, types: ActivityType[]): string {
+  const name = types.find((t) => t.id === e.trackerId)?.label ?? e.label
+  if (e.measure === 'done') return `${name} · Done`
+  return `${name} · ${e.value}${e.unit ? ` ${e.unit}` : ''}`
+}
+
 const TITLES: Rules<[Unit, ActivityType[]]> = {
   feed: feedTitle,
   sleep: (e) => (e.phase === 'start' ? 'Fell asleep' : 'Woke up'),
@@ -45,6 +51,7 @@ const TITLES: Rules<[Unit, ActivityType[]]> = {
   measure: (e, unit) => `Growth · ${measureParts(e, unit).join(', ')}`,
   milestone: (e) => e.text,
   vaccine: (e) => `${e.label}${e.dose ? ` · dose ${e.dose}` : ''}`,
+  track: (e, _unit, types) => trackTitle(e, types),
 }
 
 export function eventTitle(e: BabyEvent, unit: Unit = 'ml', types: ActivityType[] = DEFAULT_ACTIVITY_TYPES): string {
@@ -64,6 +71,7 @@ const HEADINGS: Rules<[ActivityType[]]> = {
   measure: () => 'Growth',
   milestone: () => 'Milestone',
   vaccine: () => 'Vaccine',
+  track: (e, types) => types.find((t) => t.id === e.trackerId)?.label ?? e.label,
 }
 
 export function eventHeading(e: BabyEvent, types: ActivityType[] = DEFAULT_ACTIVITY_TYPES): string {
@@ -98,6 +106,7 @@ const DETAILS: Rules<[Unit]> = {
   measure: (e, unit) => measureParts(e, unit).join(' · '),
   milestone: (e) => STATE_TEXT[e.state],
   vaccine: (e) => [e.place, e.lot ? `Lot ${e.lot}` : ''].filter(Boolean).join(' · ') || 'Given',
+  track: (e) => (e.measure === 'done' ? 'Done' : `${e.value}${e.unit ? ` ${e.unit}` : ''}`),
 }
 
 export function eventDetail(e: BabyEvent, unit: Unit): string {

@@ -5,6 +5,8 @@ import { elapsed, lastSide, switchSide, toggle, EMPTY_TIMER, type NursingTimer, 
 import type { ListId } from '../domain/options'
 import type { SleepSession } from '../domain/summary'
 import { sleepLengthWarning } from '../domain/sleepWhen'
+import type { NewTrackerInput, TrackerDef } from '../domain/trackerStore.model'
+import type { MeasureType } from '../domain/trackerSync.model'
 import type { VaccineType } from '../domain/vaccines'
 import type { When } from '../domain/when'
 import { Badge, Segmented, SleepWarning, TagChips } from './controls'
@@ -32,7 +34,9 @@ export interface LogCardProps {
   set: (patch: Partial<LogForm>) => void
   activityTypes: ActivityType[]
   vaccineTypes: VaccineType[]
+  trackers?: TrackerDef[]
   onAddActivityType: (label: string) => Promise<ActivityType | undefined>
+  onCreateTracker?: (input: NewTrackerInput) => Promise<TrackerDef | undefined>
   onAddVaccineType: (label: string) => Promise<VaccineType | undefined>
   onUnit: (u: Unit) => void
   timer: NursingTimer
@@ -368,7 +372,84 @@ function MedCard({ lists, form, set }: Readonly<LogCardProps>) {
   )
 }
 
-function ActivityCard({ lists, form, set, activityTypes, onAddActivityType }: Readonly<LogCardProps>) {
+const MEASURE_CHOICES: { value: MeasureType; label: string }[] = [
+  { value: 'minutes', label: 'Minutes' },
+  { value: 'count', label: 'Count' },
+  { value: 'number', label: 'Number' },
+  { value: 'done', label: 'Done' },
+]
+
+function PresetValues({ values, current, unitSuffix, onPick }: Readonly<{ values: readonly number[]; current: string; unitSuffix: string; onPick: (v: string) => void }>) {
+  if (values.length === 0) return null
+  return (
+    <div className="presets">
+      {values.map((v) => (
+        <button key={v} type="button" aria-pressed={current === String(v)} onClick={() => onPick(String(v))}>
+          {v}
+          {unitSuffix}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function MeasureInputs({
+  selected,
+  measure,
+  form,
+  set,
+}: Readonly<{
+  selected: Pick<TrackerDef, 'measure' | 'unit' | 'quick'> | undefined
+  measure: 'count' | 'number'
+  form: LogForm
+  set: (patch: Partial<LogForm>) => void
+}>) {
+  const isCount = measure === 'count'
+  const fallbackPresets = isCount ? [1, 2, 3, 5] : []
+  const presets = selected && selected.quick.length > 0 ? selected.quick : fallbackPresets
+  const unit = selected?.unit ?? ''
+  const baseLabel = isCount ? 'Count' : 'Value'
+  const label = unit ? `${baseLabel} (${unit})` : baseLabel
+  return (
+    <>
+      <PresetValues values={presets} current={form.trackValue} unitSuffix={unit ? ` ${unit}` : ''} onPick={(trackValue) => set({ trackValue })} />
+      <TextField label={label} inputMode={isCount ? 'numeric' : 'decimal'} value={form.trackValue} onChange={(trackValue) => set({ trackValue })} placeholder={isCount ? '1' : '0'} />
+    </>
+  )
+}
+
+function ActivityInputs({
+  selected,
+  durations,
+  form,
+  set,
+}: Readonly<{
+  selected: Pick<TrackerDef, 'measure' | 'unit' | 'quick'> | undefined
+  durations: readonly number[]
+  form: LogForm
+  set: (patch: Partial<LogForm>) => void
+}>) {
+  const measure = selected?.measure ?? 'minutes'
+  if (measure === 'done') return <p className="muted small">Logs as done.</p>
+  if (measure === 'minutes') {
+    const presets = selected && selected.quick.length > 0 ? selected.quick : durations
+    return (
+      <>
+        <PresetValues values={presets} current={form.minutes} unitSuffix="m" onPick={(minutes) => set({ minutes })} />
+        <TextField label="Minutes (optional)" inputMode="numeric" value={form.minutes} onChange={(minutes) => set({ minutes })} placeholder="5" />
+      </>
+    )
+  }
+  return <MeasureInputs selected={selected} measure={measure} form={form} set={set} />
+}
+
+function ActivityCard({ lists, form, set, activityTypes, trackers, onAddActivityType, onCreateTracker }: Readonly<LogCardProps>) {
+  const [measure, setMeasure] = useState<MeasureType>('minutes')
+  const items = trackers
+    ? trackers.filter((t) => t.state === 'active')
+    : activityTypes.map((t) => ({ id: t.id, label: t.label, measure: 'minutes' as const, unit: '', quick: [] as number[] }))
+  const selected = items.find((t) => t.id === form.activity)
+
   return (
     <section className="card">
       <div className="card-head">
@@ -376,22 +457,16 @@ function ActivityCard({ lists, form, set, activityTypes, onAddActivityType }: Re
           Activity
         </CardTitle>
       </div>
-      <Chips options={activityTypes.map((t) => ({ value: t.id, label: t.label }))} value={form.activity} onPick={(activity) => set({ activity })} />
-      <div className="presets">
-        {lists.durations.map(Number).map((m) => (
-          <button key={m} type="button" aria-pressed={form.minutes === String(m)} onClick={() => set({ minutes: String(m) })}>
-            {m}m
-          </button>
-        ))}
-      </div>
-      <TextField label="Minutes (optional)" inputMode="numeric" value={form.minutes} onChange={(minutes) => set({ minutes })} placeholder="5" />
+      <Chips options={items.map((t) => ({ value: t.id, label: t.label }))} value={form.activity} onPick={(activity) => set({ activity, trackValue: '' })} />
+      <ActivityInputs selected={selected} durations={lists.durations.map(Number)} form={form} set={set} />
       <NoteField form={form} set={set} placeholder="e.g. Lifted her head the whole time" />
+      {onCreateTracker && <Segmented variant="pills" label="New tracker type" value={measure} onChange={setMeasure} options={MEASURE_CHOICES} />}
       <AddOwn
         label="New activity"
         placeholder="Add your own, e.g. Music time"
         onAdd={async (text) => {
-          const added = await onAddActivityType(text)
-          if (added) set({ activity: added.id })
+          const added = onCreateTracker ? await onCreateTracker({ label: text, measure }) : await onAddActivityType(text)
+          if (added) set({ activity: added.id, trackValue: '' })
           return added !== undefined
         }}
       />

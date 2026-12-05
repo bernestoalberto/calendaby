@@ -1,8 +1,9 @@
 import type { BabyEvent } from '../domain/events'
 import { isDaytime } from '../domain/schedule'
 import { formatMinutes } from '../domain/summary'
+import type { TrackerDef } from '../domain/trackerStore.model'
 import { Badge } from './controls'
-import { BottleIcon, BreastIcon, ClockIcon, DiaperIcon, FaceIcon, MoonIcon, NoteIcon, PencilIcon, PillIcon, PumpIcon, RulerIcon, TrashIcon } from './icons'
+import { BottleIcon, BreastIcon, ClockIcon, DiaperIcon, FaceIcon, MoonIcon, NoteIcon, PencilIcon, PillIcon, PumpIcon, RulerIcon, SparkIcon, SunIcon, TrashIcon } from './icons'
 import { clock, eventDetail, eventHeading } from './kinds'
 import { duration } from './time'
 import type { BreastSplitProps, EventItemProps, RowButtonProps, SleepItemProps, ThreadContext, ThreadProps, WakeChipProps } from './timelineItems.model'
@@ -82,9 +83,12 @@ function EventItem({ event: e, ctx }: Readonly<EventItemProps>) {
   const heading = eventHeading(e, ctx.activityTypes)
   const problem = problemFor(ctx.issues, [e.id])
   const isNote = e.kind === 'note'
+  const dot = trackerDot(e, ctx.trackers)
   return (
     <li className="thread-item">
-      <span className={`thread-dot ${e.kind}`}>{kindIcon(e)}</span>
+      <span className={`thread-dot ${e.kind}`} style={dot.color ? { background: dot.color, color: '#fff' } : undefined}>
+        {dot.icon}
+      </span>
       <div className="card event">
         <div className="event-head">
           <h4>{heading}</h4>
@@ -105,6 +109,41 @@ function EventItem({ event: e, ctx }: Readonly<EventItemProps>) {
   )
 }
 
+const TRACKER_ICONS: Record<string, (p: { width: number; height: number }) => React.JSX.Element> = {
+  face: (p) => <FaceIcon {...p} />,
+  sun: (p) => <SunIcon {...p} />,
+  moon: (p) => <MoonIcon {...p} />,
+  bottle: (p) => <BottleIcon {...p} />,
+  diaper: (p) => <DiaperIcon {...p} />,
+  pill: (p) => <PillIcon {...p} />,
+  ruler: (p) => <RulerIcon {...p} />,
+  spark: (p) => <SparkIcon {...p} />,
+  clock: (p) => <ClockIcon {...p} />,
+}
+
+const TRACKER_COLOR_HEX: Record<string, string> = {
+  sage: '#4d8b6f',
+  lilac: '#7c5cbf',
+  oat: '#c88a36',
+  feed: '#2e8b57',
+  sleep: '#4a6fa5',
+  diaper: '#687385',
+}
+
+function resolveTrackerColor(raw: string | undefined): string | undefined {
+  if (!raw) return undefined
+  if (raw in TRACKER_COLOR_HEX) return TRACKER_COLOR_HEX[raw]
+  return raw.startsWith('#') ? raw : undefined
+}
+
+function trackerDot(e: BabyEvent, trackers?: TrackerDef[]): { icon: React.JSX.Element; color?: string } {
+  if (e.kind !== 'activity' && e.kind !== 'track') return { icon: kindIcon(e) }
+  const id = e.kind === 'activity' ? e.type : e.trackerId
+  const tracker = trackers?.find((t) => t.id === id)
+  const Icon = tracker ? TRACKER_ICONS[tracker.icon] : undefined
+  return { icon: Icon ? Icon({ width: ICON, height: ICON }) : <FaceIcon width={ICON} height={ICON} />, color: resolveTrackerColor(tracker?.color) }
+}
+
 function kindIcon(e: BabyEvent) {
   switch (e.kind) {
     case 'feed':
@@ -114,6 +153,7 @@ function kindIcon(e: BabyEvent) {
     case 'med':
       return <PillIcon width={ICON} height={ICON} />
     case 'activity':
+    case 'track':
       return <FaceIcon width={ICON} height={ICON} />
     case 'pump':
       return <PumpIcon width={ICON} height={ICON} />

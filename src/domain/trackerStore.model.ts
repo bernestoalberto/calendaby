@@ -1,4 +1,4 @@
-import type { MeasureType, TrackerField, TrackerState } from './trackerSync.model.js'
+import type { MeasureType, TrackerState } from './trackerSync.model.js'
 
 export interface TrackerDef {
   readonly id: string
@@ -53,12 +53,4 @@ export interface NewTrackerInput {
   readonly color?: string
   readonly quick?: readonly number[]
   readonly goal?: number | null
-}
-
-export interface TrackerSyncRow {
-  readonly trackerId: string
-  readonly field: TrackerField
-  readonly value: string
-  readonly dirty: number
-  readonly fill: number
 }

@@ -44,4 +44,17 @@ describe('co-parent duplicate detection', () => {
     expect(findDuplicate(existing, { kind: 'feed', at: 1_060_000, method: 'bottle', amountMl: 90 }, 120_000)?.id).toBe('e1')
     expect(findDuplicate(existing, { kind: 'feed', at: 1_200_000, method: 'bottle', amountMl: 90 }, 120_000)).toBeUndefined()
   })
+
+  it('never refuses two quick count track entries as duplicates, while still checking done/number', () => {
+    const existing: BabyEvent[] = [
+      { id: 't1', kind: 'track', at: 1_000_000, loggedBy: 'Dad', trackerId: 'books', label: 'Books', measure: 'count', value: 1 },
+      { id: 't2', kind: 'track', at: 1_000_000, loggedBy: 'Dad', trackerId: 'vitd', label: 'Vitamin D', measure: 'done', value: 1 },
+    ]
+    expect(
+      findDuplicate(existing, { kind: 'track', at: 1_005_000, trackerId: 'books', label: 'Books', measure: 'count', value: 1 }, 120_000),
+    ).toBeUndefined()
+    expect(
+      findDuplicate(existing, { kind: 'track', at: 1_005_000, trackerId: 'vitd', label: 'Vitamin D', measure: 'done', value: 1 }, 120_000)?.id,
+    ).toBe('t2')
+  })
 })

@@ -361,3 +361,80 @@ describe('babyPhoto sync', () => {
     expect(await store.getSetting('babyPhoto')).toBe(PHOTO_B)
   })
 })
+
+describe('track event compatibility across app/server versions', () => {
+  it('skips an unknown future event on an older build and re-fetches once the build updates', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const trackRemote = {
+      id: 'tr1',
+      kind: 'track',
+      at: 200_000,
+      loggedBy: 'Mom',
+      trackerId: 'books',
+      label: 'Books',
+      measure: 'count',
+      value: 1,
+    }
+    const callForOld = (op: string) => {
+      if (op === 'pullChanges') {
+        return Promise.resolve({
+          household: 'h1',
+          changes: [{ event: { id: 'future1', kind: 'future-kind', at: 150_000, loggedBy: 'Mom' }, seq: 5, updatedAt: 1, deleted: false }],
+          seq: 5,
+          more: false,
+        })
+      }
+      if (op === 'pushChanges') return Promise.resolve({ household: 'h1', stored: 0, removed: 0 })
+      if (op === 'syncSettings') return Promise.resolve({ household: 'h1', settings: [] })
+      if (op === 'getBabyPhoto') return Promise.resolve({ photo: '' })
+      return Promise.resolve({ household: 'h1', fields: [] })
+    }
+
+    const first = await syncOnce(store, callForOld, newSyncProgress(), '1.0.0')
+    expect(first.skipped).toBe(1)
+    expect(first.seq).toBe(5)
+
+    // After the app updates to a build that knows the event, sync rewinds to seq 0 and pulls trackRemote.
+    const seenSince: number[] = []
+    const callForNew: Call = async (op, body) => {
+      if (op === 'pullChanges') {
+        const { since } = body as { since: number }
+        seenSince.push(since)
+        if (since === 0) {
+          return {
+            household: 'h1',
+            changes: [{ event: trackRemote, seq: 6, updatedAt: 1, deleted: false }],
+            seq: 6,
+            more: false,
+          }
+        }
+        return { household: 'h1', changes: [], seq: 6, more: false }
+      }
+      return callForOld(op)
+    }
+
+    const second = await syncOnce(store, callForNew, newSyncProgress(), '1.1.0')
+    expect(seenSince).toContain(0)
+    expect(second.pulled).toBe(1)
+    expect(store.list().map((e) => e.id)).toEqual(['tr1'])
+  })
+
+  it('leaves a track event queued when an older server rejects it', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const entry = await store.append(
+      { kind: 'track', at: 100_000, trackerId: 'vitd', label: 'Vitamin D', measure: 'done', value: 1 },
+      'Dad',
+    )
+    const call: Call = async (op) => {
+      if (op === 'pushChanges') return { household: 'h1', stored: 0, removed: 0, rejected: [entry.id] }
+      if (op === 'pullChanges') return { household: 'h1', changes: [], seq: 1, more: false }
+      if (op === 'syncSettings') return { household: 'h1', settings: [] }
+      if (op === 'getBabyPhoto') return { photo: '' }
+      return { household: 'h1', fields: [] }
+    }
+
+    const res = await syncOnce(store, call)
+    expect(res.pushed).toBe(0)
+    expect(res.waiting).toBe(1)
+  })
+})

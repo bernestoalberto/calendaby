@@ -652,10 +652,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setTrackers(await store.listTrackers())
   }
 
-  async function createTracker(input: NewTrackerInput) {
-    await store.createTracker(input)
+  async function createTracker(input: NewTrackerInput): Promise<TrackerDef | undefined> {
+    const created = await store.createTracker(input)
     await reloadTrackers()
     sync.soon()
+    return created
   }
 
   async function updateTracker(trackerId: string, field: TrackerField, value: string) {
@@ -1256,9 +1257,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             events={childEvents}
             activityTypes={activityTypes}
             vaccineTypes={vaccineTypes}
+            trackers={trackers}
             lists={lists}
             on={on}
             onAddActivityType={addActivityType}
+            onCreateTracker={async (input) => {
+          await createTracker(input)
+        }}
             onAddVaccineType={addVaccineType}
             tab={logTab}
             onTab={setLogTab}
@@ -1282,6 +1287,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             caregiver={caregiver}
             caregiverPhoto={caregiverPhoto}
             activityTypes={activityTypes}
+            trackers={trackers}
             on={on}
             timing={timing}
             issues={[...sleepProblems, ...coParentDuplicates]}
@@ -1295,6 +1301,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             events={childEvents}
             now={now}
             types={activityTypes}
+            trackers={trackers}
             quickMinutes={lists.activityMinutes.map(Number)}
             goalMin={curTummyGoal}
             timing={timing}
@@ -1461,7 +1468,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         trackerIcons={store.trackerIcons()}
         trackerColors={store.trackerColors()}
         measureTypes={store.measureTypes()}
-        onCreateTracker={createTracker}
+        onCreateTracker={async (input) => {
+          await createTracker(input)
+        }}
         onUpdateTracker={updateTracker}
         onPinTracker={pinTracker}
       />

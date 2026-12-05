@@ -34,6 +34,9 @@ export interface EditForm {
   vaccineDose: string
   place: string
   lot: string
+  trackMeasure: '' | 'count' | 'number' | 'done'
+  trackValue: string
+  trackUnit: string
 }
 
 const toDisplay = (ml: number | undefined, unit: Unit) => {
@@ -63,6 +66,9 @@ const BLANK: Omit<EditForm, 'note' | 'unit'> = {
   vaccineDose: '',
   place: '',
   lot: '',
+  trackMeasure: '',
+  trackValue: '',
+  trackUnit: '',
 }
 
 type Kind = BabyEvent['kind']
@@ -117,6 +123,10 @@ const KINDS: { [K in Kind]?: { read: (e: Of<K>, unit: Unit) => Partial<EditForm>
   vaccine: {
     read: (e) => ({ vaccineDose: text(e.dose), place: text(e.place), lot: text(e.lot) }),
     write: (form) => ({ dose: toInt(form.vaccineDose), place: form.place.trim() || undefined, lot: form.lot.trim() || undefined }),
+  },
+  track: {
+    read: (e) => ({ trackMeasure: e.measure, trackValue: String(e.value), trackUnit: e.unit ?? '' }),
+    write: (form) => ({ value: form.trackMeasure === 'done' ? 1 : toInt(form.trackValue) }),
   },
 }
 

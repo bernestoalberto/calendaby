@@ -12,7 +12,7 @@ const MEASUREMENT_ID = 'G-MEV4FXM7CK'
 // Each event and, for each label it may carry, the only values allowed. Anything else is dropped.
 const EVENTS = {
   screen_opened: { screen: ['today', 'timeline', 'activity', 'log', 'analytics', 'growth', 'vaccines', 'calendar', 'agent', 'profile'] },
-  log_entry: { kind: ['feed', 'sleep', 'diaper', 'med', 'note', 'activity', 'pump', 'measure', 'milestone', 'vaccine'] },
+  log_entry: { kind: ['feed', 'sleep', 'diaper', 'med', 'note', 'activity', 'pump', 'measure', 'milestone', 'vaccine', 'track'] },
   invite_shared: {},
 } as const
 
@@ -46,8 +46,10 @@ function load(): void {
   // Measurement only. Set before the container runs, so its tags see it from the first moment.
   gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' })
   // The container is told the address without its query (an invite link carries a code) and should use this, not the real one.
-  w.dataLayer.push({ cleanLocation: `${location.origin}${location.pathname}` })
-  w.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' })
+  w.dataLayer.push(
+    { cleanLocation: `${location.origin}${location.pathname}` },
+    { 'gtm.start': Date.now(), event: 'gtm.js' },
+  )
   const script = document.createElement('script')
   script.async = true
   script.src = `https://www.googletagmanager.com/gtm.js?id=${CONTAINER_ID}`

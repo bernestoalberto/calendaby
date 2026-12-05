@@ -151,6 +151,23 @@ function GrowthFields({ form, set, unit }: Readonly<Props>) {
   return <MeasureFields text={form.growth} units={bodyUnits(unit)} onChange={(growth) => set({ growth })} />
 }
 
+function trackValueLabel(form: EditForm): string {
+  if (form.trackUnit) return `Value (${form.trackUnit})`
+  return form.trackMeasure === 'count' ? 'Count' : 'Value'
+}
+
+function TrackFields({ form, set }: Readonly<Props>) {
+  if (form.trackMeasure === 'done') return null
+  return (
+    <TextField
+      label={trackValueLabel(form)}
+      inputMode={form.trackMeasure === 'count' ? 'numeric' : 'decimal'}
+      value={form.trackValue}
+      onChange={(trackValue) => set({ trackValue })}
+    />
+  )
+}
+
 const FIELDS: Partial<Record<BabyEvent['kind'], (props: Readonly<Props>) => ReactNode>> = {
   feed: FeedFields,
   diaper: DiaperFields,
@@ -159,6 +176,7 @@ const FIELDS: Partial<Record<BabyEvent['kind'], (props: Readonly<Props>) => Reac
   pump: PumpFields,
   vaccine: VaccineFields,
   measure: GrowthFields,
+  track: TrackFields,
 }
 
 /** The boxes for one kind of entry; a sleep or a note has none of its own. */

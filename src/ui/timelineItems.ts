@@ -64,7 +64,7 @@ export function filterItems(items: TimelineItem[], filter: TimelineFilter): Time
     if (filter === 'all') return true
     if (filter === 'sleep') return i.type === 'sleep' || i.type === 'wake'
     if (i.type !== 'event') return false
-    if (filter === 'activity') return i.event.kind === 'activity' || i.event.kind === 'pump'
+    if (filter === 'activity') return i.event.kind === 'activity' || i.event.kind === 'track' || i.event.kind === 'pump'
     return i.event.kind === filter
   })
 }

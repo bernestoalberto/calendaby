@@ -36,17 +36,20 @@ function headlineFor({ past, t }: Shift): string {
   return `${lastSleep.phase === 'start' ? 'Asleep' : 'Awake'} for ${since(t - lastSleep.at)}`
 }
 
+function feedSummary(last: Of<'feed'>, t: number): string {
+  const amount = last.amountMl ? `${last.amountMl} ml ` : ''
+  return `Last feed ${since(t - last.at)} ago (${amount}${last.method})`
+}
+
 function feedLines({ past, recent, t, windowHours }: Shift): string[] {
   const last = lastOf(past, 'feed')
-  const lines = [
-    last
-      ? `Last feed ${since(t - last.at)} ago (${last.amountMl ? `${last.amountMl} ml ` : ''}${last.method})`
-      : 'No feed logged yet',
-  ]
+  const lines = [last ? feedSummary(last, t) : 'No feed logged yet']
   const feeds = recent.filter((e): e is Of<'feed'> => e.kind === 'feed')
   const totalMl = feeds.reduce((sum, e) => sum + (e.amountMl ?? 0), 0)
   if (feeds.length) {
-    lines.push(`${feeds.length} feed${feeds.length === 1 ? '' : 's'} in the last ${windowHours} h${totalMl ? `, ${totalMl} ml total` : ''}`)
+    const plural = feeds.length === 1 ? '' : 's'
+    const mlNote = totalMl ? `, ${totalMl} ml total` : ''
+    lines.push(`${feeds.length} feed${plural} in the last ${windowHours} h${mlNote}`)
   }
   return lines
 }
@@ -59,7 +62,10 @@ function diaperLines({ past, t }: Shift): string[] {
 function medLines({ past, t }: Shift): string[] {
   return past
     .filter((e): e is Of<'med'> => e.kind === 'med' && t - e.at <= 24 * HOUR)
-    .map((med) => `Gave ${med.name}${med.doseMl ? ` ${med.doseMl} ml` : ''} ${since(t - med.at)} ago`)
+    .map((med) => {
+      const dose = med.doseMl ? ` ${med.doseMl} ml` : ''
+      return `Gave ${med.name}${dose} ${since(t - med.at)} ago`
+    })
 }
 
 function tummyLines({ now, past }: Shift): string[] {
@@ -74,7 +80,40 @@ function tummyLines({ now, past }: Shift): string[] {
 function pumpLines({ past, t }: Shift): string[] {
   const last = lastOf(past, 'pump')
   if (!last || t - last.at > 24 * HOUR) return []
-  return [`Last pump ${since(t - last.at)} ago${last.amountMl ? ` (${last.amountMl} ml)` : ''}`]
+  const amount = last.amountMl ? ` (${last.amountMl} ml)` : ''
+  return [`Last pump ${since(t - last.at)} ago${amount}`]
+}
+
+function formatTrackLine(e: Of<'track'>, countTotal: number): string {
+  if (e.measure === 'done') return `${e.label} done today`
+  const unit = e.unit ? ` ${e.unit}` : ''
+  if (e.measure === 'count') return `${e.label}: ${countTotal}${unit} today`
+  return `${e.label}: ${e.value}${unit}`
+}
+
+function todayCountTotals(past: BabyEvent[], midnight: number): Map<string, number> {
+  const totals = new Map<string, number>()
+  for (const e of past) {
+    if (e.kind === 'track' && e.measure === 'count' && e.at >= midnight) {
+      totals.set(e.trackerId, (totals.get(e.trackerId) ?? 0) + e.value)
+    }
+  }
+  return totals
+}
+
+function trackLines({ now, past, t }: Shift): string[] {
+  const midnight = new Date(now).setHours(0, 0, 0, 0)
+  const countTotals = todayCountTotals(past, midnight)
+  const seen = new Set<string>()
+  const lines: string[] = []
+  for (const e of past) {
+    if (e.kind !== 'track' || seen.has(e.trackerId)) continue
+    const cutoff = e.measure === 'number' ? t - 24 * HOUR : midnight
+    if (e.at < cutoff) continue
+    seen.add(e.trackerId)
+    lines.push(formatTrackLine(e, countTotals.get(e.trackerId) ?? e.value))
+  }
+  return lines
 }
 
 function noteLines({ recent }: Shift): string[] {
@@ -90,7 +129,7 @@ export function buildHandoff(events: BabyEvent[], now: Date, windowHours = 8): H
   const past = events.filter((e) => e.at <= t).sort((a, b) => b.at - a.at)
   const recent = past.filter((e) => t - e.at <= windowHours * HOUR)
   const shift: Shift = { now, t, past, recent, windowHours }
-  const sections = [feedLines, diaperLines, medLines, tummyLines, pumpLines, noteLines]
+  const sections = [feedLines, diaperLines, medLines, tummyLines, trackLines, pumpLines, noteLines]
   return { headline: headlineFor(shift), lines: sections.flatMap((section) => section(shift)) }
 }
 

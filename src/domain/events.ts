@@ -101,6 +101,20 @@ export const VaccineEvent = z.object({
   lot: z.string().max(40).optional(),
 })
 
+/**
+ * A count, number or done entry for a shared custom tracker. Minutes trackers keep using `activity`
+ * so older apps can still read them; `label` and `unit` are stored on the event for Timeline display.
+ */
+const TrackEvent = z.object({
+  ...base,
+  kind: z.literal('track'),
+  trackerId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/),
+  label: z.string().min(1).max(30),
+  measure: z.enum(['count', 'number', 'done']),
+  value: z.number().min(0).max(100_000),
+  unit: z.string().max(16).optional(),
+})
+
 export const BabyEvent = z.discriminatedUnion('kind', [
   FeedEvent,
   SleepEvent,
@@ -112,6 +126,7 @@ export const BabyEvent = z.discriminatedUnion('kind', [
   MeasureEvent,
   MilestoneEvent,
   VaccineEvent,
+  TrackEvent,
 ])
 export type BabyEvent = z.infer<typeof BabyEvent>
 
@@ -136,4 +151,5 @@ export const DraftEventSchema = z.discriminatedUnion('kind', [
   MeasureBase.omit(omitStored).refine(hasValue, NEEDS_VALUE),
   MilestoneEvent.omit(omitStored),
   VaccineEvent.omit(omitStored),
+  TrackEvent.omit(omitStored),
 ])

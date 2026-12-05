@@ -14,6 +14,8 @@ function subjectOf(e: DraftEvent | BabyEvent): string {
       return JSON.stringify([e.milestoneId, e.state])
     case 'vaccine':
       return JSON.stringify([e.vaccineId, e.dose])
+    case 'track':
+      return e.trackerId
     default:
       return ''
   }
@@ -21,6 +23,8 @@ function subjectOf(e: DraftEvent | BabyEvent): string {
 
 /** First existing event of the same kind and subject within `windowMs`, or undefined. */
 export function findDuplicate(events: readonly BabyEvent[], draft: DraftEvent, windowMs: number): BabyEvent | undefined {
+  // Two quick "+1" counts on the same tracker must never be refused as duplicates.
+  if (draft.kind === 'track' && draft.measure === 'count') return undefined
   const subject = subjectOf(draft)
   const child = draft.childId ?? 'default'
   return events.find(

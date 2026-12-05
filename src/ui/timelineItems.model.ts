@@ -7,6 +7,7 @@ import type { BabyEvent } from '../domain/events'
 import type { Schedule } from '../domain/schedule'
 import type { SleepIssue } from '../domain/sleepIssues'
 import type { TimingConfig } from '../domain/timingConfig.model'
+import type { TrackerDef } from '../domain/trackerStore.model'
 import type { Unit } from './time'
 
 /** What every thread row needs from the Timeline. */
@@ -18,6 +19,7 @@ export interface ThreadContext {
   caregiver?: string
   caregiverPhoto?: string
   activityTypes: ActivityType[]
+  trackers?: TrackerDef[]
   /** Problems found in the sleep log or co-parent duplicates; the entries they point to are marked. */
   issues: readonly (SleepIssue | CoParentDuplicate)[]
   onDelete: (events: BabyEvent[]) => void

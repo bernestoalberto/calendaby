@@ -1,4 +1,4 @@
-export type PlanItemKind = 'nap' | 'feed' | 'bedtime'
+type PlanItemKind = 'nap' | 'feed' | 'bedtime'
 
 export interface DayPlanItem {
   readonly at: number

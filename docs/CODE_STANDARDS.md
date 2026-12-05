@@ -14,9 +14,12 @@
 12. SonarQube / IDE checks must stay at zero warnings:
     - Prefer `.findLast(...)` over `.filter(...).at(-1)` (`S7750`).
     - No nested ternaries (`S3358`); extract to an independent statement or helper.
+    - No nested template literals (`S4624`); assign the inner string to a `const` first.
     - Keep Cognitive Complexity `<= 15` per function (`S3776`).
     - Never use `await` inside `for`/`while` loops (`S9382`); use `inOrder(...)` or `Promise.all(...)`.
-    - Never use deprecated React types like `React.FormEvent` (`S1874`); handle `e.preventDefault()` inline in `onSubmit` or use non-deprecated event types.
+    - Merge consecutive `.push(...)` calls on the same array into one call (`S7778`).
+    - Use opposite comparison operators (`<=`, `>=`) instead of negating (`!(x > 0)`) (`S1940`).
+    - Never use deprecated APIs (`S1874`), e.g. `React.FormEvent` or `z.number().finite()` in Zod v4.
 
 ## Nine working rules
 
@@ -35,6 +38,7 @@ For the agent and the owner. Each rule has a concrete check in this repo.
 ## Reminders
 
 - Before handing work over: `npm run check`, then say what was and was not verified.
+- After fixing any SonarQube or Fallow finding, automatically record it as a `lesson` in shared RAG memory (`node tools/orchestration/cli.ts memory remember --agent master --goal <YYYYMMDD-slug> --kind lesson --task <slug>`).
 - Never run `git commit` or `git push`; give the owner the commands. He tests locally first.
 - Never commit `.env.local` or keys; Clerk `CLERK_SECRET_KEY` stays server-side.
 - Ask when a decision is the owner's (storage choice, Google verification, scope changes); otherwise pick a default and say so.

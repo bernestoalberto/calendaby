@@ -6,6 +6,7 @@ import { nursingDraft, EMPTY_TIMER, type NursingTimer } from '../domain/nursing'
 import type { ListId } from '../domain/options'
 import type { SleepSession } from '../domain/summary'
 import { sleepLengthWarning } from '../domain/sleepWhen'
+import type { NewTrackerInput, TrackerDef } from '../domain/trackerStore.model'
 import type { VaccineType } from '../domain/vaccines'
 import type { When } from '../domain/when'
 import { Badge, Segmented } from './controls'
@@ -30,10 +31,12 @@ interface Props {
   events?: readonly BabyEvent[]
   activityTypes: ActivityType[]
   vaccineTypes: VaccineType[]
+  trackers?: TrackerDef[]
   /** The editable lists (tags, medicines, preset amounts and durations), read from the database. */
   lists: Record<ListId, string[]>
   on: (feature: string) => boolean
   onAddActivityType: (label: string) => Promise<ActivityType | undefined>
+  onCreateTracker?: (input: NewTrackerInput) => Promise<TrackerDef | undefined>
   onAddVaccineType: (label: string) => Promise<VaccineType | undefined>
   tab: LogTab
   onTab: (t: LogTab) => void
@@ -108,7 +111,7 @@ function useLogEntry(p: Readonly<Props>) {
   const stopwatchStart = p.tab === 'breast' ? nursing?.at : undefined
 
   function context(now: number): LogContext {
-    return { unit, nursing, vaccineTypes: p.vaccineTypes, ...logTimes(chosen, stopwatchStart, now) }
+    return { unit, nursing, vaccineTypes: p.vaccineTypes, trackers: p.trackers, ...logTimes(chosen, stopwatchStart, now) }
   }
 
   return {
