@@ -1,6 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { Appointment } from '../src/domain/appointments.js'
 import { BabyEvent } from '../src/domain/events.js'
+import { GUIDES } from '../src/knowledge/guidance.js'
+import { GuideSchema, type Guide } from '../src/knowledge/guidance.model.js'
 import { RedFlagSchema, type RedFlag } from '../src/knowledge/red-flags.model.js'
 import { DEFAULT_RED_FLAGS } from '../src/knowledge/red-flags.seed.js'
 
@@ -30,6 +32,12 @@ const INSERT_RED_FLAG_SQL =
   'insert or ignore into red_flag (id, urgency, from_weeks, to_weeks, patterns, say, source, sort) values (?, ?, ?, ?, ?, ?, ?, ?)'
 const LIST_RED_FLAGS_SQL =
   'select id, urgency, from_weeks as fromWeeks, to_weeks as toWeeks, patterns, say, source, sort from red_flag order by sort, id'
+const CREATE_GUIDANCE_SQL =
+  'create table if not exists guidance_entry (id text primary key, topic text not null, from_weeks integer not null, to_weeks integer not null, text text not null, source text not null, sort integer not null)'
+const INSERT_GUIDANCE_SQL =
+  'insert or ignore into guidance_entry (id, topic, from_weeks, to_weeks, text, source, sort) values (?, ?, ?, ?, ?, ?, ?)'
+const LIST_GUIDANCE_SQL =
+  'select topic, from_weeks as "from", to_weeks as "to", text, source from guidance_entry order by sort, id'
 
 function parseRedFlagRow(row: Record<string, unknown>): RedFlag | undefined {
   let patterns: unknown
@@ -98,6 +106,9 @@ function memoryDb() {
     listRedFlags(): RedFlag[] {
       return [...DEFAULT_RED_FLAGS]
     },
+    listGuidance(): Guide[] {
+      return [...GUIDES]
+    },
   }
 }
 
@@ -118,6 +129,12 @@ export function openDb(path: string = process.env.DB_PATH || (process.env.VERCEL
     insertRedFlag.run(f.id, f.urgency, f.from, f.to, JSON.stringify(f.patterns), f.say, f.source, f.sort)
   }
   const listRedFlagsStmt = db.prepare(LIST_RED_FLAGS_SQL)
+  db.exec(CREATE_GUIDANCE_SQL)
+  const insertGuidance = db.prepare(INSERT_GUIDANCE_SQL)
+  GUIDES.forEach((g, i) => {
+    insertGuidance.run(`g-${i + 1}`, g.topic, g.from, g.to, g.text, g.source, (i + 1) * 10)
+  })
+  const listGuidanceStmt = db.prepare(LIST_GUIDANCE_SQL)
   const putAppt = db.prepare(INSERT_APPOINTMENT_SQL)
   const userAppts = db.prepare(USER_APPOINTMENTS_SQL)
   const oneAppt = db.prepare(ONE_APPOINTMENT_SQL)
@@ -160,6 +177,12 @@ export function openDb(path: string = process.env.DB_PATH || (process.env.VERCEL
       return listRedFlagsStmt.all().flatMap((row) => {
         const parsed = parseRedFlagRow(row)
         return parsed ? [parsed] : []
+      })
+    },
+    listGuidance(): Guide[] {
+      return listGuidanceStmt.all().flatMap((row) => {
+        const parsed = GuideSchema.safeParse(row)
+        return parsed.success ? [parsed.data] : []
       })
     },
   }

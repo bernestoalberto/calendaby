@@ -1,5 +1,5 @@
 import { parseSwatch } from '../domain/options'
-import { CORNERS_ONLY, DEFAULT_THEME, SECTIONS, type Look, type SectionId, type SectionStyle, type Shape, type Theme } from '../domain/theme'
+import { CORNERS_ONLY, DEFAULT_THEME, type Look, type SectionId, type SectionStyle, type Shape, type Theme } from '../domain/theme'
 import { useRef, useState, type ChangeEvent } from 'react'
 import type { BackgroundPhoto } from '../state/backgroundPhoto.model'
 import { afterPhotoRemoved, afterPhotoSaved, photoButtonLabel, shownBackground } from './backgroundChoice'
@@ -127,6 +127,7 @@ export function Appearance({ theme, swatches, photo, onTheme }: Readonly<Props>)
   const [hasPhoto, setHasPhoto] = useState(() => Boolean(photo?.current()))
   const syncPhoto = () => setHasPhoto(Boolean(photo?.current()))
   const shapeOptions = useChoices('appearanceShape').map((c) => ({ value: c.value as Shape, label: c.label }))
+  const themeSections = useChoices('themeSection')
   const palette = swatches.map(parseSwatch)
   // The picker needs some colour to start from: the first swatch, else a neutral grey.
   const pickerStart = theme.accent ?? palette[0]?.hex ?? '#808080'
@@ -258,10 +259,11 @@ export function Appearance({ theme, swatches, photo, onTheme }: Readonly<Props>)
           <h3>Sections</h3>
         </div>
         <p className="muted">Give a part of the app its own colour, fill and corners. Anything you leave alone follows the look above.</p>
-        {SECTIONS.map((s) => {
-          const own = theme.sections[s.id]
+        {themeSections.map((s) => {
+          const id = s.value as SectionId
+          const own = theme.sections[id]
           return (
-            <details key={s.id} className="section-style">
+            <details key={id} className="section-style">
               <summary>
                 <span>
                   <b>{s.label}</b>
@@ -269,16 +271,16 @@ export function Appearance({ theme, swatches, photo, onTheme }: Readonly<Props>)
                 </span>
                 <span className="swatch dot" style={{ background: own?.color ?? 'transparent' }} aria-hidden="true" />
               </summary>
-              {!CORNERS_ONLY.has(s.id) && <SectionFill label={s.label} own={own} pickerStart={pickerStart} onChange={(patch) => setSection(s.id, patch)} />}
+              {!CORNERS_ONLY.has(id) && <SectionFill label={s.label} own={own} pickerStart={pickerStart} onChange={(patch) => setSection(id, patch)} />}
               <Row label="Corners">
                 <Segmented
                   value={own?.shape ?? 'page'}
-                  onChange={(v: Shape | 'page') => setSection(s.id, { shape: v === 'page' ? undefined : v })}
+                  onChange={(v: Shape | 'page') => setSection(id, { shape: v === 'page' ? undefined : v })}
                   options={[{ value: 'page', label: 'Like page' }, ...shapeOptions]}
                 />
               </Row>
               {own && (
-                <button type="button" className="link" onClick={() => setSection(s.id, { color: undefined, look: undefined, shape: undefined })}>
+                <button type="button" className="link" onClick={() => setSection(id, { color: undefined, look: undefined, shape: undefined })}>
                   Reset this section
                 </button>
               )}

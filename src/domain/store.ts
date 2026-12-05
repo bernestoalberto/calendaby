@@ -12,6 +12,7 @@ import type { SleepNeed } from './sleepGoal'
 import { vaccineId, vaccineProblem, type VaccineType } from './vaccines'
 import type { Milestone } from '../knowledge/milestones'
 import { LockScreenChoiceRowSchema, type LockScreenChoice, type LockScreenChoiceDbRow } from '../notifications.model'
+import { GuideSchema, type Guide } from '../knowledge/guidance.model'
 import { RedFlagSchema, type RedFlag, type RedFlagDbRow } from '../knowledge/red-flags.model'
 import { DEFAULT_LISTS, OPTION_LISTS, optionProblem, type ListId } from './options'
 import { PhotoSetting } from './photo'
@@ -76,7 +77,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 24
+const SCHEMA_VERSION = 25
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -319,6 +320,17 @@ const MIGRATIONS: Record<number, string[]> = {
   22: [CREATE_WHATS_NEW_SQL],
   23: MIGRATE_WHATS_NEW_23_SQL,
   24: MIGRATE_TRACKERS_24_SQL,
+  25: [
+    `CREATE TABLE IF NOT EXISTS guidance_entry (
+      id TEXT PRIMARY KEY,
+      topic TEXT NOT NULL,
+      from_weeks INTEGER NOT NULL,
+      to_weeks INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      source TEXT NOT NULL,
+      sort INTEGER NOT NULL
+    )`,
+  ],
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
@@ -337,6 +349,7 @@ const LIST_SLEEP_NEEDS_SQL = 'SELECT from_weeks AS fromWeeks, to_weeks AS toWeek
 const LIST_MILESTONES_SQL = 'SELECT id, age_months AS ageMonths, area, text, sort FROM milestone ORDER BY age_months, sort'
 const LIST_GROWTH_REFERENCE_SQL = 'SELECT sex, kind, month, l, m, s FROM growth_reference ORDER BY sex, kind, month'
 const LIST_RED_FLAGS_SQL = 'SELECT id, urgency, from_weeks AS fromWeeks, to_weeks AS toWeeks, patterns, say, source, sort FROM red_flag ORDER BY sort, id'
+const LIST_GUIDANCE_SQL = 'SELECT topic, from_weeks AS "from", to_weeks AS "to", text, source FROM guidance_entry ORDER BY sort, id'
 
 /** A stored event body, or undefined when it is not JSON or not a known event. */
 function parseEventBody(body: string): BabyEvent | undefined {
@@ -811,6 +824,14 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
         source: r.source,
         sort: r.sort,
       })
+      return parsed.success ? [parsed.data] : []
+    })
+  }
+
+  async listGuidance(): Promise<Guide[]> {
+    const rows = await this.db.query<{ topic: string; from: number; to: number; text: string; source: string }>(LIST_GUIDANCE_SQL)
+    return rows.flatMap((r) => {
+      const parsed = GuideSchema.safeParse(r)
       return parsed.success ? [parsed.data] : []
     })
   }

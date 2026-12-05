@@ -358,12 +358,13 @@ export async function runAgent(
   })
   const ageWeeks = weeksOld(req.birth, Date.parse(req.now))
   const redFlags = db.listRedFlags()
+  const guides = db.listGuidance()
   const pediatricGuide = tool({
     description:
       'Vetted pediatric guidance (CDC, NIH, WHO, MedlinePlus) for one topic, filtered to the baby age. ' +
       'Returns facts with numbered citations, the sources, and a note when there is no vetted guidance.',
     inputSchema: z.object({ topic: z.enum(TOPIC_NAMES) }),
-    execute: ({ topic }) => guide(topic, ageWeeks, 'us', redFlags),
+    execute: ({ topic }) => guide(topic, ageWeeks, 'us', redFlags, guides),
   })
   const appGuide = tool({
     description:

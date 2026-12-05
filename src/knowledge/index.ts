@@ -1,5 +1,6 @@
 import { CHECKUPS, nextCheckups, type Region } from './checkups.js'
 import { GAPS, GUIDES, TOPICS, type GapTopic } from './guidance.js'
+import type { Guide } from './guidance.model.js'
 import { DOSING_REPLY } from './red-flags.js'
 import type { RedFlag } from './red-flags.model.js'
 import { SOURCES, type Source, type SourceId } from './sources.js'
@@ -36,19 +37,25 @@ function checkupFacts(ageWeeks: number | undefined, region: Region): Picked {
   return { raw, note: schedule.note }
 }
 
-function pickFacts(topic: Topic, ageWeeks: number | undefined, region: Region, redFlags: readonly RedFlag[]): Picked {
+function pickFacts(topic: Topic, ageWeeks: number | undefined, region: Region, redFlags: readonly RedFlag[], guides: readonly Guide[]): Picked {
   if (topic === 'wake-windows' || topic === 'leaps') return { raw: [], note: GAPS[topic satisfies GapTopic] }
   if (topic === 'medicine') return { raw: [{ text: DOSING_REPLY, source: 'medlineFever' }] }
   if (topic === 'checkups') return checkupFacts(ageWeeks, region)
   if (topic === 'red-flags') {
     return { raw: redFlags.filter((f) => inBand(ageWeeks, f.from, f.to)).map((f) => ({ text: f.say, source: f.source })) }
   }
-  return { raw: GUIDES.filter((g) => g.topic === topic && inBand(ageWeeks, g.from, g.to)) }
+  return { raw: guides.filter((g) => g.topic === topic && inBand(ageWeeks, g.from, g.to)) }
 }
 
 /** Curated guidance for a topic, filtered to the baby's age when known, with numbered citations. */
-export function guide(topic: Topic, ageWeeks?: number, region: Region = 'us', redFlags: readonly RedFlag[] = []): Answer {
-  const { raw, note: found } = pickFacts(topic, ageWeeks, region, redFlags)
+export function guide(
+  topic: Topic,
+  ageWeeks?: number,
+  region: Region = 'us',
+  redFlags: readonly RedFlag[] = [],
+  guides: readonly Guide[] = GUIDES,
+): Answer {
+  const { raw, note: found } = pickFacts(topic, ageWeeks, region, redFlags, guides)
   const note = !raw.length && !found ? 'No vetted guidance for this topic at this age. Suggest asking the pediatrician.' : found
 
   const ids: SourceId[] = []

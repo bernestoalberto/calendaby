@@ -78,6 +78,21 @@ describe('SqliteEventStore', () => {
     expect(reloaded.find((f) => f.id === 'jaundice')?.say).toBe('Updated advice')
   })
 
+  it('plants the guidance entries once, keeps stored edits, and skips corrupted rows', async () => {
+    const db = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(db)
+    const guides = await store.listGuidance()
+    expect(guides.length).toBeGreaterThan(20)
+    expect(guides[0]).toMatchObject({ topic: 'sleep', from: 0, to: 17 })
+
+    await db.exec("UPDATE guidance_entry SET text = 'Updated guidance' WHERE id = 'g-1'")
+    await db.exec("INSERT INTO guidance_entry (id, topic, from_weeks, to_weeks, text, source, sort) VALUES (999, 'unknown-topic', 0, 10, 'x', 'aapSleep', 999)")
+    const again = await SqliteEventStore.open(db)
+    const reloaded = await again.listGuidance()
+    expect(reloaded).toHaveLength(guides.length)
+    expect(reloaded[0]?.text).toBe('Updated guidance')
+  })
+
   it('upgrades a v18 phone to three lock screen choices with show as the default, other settings unchanged', async () => {
     const db = new NodeSqlDriver()
     const first = await SqliteEventStore.open(db)

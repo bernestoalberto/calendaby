@@ -58,3 +58,15 @@ export const UI_CHOICES_V3: readonly UiChoiceSeedRow[] = [
   { grp: 'bottomNav', value: 'calendar', label: 'Calendar', hint: '', icon: 'today', features: 'calendar', sort: 40 },
   { grp: 'bottomNav', value: 'agent', label: 'Agent', hint: '', icon: 'spark', features: 'agent', sort: 50 },
 ]
+
+/** Batch 4 (`uiChoices-v4` seed): Appearance per-section list. */
+export const UI_CHOICES_V4: readonly UiChoiceSeedRow[] = [
+  { grp: 'themeSection', value: 'topbar', label: 'Top bar', hint: 'Baby name, avatar and the Log button', icon: '', features: '', sort: 10 },
+  { grp: 'themeSection', value: 'nap', label: 'Next nap card', hint: 'Prediction and ring', icon: '', features: '', sort: 20 },
+  { grp: 'themeSection', value: 'composer', label: 'Say-it box', hint: 'Type or speak to log', icon: '', features: '', sort: 30 },
+  { grp: 'themeSection', value: 'last', label: 'Last sleep / feed / diaper cards', hint: 'The summary cards', icon: '', features: '', sort: 40 },
+  { grp: 'themeSection', value: 'totals', label: "Today's totals", hint: 'Sleep goal, feeds and diapers', icon: '', features: '', sort: 50 },
+  { grp: 'themeSection', value: 'advice', label: 'Advice', hint: 'Predictions and tips', icon: '', features: '', sort: 60 },
+  { grp: 'themeSection', value: 'handoff', label: 'Handoff card', hint: 'Share with the next caregiver', icon: '', features: '', sort: 70 },
+  { grp: 'themeSection', value: 'nav', label: 'Bottom bar', hint: 'The main tabs', icon: '', features: '', sort: 80 },
+]

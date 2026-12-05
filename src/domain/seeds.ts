@@ -6,12 +6,14 @@ import { DEFAULT_SLEEP_LIMIT_HOURS } from './sleepWhen'
 import { DEFAULT_VACCINE_TYPES } from './vaccines'
 import { DEFAULT_MILESTONES } from '../knowledge/milestones'
 import { DEFAULT_RED_FLAGS } from '../knowledge/red-flags.seed'
+import { GUIDES } from '../knowledge/guidance'
+import type { Guide } from '../knowledge/guidance.model'
 import { WHO_GROWTH_REFERENCE } from './growthReference'
 import { DEFAULT_LISTS, DEFAULT_SETTINGS, OPTION_LISTS } from './options'
 import type { TodayCardSeedRow } from './todayCards.model'
 import { DEFAULT_TODAY_CARDS } from './todayCards.seed'
 import type { UiChoiceSeedRow } from './choices.model'
-import { DEFAULT_UI_CHOICES, UI_CHOICES_V2, UI_CHOICES_V3 } from './choices.seed'
+import { DEFAULT_UI_CHOICES, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4 } from './choices.seed'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings'
 
 /**
@@ -66,6 +68,9 @@ function featureRows(rows: typeof DEFAULT_FEATURES, firstSort: number): string[]
 // A new card row starts enabled; a parent's later choice is kept by INSERT OR IGNORE.
 const insertTodayCardSql = (c: TodayCardSeedRow) =>
   `INSERT OR IGNORE INTO today_card (id, label, sort, size, features, enabled) VALUES (${[c.id, c.label].map(sqlText).join(', ')}, ${c.sort}, ${[c.size, c.features].map(sqlText).join(', ')}, 1)`
+
+const insertGuidanceSql = (g: Guide, i: number) =>
+  `INSERT OR IGNORE INTO guidance_entry (id, topic, from_weeks, to_weeks, text, source, sort) VALUES (${sqlText(`g-${i + 1}`)}, ${sqlText(g.topic)}, ${g.from}, ${g.to}, ${sqlText(g.text)}, ${sqlText(g.source)}, ${(i + 1) * 10})`
 
 // A parent's later edit of a choice row is kept by INSERT OR IGNORE.
 const insertUiChoiceSql = (c: UiChoiceSeedRow) =>
@@ -350,10 +355,20 @@ export const SEEDS: Seed[] = [
     since: Infinity,
     statements: UI_CHOICES_V3.map(insertUiChoiceSql),
   },
+  {
+    id: 'uiChoices-v4',
+    since: Infinity,
+    statements: UI_CHOICES_V4.map(insertUiChoiceSql),
+  },
   // A per-phone choice, kept in settings only (never shared_setting).
   {
     id: 'lockScreen-v1',
     since: Infinity,
     statements: [...LOCK_SCREEN_CHOICES_SQL, LOCK_SCREEN_SETTING_SQL],
+  },
+  {
+    id: 'knowledge-v2',
+    since: 25,
+    statements: GUIDES.map(insertGuidanceSql),
   },
 ]

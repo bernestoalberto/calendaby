@@ -1,10 +1,6 @@
-import type { SourceId } from './sources.js'
+import { TOPICS, type Guide } from './guidance.model.js'
 
-export const TOPICS = ['sleep', 'safe-sleep', 'feeding', 'solids', 'diapers', 'milestones'] as const
-type GuideTopic = (typeof TOPICS)[number]
-
-/** Age band in weeks: from is inclusive, to is exclusive. */
-type Guide = { topic: GuideTopic; from: number; to: number; text: string; source: SourceId }
+export { TOPICS }
 
 export const mo = (months: number): number => Math.round((months * 30.44) / 7)
 
