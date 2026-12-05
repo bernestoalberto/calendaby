@@ -77,7 +77,8 @@ tasks.register('checkLockScreenPatch') {
         localNotificationsPatches.each { patch ->
             def text = patch.source.text
             if (!text.contains(patch.begin) || !text.contains(patch.end) || text.contains(patch.oldLine)) {
-                throw new GradleException("The ${patch.file} patch of @capacitor/local-notifications is missing. Run: node scripts/patch-local-notifications.mjs")
+                // Not GradleException: the editor's Gradle analyser cannot resolve it, though Gradle can.
+                throw new RuntimeException("The${patch.file} patch of @capacitor/local-notifications is missing. Run: node scripts/patch-local-notifications.mjs")
             }
         }
     }

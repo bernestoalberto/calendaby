@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import type { Reminder } from './reminders.model'
 import {
   REMINDER_ID_BASE,
@@ -17,14 +17,13 @@ const ZONE = 'America/New_York'
 const SUNDAY = 1
 const MONDAY = 2
 const SATURDAY = 7
-let savedZone: string | undefined
 
-beforeAll(() => {
-  savedZone = process.env.TZ
-  process.env.TZ = ZONE
-})
+// Pinned here, not in beforeAll: fixtures in describe bodies are built before any hook runs.
+const savedZone = process.env.TZ
+process.env.TZ = ZONE
 afterAll(() => {
-  process.env.TZ = savedZone
+  if (savedZone === undefined) delete process.env.TZ
+  else process.env.TZ = savedZone
 })
 
 const EDT_OFFSET_MINUTES = 240
