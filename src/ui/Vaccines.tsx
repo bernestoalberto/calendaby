@@ -1,3 +1,4 @@
+import type { CheckupSchedule } from '../knowledge/checkups.model'
 import type { BabyEvent } from '../domain/events'
 import { vaccineView, type ListedMatch } from '../domain/vaccineRecord'
 import type { VaccineType } from '../domain/vaccines'
@@ -9,6 +10,7 @@ interface Props {
   types: VaccineType[]
   /** The baby's age in whole weeks, or undefined without a birth date. */
   ageWeeks: number | undefined
+  schedule?: CheckupSchedule
   onAdd: () => void
   onEdit: (events: BabyEvent[]) => void
 }
@@ -20,8 +22,8 @@ function matchText(m: ListedMatch): string {
   return `${m.label}: ${m.doses} ${m.doses === 1 ? 'dose' : 'doses'} recorded`
 }
 
-export function Vaccines({ baby, events, types, ageWeeks, onAdd, onEdit }: Readonly<Props>) {
-  const view = vaccineView(events, types, ageWeeks)
+export function Vaccines({ baby, events, types, ageWeeks, schedule, onAdd, onEdit }: Readonly<Props>) {
+  const view = vaccineView(events, types, ageWeeks, 'us', schedule)
   const byId = new Map(events.map((e) => [e.id, e]))
 
   return (

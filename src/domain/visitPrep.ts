@@ -1,4 +1,5 @@
 import { CHECKUPS } from '../knowledge/checkups.js'
+import type { CheckupSchedule } from '../knowledge/checkups.model.js'
 import { weeksOld } from '../knowledge/index.js'
 import type { RedFlag } from '../knowledge/red-flags.model.js'
 import { SOURCES, type Source } from '../knowledge/sources.js'
@@ -37,8 +38,8 @@ function clockText(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
-function nearestVisit(ageWeeks: number) {
-  const [first, ...rest] = CHECKUPS.us.visits
+function nearestVisit(ageWeeks: number, schedule: CheckupSchedule) {
+  const [first, ...rest] = schedule.visits
   if (!first) return undefined
   const nearest = rest.reduce((best, v) => (Math.abs(v.at - ageWeeks) < Math.abs(best.at - ageWeeks) ? v : best), first)
   return Math.abs(nearest.at - ageWeeks) > SAME_VISIT_WEEKS ? undefined : nearest
@@ -53,9 +54,8 @@ function recordedLine(events: BabyEvent[], visit: { vaccines: string[] }): strin
   return `Already in your vaccination record and named for this visit: ${names}. The doctor decides what is due.`
 }
 
-function expectations(ageWeeks: number, redFlags: readonly RedFlag[]): PrepLine[] {
-  const schedule = CHECKUPS.us
-  const nearest = nearestVisit(ageWeeks)
+function expectations(ageWeeks: number, redFlags: readonly RedFlag[], schedule: CheckupSchedule): PrepLine[] {
+  const nearest = nearestVisit(ageWeeks, schedule)
   if (!nearest) return []
 
   const lines: PrepLine[] = [
@@ -81,6 +81,7 @@ export function visitPrep(
   now: number,
   redFlags: readonly RedFlag[],
   timing: Pick<TimingConfig, 'visitLeaveLeadMin'> = DEFAULT_TIMING_CONFIG,
+  schedule: CheckupSchedule = CHECKUPS.us,
 ): VisitPrep {
   const start = a.startsAt
   if (start === undefined) return { expect: [], plan: [] }
@@ -99,7 +100,7 @@ export function visitPrep(
     plan.push('Add the birth date in Profile to see what is usually covered at this visit.')
     return { expect: [], plan }
   }
-  const line = recordedLine(events, nearestVisit(age) ?? { vaccines: [] })
+  const line = recordedLine(events, nearestVisit(age, schedule) ?? { vaccines: [] })
   if (line) plan.push(line)
-  return { expect: expectations(age, redFlags), plan }
+  return { expect: expectations(age, redFlags, schedule), plan }
 }

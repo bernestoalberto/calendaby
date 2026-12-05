@@ -1,8 +1,7 @@
+import { CheckupScheduleSchema, type Checkup, type CheckupSchedule, type Region } from './checkups.model.js'
 import { mo } from './guidance.js'
-import type { SourceId } from './sources.js'
 
-export type Checkup = { at: number; label: string; vaccines: string[] }
-type CheckupSchedule = { name: string; note: string; visits: Checkup[]; sources: SourceId[] }
+export type { Checkup } from './checkups.model.js'
 
 /**
  * Visit ages follow the AAP schedule as published by MedlinePlus. Vaccines follow the CDC schedule in effect
@@ -52,9 +51,28 @@ const US: CheckupSchedule = {
 }
 
 export const CHECKUPS = { us: US } satisfies Record<string, CheckupSchedule>
-export type Region = keyof typeof CHECKUPS
+
+/** Parses a stored checkup schedule and its visit rows, falling back to the shipped default on invalid JSON. */
+export function parseCheckupSchedule(
+  head: { name: string; note: string; sources: string } | undefined,
+  visits: Array<{ at: number; label: string; vaccines: string }>,
+  region: Region = 'us',
+): CheckupSchedule {
+  if (!head) return CHECKUPS[region]
+  try {
+    const parsed = CheckupScheduleSchema.safeParse({
+      name: head.name,
+      note: head.note,
+      sources: JSON.parse(head.sources),
+      visits: visits.map((v) => ({ at: v.at, label: v.label, vaccines: JSON.parse(v.vaccines) })),
+    })
+    return parsed.success ? parsed.data : CHECKUPS[region]
+  } catch {
+    return CHECKUPS[region]
+  }
+}
 
 /** The next visits at or after this age; a visit stays listed for 2 weeks after its date. */
-export function nextCheckups(ageWeeks: number, region: Region = 'us', count = 2): Checkup[] {
-  return CHECKUPS[region].visits.filter((v) => v.at >= ageWeeks - 2).slice(0, count)
+export function nextCheckups(ageWeeks: number, region: Region = 'us', count = 2, schedule: CheckupSchedule = CHECKUPS[region]): Checkup[] {
+  return schedule.visits.filter((v) => v.at >= ageWeeks - 2).slice(0, count)
 }

@@ -1,4 +1,5 @@
 import { CHECKUPS } from '../knowledge/checkups.js'
+import type { CheckupSchedule, Region } from '../knowledge/checkups.model.js'
 import { SOURCES, type Source } from '../knowledge/sources.js'
 import type { BabyEvent } from './events.js'
 import type { VaccineType } from './vaccines.js'
@@ -55,13 +56,18 @@ export function matchListed(text: string, types: VaccineType[], events: BabyEven
  * The vaccination record beside the CDC schedule for the baby's age. It reports what is recorded and what the schedule
  * lists; it never says a dose is due, late or missed, because that is the pediatrician's call.
  */
-export function vaccineView(events: BabyEvent[], types: VaccineType[], ageWeeks: number | undefined, region: keyof typeof CHECKUPS = 'us'): VaccineView {
+export function vaccineView(
+  events: BabyEvent[],
+  types: VaccineType[],
+  ageWeeks: number | undefined,
+  region: Region = 'us',
+  schedule: CheckupSchedule = CHECKUPS[region],
+): VaccineView {
   const given = events.filter((e): e is Vaccine => e.kind === 'vaccine')
   const recorded = given
     .map<RecordedDose>((e) => ({ id: e.id, at: e.at, label: e.label, dose: e.dose, place: e.place, lot: e.lot, note: e.note, loggedBy: e.loggedBy }))
     .sort((a, b) => b.at - a.at)
 
-  const schedule = CHECKUPS[region]
   const rows: ScheduleRow[] = []
   if (ageWeeks !== undefined) {
     const past = schedule.visits.filter((v) => v.at <= ageWeeks).at(-1)

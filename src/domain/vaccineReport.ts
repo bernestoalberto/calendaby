@@ -1,3 +1,4 @@
+import type { CheckupSchedule } from '../knowledge/checkups.model.js'
 import type { BabyEvent } from './events.js'
 import { vaccineView } from './vaccineRecord.js'
 import { DEFAULT_VACCINE_TYPES } from './vaccines.js'
@@ -19,8 +20,8 @@ const RULES =
  * What the assistant may know about the vaccination record: each dose's vaccine, dose number and date, and the CDC schedule
  * lines for the baby's age with how many doses are recorded. Place, lot number and notes are not included.
  */
-export function vaccineReport(vaccines: Vaccine[], ageWeeks: number | undefined, dateOf: (ms: number) => string) {
-  const view = vaccineView(vaccines, DEFAULT_VACCINE_TYPES, ageWeeks)
+export function vaccineReport(vaccines: Vaccine[], ageWeeks: number | undefined, dateOf: (ms: number) => string, schedule?: CheckupSchedule) {
+  const view = vaccineView(vaccines, DEFAULT_VACCINE_TYPES, ageWeeks, 'us', schedule)
   return {
     recorded: view.recorded.map((r) => ({ vaccine: r.label, ...(r.dose ? { dose: r.dose } : {}), date: dateOf(r.at) })),
     listedForAge: view.rows.map((row) => ({

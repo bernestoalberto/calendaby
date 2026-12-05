@@ -38,6 +38,7 @@ import { buildDayPlan, formatDayPlan } from './domain/dayPlan'
 import { outlook } from './domain/outlook'
 import { normFor, type AgeNorm } from './domain/ageNorms'
 import { nextCheckups, weeksOld } from './knowledge/index'
+import type { CheckupSchedule } from './knowledge/checkups.model'
 import { EMPTY_TIMER, type NursingTimer } from './domain/nursing'
 import { diaperForecast, feedForecast, sleepForecast } from './domain/predictions'
 import { parseSchedule } from './domain/schedule'
@@ -189,6 +190,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [growthRef, setGrowthRef] = useState<GrowthRef[]>([])
   const [milestones, setMilestones] = useState<Milestone[]>([])
   const [redFlags, setRedFlags] = useState<RedFlag[]>([])
+  const [checkupSchedule, setCheckupSchedule] = useState<CheckupSchedule | undefined>(undefined)
   const [insights, setInsights] = useState<StoredInsight[]>([])
   const [unit, setUnit] = useState<Unit>(() => (store.setting('unit') === 'ml' ? 'ml' : 'oz'))
   const [lists, setLists] = useState(() => store.allOptions())
@@ -339,6 +341,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.listSleepNeeds().then(setSleepNeeds)
     void store.listMilestones().then(setMilestones)
     void store.listRedFlags().then(setRedFlags)
+    void store.listCheckupSchedule().then(setCheckupSchedule)
     void store.listInsights().then(setInsights)
     // A rejected read still retries; a saved value that cannot be used is read as an empty cache.
     const appointmentsRead = () => store.getSetting('appointments').then((v) => {
@@ -401,7 +404,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const weeks = weeksOld(curBirth, now)
   const timing = useMemo(() => parseTimingConfig((key) => store.setting(key)), [store])
   const lastVaccine = useMemo(() => childEvents.findLast((e): e is Extract<BabyEvent, { kind: 'vaccine' }> => e.kind === 'vaccine'), [childEvents])
-  const checkup = weeks === undefined ? undefined : nextCheckups(weeks, 'us', 1)[0]
+  const checkup = weeks === undefined ? undefined : nextCheckups(weeks, 'us', 1, checkupSchedule)[0]
   const view = useMemo(() => outlook(childEvents, normFor(ageNorms, weeks), weeks, now, schedule, timing), [childEvents, ageNorms, weeks, now, schedule, timing])
   const agenda = useMemo(
     () => buildAgenda(appointments, calEvents, sleepForecast(childEvents, now, schedule, timing), feedForecast(childEvents, now), now, timing),
@@ -469,9 +472,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   const prep = useMemo(() => {
     const out: Record<string, VisitPrep> = {}
-    for (const a of appointments) if (a.status !== 'dismissed') out[a.id] = visitPrep(a, curBaby, curBirth || undefined, childEvents, now, redFlags, timing)
+    for (const a of appointments) if (a.status !== 'dismissed') out[a.id] = visitPrep(a, curBaby, curBirth || undefined, childEvents, now, redFlags, timing, checkupSchedule)
     return out
-  }, [appointments, curBaby, curBirth, childEvents, now, redFlags, timing])
+  }, [appointments, curBaby, curBirth, childEvents, now, redFlags, timing, checkupSchedule])
 
   /** The newest values for code that runs later (timers, listeners), which would otherwise see old ones. */
   const latest = useRef({ reminders, notifAccess, baby: curBaby })
@@ -786,7 +789,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     logMeasurement: logMeasurementForAssistant,
     growth: () => describeGrowth(growthTiles(childEvents, bodyUnits('ml'), curSex, curBirth || undefined, growthRef), curBaby),
     milestones: () => describeMilestones(milestoneReport(milestones, childEvents, wholeMonths(curBirth || undefined, nowMs())), curBaby),
-    vaccines: () => describeVaccines(vaccineReport(childEvents.filter((e) => e.kind === 'vaccine'), weeksOld(curBirth || undefined, nowMs()), localDay), curBaby),
+    vaccines: () => describeVaccines(vaccineReport(childEvents.filter((e) => e.kind === 'vaccine'), weeksOld(curBirth || undefined, nowMs()), localDay, checkupSchedule), curBaby),
     insights: () => describeInsights(insights, curBaby),
   }
   useEffect(
@@ -1360,6 +1363,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             events={childEvents}
             types={vaccineTypes}
             ageWeeks={weeks}
+            schedule={checkupSchedule}
             onAdd={() => {
               setLogTab('vaccine')
               setTab('log')
