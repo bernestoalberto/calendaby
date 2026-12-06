@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react'
 import { callBackend } from '../agents/remote'
 import type { SqliteEventStore } from '../domain/store'
 import { hasSyncChanges, newSyncProgress, readSyncPosition, syncOnce } from '../domain/sync'
@@ -8,6 +8,23 @@ import { failedStatus, succeededStatus } from './syncDiagnostics'
 const FALLBACK_ERROR = 'Could not sync'
 const EVERY_MS = 30_000
 const SOON_MS = 1_500
+
+async function performSync(
+  store: SqliteEventStore,
+  setStatus: Dispatch<SetStateAction<SyncStatus>>,
+  progress: ReturnType<typeof newSyncProgress>,
+): Promise<void> {
+  try {
+    const result = await syncOnce(store, (op, body) => callBackend(op, body), progress)
+    const now = Date.now()
+    setStatus((s) => succeededStatus(s, result, now))
+  } catch (err) {
+    // Offline is normal for a phone; keep what was last known and say so, the next trigger retries.
+    const message = err instanceof Error ? err.message : FALLBACK_ERROR
+    const position = await readSyncPosition(store)
+    setStatus((s) => failedStatus(s, message, position))
+  }
+}
 
 /**
  * Keeps this phone in step with its household while the app is open: right after a local change, when the app comes
@@ -29,14 +46,7 @@ export function useSync(store: SqliteEventStore, enabled: boolean, onChanged: ()
     setStatus((s) => ({ ...s, state: 'syncing' }))
     const progress = newSyncProgress()
     try {
-      const result = await syncOnce(store, (op, body) => callBackend(op, body), progress)
-      const now = Date.now()
-      setStatus((s) => succeededStatus(s, result, now))
-    } catch (err) {
-      // Offline is normal for a phone; keep what was last known and say so, the next trigger retries.
-      const message = err instanceof Error ? err.message : FALLBACK_ERROR
-      const position = await readSyncPosition(store)
-      setStatus((s) => failedStatus(s, message, position))
+      await performSync(store, setStatus, progress)
     } finally {
       // Released before the callback, so a throwing onChanged cannot stop every later sync.
       running.current = false
