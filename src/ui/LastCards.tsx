@@ -1,5 +1,16 @@
 import { useState } from 'react'
 import type { DraftEvent } from '../domain/events'
+import {
+  ACTIVITY_GOOD_MS,
+  ACTIVITY_WARN_MS,
+  DIAPER_GOOD_MS,
+  DIAPER_WARN_MS,
+  FEED_GOOD_MS,
+  FEED_WARN_MS,
+  metricClass,
+  recencyTone,
+  sleepTone,
+} from '../domain/metricTone'
 import { useChoices } from './choicesContext'
 import { Badge } from './controls'
 import { BottleIcon, BreastIcon, DiaperIcon, FaceIcon, MoonIcon, PillIcon } from './icons'
@@ -74,6 +85,7 @@ const LAST_CARD_SPECS: Record<LastCardKey, LastCardSpec> = {
     icon: (p) => (p.lastFeed?.kind === 'feed' && p.lastFeed.method === 'breast' ? <BreastIcon /> : <BottleIcon />),
     badge: (p) => (p.lastFeed ? <Badge>{ago(p.now - p.lastFeed.at)}</Badge> : null),
     text: (p) => lastFeedText(p.lastFeed, p.unit),
+    valueTone: (p) => recencyTone(p.lastFeed ? p.now - p.lastFeed.at : undefined, FEED_GOOD_MS, FEED_WARN_MS),
     actions: (p) => [
       { label: 'Bottle', onClick: () => p.onQuick('feed') },
       { label: 'Breast', onClick: () => p.onQuick('breast') },
@@ -86,6 +98,7 @@ const LAST_CARD_SPECS: Record<LastCardKey, LastCardSpec> = {
     icon: () => <DiaperIcon />,
     badge: (p) => (p.lastDiaper ? <Badge tone="sage">{ago(p.now - p.lastDiaper.at)}</Badge> : null),
     text: (p) => lastDiaperText(p.lastDiaper, p.unit),
+    valueTone: (p) => recencyTone(p.lastDiaper ? p.now - p.lastDiaper.at : undefined, DIAPER_GOOD_MS, DIAPER_WARN_MS),
     actions: (p) => [{ label: 'Log diaper', onClick: () => p.onQuick('diaper') }],
     extra: (p) => <DiaperQuickChips today={p} />,
   },
@@ -98,6 +111,7 @@ const LAST_CARD_SPECS: Record<LastCardKey, LastCardSpec> = {
       return b ? <Badge tone={b.tone}>{b.text}</Badge> : null
     },
     text: (p) => lastSleepText(p.asleep, p.current, p.lastDone, p.now),
+    valueTone: (p) => sleepTone(p.asleep, p.forecast, p.now),
     actions: (p) => [sleepAction(p.asleep, p.onToggleSleep, 'last sleep')],
   },
   med: {
@@ -114,6 +128,7 @@ const LAST_CARD_SPECS: Record<LastCardKey, LastCardSpec> = {
     icon: () => <FaceIcon />,
     badge: (p) => (p.lastActivity ? <Badge tone="sage">{ago(p.now - p.lastActivity.at)}</Badge> : null),
     text: (p) => lastActivityText(p.lastActivity, p.activityTypes),
+    valueTone: (p) => recencyTone(p.lastActivity ? p.now - p.lastActivity.at : undefined, ACTIVITY_GOOD_MS, ACTIVITY_WARN_MS),
     actions: (p) => [{ label: 'Log activity', onClick: () => p.onQuick('activity') }],
   },
 }
@@ -135,7 +150,7 @@ export function ConfiguredLastCard({ id, today }: Readonly<ConfiguredLastCardPro
       section={sec}
     >
       <div className="last-body">
-        <strong>{value}</strong>
+        <strong className={metricClass(spec.valueTone?.(today))}>{value}</strong>
         <span className="last-detail">{detail}</span>
         {spec.extra?.(today)}
       </div>

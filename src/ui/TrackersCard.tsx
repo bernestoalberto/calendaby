@@ -1,5 +1,6 @@
 import { trackerDays } from '../domain/activity'
 import type { DraftEvent } from '../domain/events'
+import { dayFraction, metricClass, progressTone } from '../domain/metricTone'
 import { formatMinutes } from '../domain/summary'
 import type { TrackerDef } from '../domain/trackerStore.model'
 import { FaceIcon } from './icons'
@@ -42,21 +43,27 @@ function PinnedTrackerRow({
   t,
   events,
   now,
+  elapsed,
   onQuickLog,
 }: Readonly<{
   t: TrackerDef
   events: TrackersCardProps['events']
   now: number
+  elapsed: number
   onQuickLog: TrackersCardProps['onQuickLog']
 }>) {
+  const day = trackerDays(events ?? [], t, 1, now)[0]
   const summary = todaySummaryText(t, events, now)
   const chips = quickChips(t)
   const unitSuffix = t.unit ? ` ${t.unit}` : ''
+  let toneClass: string | undefined
+  if (t.measure === 'done') toneClass = metricClass(day?.count ? 'good' : 'warn')
+  else if (t.goal) toneClass = metricClass(progressTone(day?.value ?? 0, t.goal, elapsed))
 
   return (
     <div className="row-field">
       <span>
-        <strong>{t.label}</strong> <small className="muted">{summary}</small>
+        <strong>{t.label}</strong> <small className={toneClass ? `strong ${toneClass}` : 'muted'}>{summary}</small>
       </span>
       {onQuickLog && (
         <span className="chips">
@@ -89,9 +96,10 @@ function PinnedTrackerRow({
   )
 }
 
-export function TrackersCard({ now, trackers, events, onQuickLog, onOpenActivity }: Readonly<TrackersCardProps>) {
+export function TrackersCard({ now, schedule, trackers, events, onQuickLog, onOpenActivity }: Readonly<TrackersCardProps>) {
   const pinned = (trackers ?? []).filter((t) => t.state === 'active' && t.pinned)
   if (pinned.length === 0) return null
+  const elapsed = dayFraction(now, schedule)
 
   return (
     <TodayCard
@@ -102,7 +110,7 @@ export function TrackersCard({ now, trackers, events, onQuickLog, onOpenActivity
     >
       <div className="stack-sm">
         {pinned.map((t) => (
-          <PinnedTrackerRow key={t.id} t={t} events={events} now={now} onQuickLog={onQuickLog} />
+          <PinnedTrackerRow key={t.id} t={t} events={events} now={now} elapsed={elapsed} onQuickLog={onQuickLog} />
         ))}
       </div>
     </TodayCard>

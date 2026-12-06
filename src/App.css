@@ -2733,3 +2733,16 @@ details.profile-section:not([open])::details-content {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+/* Metric progress colors (green / yellow / red) */
+.metric-good {
+  color: var(--sage-text);
+}
+
+.metric-warn {
+  color: var(--warn-text);
+}
+
+.metric-low {
+  color: var(--danger);
+}

@@ -36,6 +36,7 @@
   --sage-2: #81c784;
   --sage-text: #006e1c;
   --on-sage: #002204;
+  --warn-text: #8a5300;
   --danger: #ba1a1a;
   /* One colour per weekday (0 = Sunday), the same every week, for the Timeline date pill, map border and thread.
      Hues stay clear of feed green, diaper grey and sleep blue; a picked accent never repaints them. */
@@ -112,6 +113,7 @@
     --sage-2: #4f9a52;
     --sage-text: #94f990;
     --on-sage: #002204;
+    --warn-text: #ffd57a;
     --danger: #ffb4ab;
     --day-0: #ffb4ab;
     --on-day-0: #1b1020;
@@ -173,6 +175,7 @@
   --sage-2: #4f9a52;
   --sage-text: #94f990;
   --on-sage: #002204;
+  --warn-text: #ffd57a;
   --danger: #ffb4ab;
   --day-0: #ffb4ab;
   --on-day-0: #1b1020;

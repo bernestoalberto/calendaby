@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { HandoffBrief } from '../agents/handoff'
+import type { MetricTone } from '../domain/metricTone.model'
 import type { NapForecast } from '../domain/analytics.model'
 import type { CardId } from '../domain/cardOrder'
 import type { BabyEvent, DraftEvent } from '../domain/events'
@@ -29,6 +30,7 @@ export interface TodayProps {
   sleepGoalHours: number
   /** Where the goal came from, e.g. "Set by age, typical 14 to 17 h for this age". */
   sleepGoalNote?: string
+  tummyGoalMin?: number
   /** Problems found in the sleep log. */
   sleepIssues: SleepIssue[]
   /** Matching entries logged by two different caregivers within the duplicate window. */
@@ -98,9 +100,12 @@ export type NapCardProps = Pick<TodayProps, 'baby' | 'forecast' | 'napDropped' |
 export type SleepIssuesProps = Pick<TodayProps, 'sleepIssues' | 'onReviewSleep'>
 export type GrowthCardProps = Pick<TodayProps, 'growth' | 'onGrowth'>
 export type VaccineCardProps = Pick<TodayProps, 'lastVaccine' | 'onVaccines'>
-export type TotalsCardProps = Pick<TodayProps, 'on' | 'day' | 'unit' | 'sleepGoalHours' | 'sleepGoalNote' | 'onFullStats'>
+export type TotalsCardProps = Pick<
+  TodayProps,
+  'on' | 'day' | 'unit' | 'sleepGoalHours' | 'sleepGoalNote' | 'tummyGoalMin' | 'now' | 'schedule' | 'onFullStats'
+>
 export type ComingUpProps = Pick<TodayProps, 'on' | 'baby' | 'now' | 'schedule' | 'outlook' | 'checkup' | 'onAsk' | 'onSharePlan'>
-export type TrackersCardProps = Pick<TodayProps, 'now' | 'trackers' | 'events' | 'onQuickLog' | 'onOpenActivity'>
+export type TrackersCardProps = Pick<TodayProps, 'now' | 'schedule' | 'trackers' | 'events' | 'onQuickLog' | 'onOpenActivity'>
 export type HandoffCardProps = Pick<TodayProps, 'on' | 'brief' | 'onShareHandoff' | 'onAsk'>
 
 /** The colour of a card's logo; each is a `.round-icon` class. */
@@ -158,6 +163,7 @@ export interface LastCardSpec {
   icon: (p: TodayProps) => ReactNode
   badge: (p: TodayProps) => ReactNode
   text: (p: TodayProps) => LastText
+  valueTone?: (p: TodayProps) => MetricTone
   actions: (p: TodayProps) => readonly CardAction[]
   extra?: (p: TodayProps) => ReactNode
 }

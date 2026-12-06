@@ -7,4 +7,5 @@ export interface DashboardCardsConfigProps {
   featureOn: (feature: string) => boolean
   onSave: (selected: CardId[]) => void
   onReset: () => void
+  onManageTrackers?: () => void
 }

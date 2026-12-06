@@ -21,6 +21,7 @@ export function DashboardCardsConfig({
   featureOn,
   onSave,
   onReset,
+  onManageTrackers,
 }: Readonly<DashboardCardsConfigProps>) {
   const byId = new Map(cards.map((c) => [c.id, c]))
   const selected = selectedDashboardCards(cards, order)
@@ -90,6 +91,11 @@ export function DashboardCardsConfig({
         })}
       </ul>
       <div className="card-foot">
+        {onManageTrackers && (
+          <button type="button" className="chip-button" onClick={onManageTrackers}>
+            Manage custom trackers
+          </button>
+        )}
         <button type="button" className="link muted" onClick={onReset}>
           Reset to defaults
         </button>

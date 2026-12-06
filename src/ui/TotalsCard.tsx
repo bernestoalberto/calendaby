@@ -1,3 +1,11 @@
+import {
+  dayFraction,
+  DEFAULT_DIAPER_DAILY_TARGET,
+  DEFAULT_FEED_DAILY_TARGET,
+  DEFAULT_TUMMY_GOAL_MIN,
+  metricClass,
+  progressTone,
+} from '../domain/metricTone'
 import { formatMinutes } from '../domain/summary'
 import { BottleIcon, DiaperIcon, FaceIcon, MoonIcon, PumpIcon } from './icons'
 import { useSection } from './themeContext'
@@ -5,8 +13,23 @@ import { formatAmount } from './time'
 import type { TotalsCardProps, TotalTileProps } from './today.model'
 import { TodayCard } from './TodayCard'
 
-export function TotalsCard({ on, day, unit, sleepGoalHours, sleepGoalNote, onFullStats }: Readonly<TotalsCardProps>) {
+export function TotalsCard({
+  on,
+  day,
+  unit,
+  sleepGoalHours,
+  sleepGoalNote,
+  tummyGoalMin = DEFAULT_TUMMY_GOAL_MIN,
+  now,
+  schedule,
+  onFullStats,
+}: Readonly<TotalsCardProps>) {
   const sec = useSection('totals')
+  const elapsed = dayFraction(now, schedule)
+  const feedTone = metricClass(progressTone(day.feeds, DEFAULT_FEED_DAILY_TARGET, elapsed))
+  const diaperTone = metricClass(progressTone(day.changes, DEFAULT_DIAPER_DAILY_TARGET, elapsed))
+  const tummyTone = metricClass(progressTone(day.tummyMinutes, tummyGoalMin, elapsed))
+  const sleepTone = metricClass(progressTone(day.sleepMinutes, sleepGoalHours * 60, elapsed))
   return (
     <TodayCard
       className="totals"
@@ -18,15 +41,15 @@ export function TotalsCard({ on, day, unit, sleepGoalHours, sleepGoalNote, onFul
     >
       <div className="mini-tiles">
         <TotalTile icon={<BottleIcon />} label="Feeds">
-          <b>{day.feedMl ? formatAmount(day.feedMl, unit) : day.feeds}</b>
+          <b className={feedTone}>{day.feedMl ? formatAmount(day.feedMl, unit) : day.feeds}</b>
           {day.feedMl ? <small> ({day.feeds}x)</small> : null}
         </TotalTile>
         <TotalTile icon={<DiaperIcon />} label="Diapers">
-          <b>{day.changes === 1 ? '1 change' : `${day.changes} changes`}</b>
+          <b className={diaperTone}>{day.changes === 1 ? '1 change' : `${day.changes} changes`}</b>
         </TotalTile>
         {on('activities') && day.tummyMinutes > 0 && (
           <TotalTile icon={<FaceIcon />} label="Tummy time">
-            <b>{formatMinutes(day.tummyMinutes)}</b>
+            <b className={tummyTone}>{formatMinutes(day.tummyMinutes)}</b>
           </TotalTile>
         )}
         {on('pumping') && day.pumpMl > 0 && (
@@ -40,7 +63,7 @@ export function TotalsCard({ on, day, unit, sleepGoalHours, sleepGoalNote, onFul
           <MoonIcon width={18} height={18} /> Sleep
         </span>
         <span>
-          <b>{formatMinutes(day.sleepMinutes)}</b> / {sleepGoalHours}h goal
+          <b className={sleepTone}>{formatMinutes(day.sleepMinutes)}</b> / {sleepGoalHours}h goal
         </span>
       </div>
       <p className="muted small">

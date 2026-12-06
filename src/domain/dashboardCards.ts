@@ -3,7 +3,7 @@ import type { TodayCardRow } from './todayCards.model'
 
 export const MAX_DASHBOARD_CARDS = 4
 
-export const DASHBOARD_CARD_IDS: readonly CardId[] = ['feed', 'diaper', 'sleep', 'nap', 'med', 'activity']
+export const DASHBOARD_CARD_IDS: readonly CardId[] = ['feed', 'diaper', 'sleep', 'nap', 'med', 'activity', 'trackers']
 
 export const DEFAULT_DASHBOARD_CARDS: readonly CardId[] = ['feed', 'diaper', 'sleep', 'nap']
 

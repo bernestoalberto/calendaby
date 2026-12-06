@@ -1268,6 +1268,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onQuick={openLog}
             trackers={trackers}
             events={childEvents}
+            tummyGoalMin={curTummyGoal}
             onOpenActivity={() => setTab('activity')}
             bottleAmounts={(unit === 'ml' ? lists.amountsMl : lists.amountsOz).slice(0, 3)}
             onQuickLog={(draft) => void quickLog(draft)}
@@ -1422,6 +1423,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
               featureOn: on,
               onSave: (selected) => void saveDashboardCards(selected),
               onReset: resetDashboardCards,
+              onManageTrackers: on('activities') ? () => setSheet('trackers') : undefined,
             }}
             reminderSource={reminderSource}
             handoffOn={on('handoff')}
