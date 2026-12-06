@@ -3,7 +3,7 @@ import { setAnalytics, track } from './analytics'
 import { parseLog } from './agents/capture'
 import { mainProps } from './ui/focusMain'
 import { buildHandoff, handoffText } from './agents/handoff'
-import { answerOffline } from './agents/offlineKnowledge'
+import { routeOfflineAgent } from './agents/semanticRouter'
 import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset, toAgentTrackers } from './agents/remote'
 import { openDriver } from './db/open'
 import { deleteMyData } from './deleteMyData'
@@ -508,13 +508,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   async function loadCalendar() {
     const from = nowMs()
-    try {
-      receiveAppointments(await callBackend<Appointment[]>('listAppointments', {}), false)
-      setCalEvents(await callBackend<CalendarEvent[]>('listCalendar', { from, to: from + TWO_WEEKS }))
-      setCalError(undefined)
-    } catch (err) {
-      setCalError(err instanceof Error ? `Couldn't load your calendar (${err.message}).` : "Couldn't load your calendar.")
-    }
+    await Promise.all([
+      callBackend<Appointment[]>('listAppointments', {}).then((list) => receiveAppointments(list, false)),
+      callBackend<CalendarEvent[]>('listCalendar', { from, to: from + TWO_WEEKS }).then(setCalEvents),
+    ]).then(
+      () => setCalError(undefined),
+      (err) => setCalError(err instanceof Error ? `Couldn't load your calendar (${err.message}).` : "Couldn't load your calendar."),
+    )
   }
 
   async function syncGmail() {
@@ -854,7 +854,45 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   async function ask(q: string) {
     setChat((c) => [...c, { role: 'you', text: q }])
     setAsking(true)
+    async function replyLocally(apiError?: string) {
+      const localNow = nowMs()
+      const offline = await routeOfflineAgent(
+        q,
+        {
+          corpus: { guides, redFlags, milestones, checkupSchedule, stopWords },
+          ageWeeks: weeksOld(curBirth || undefined, localNow),
+          ageMonths: wholeMonths(curBirth || undefined, localNow),
+          now: localNow,
+          baby: curBaby,
+          unit,
+          day,
+          forecast,
+          outlook: view,
+          brief,
+          growth: growthTiles(childEvents, bodyUnits(unit), curSex, curBirth || undefined, growthRef),
+          lastVaccine,
+          checkup: checkup && { ...checkup, around: new Date(`${curBirth}T00:00`).getTime() + checkup.at * 7 * 86_400_000 },
+          trackers,
+        },
+        apiError,
+      )
+      const { added } = offline.drafts.length > 0 ? await logAll(offline.drafts) : { added: [] }
+      setChat((c) => [
+        ...c,
+        {
+          role: 'agent',
+          text: offline.text,
+          logged: added.length > 0 ? added.map((e) => eventTitle(e, unit, activityTypes)) : undefined,
+        },
+      ])
+    }
+
     try {
+      if (navigator.onLine === false) {
+        setOnline(false)
+        await replyLocally('offline')
+        return
+      }
       // The API accepts at most 500 events; the latest matter most.
       const res = await callAgent({
         mode: 'chat',
@@ -886,21 +924,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       ])
     } catch (err) {
       setOnline(false)
-      const offline = await answerOffline(
-        q,
-        { guides, redFlags, milestones, checkupSchedule, stopWords },
-        weeksOld(curBirth || undefined, nowMs()),
-        wholeMonths(curBirth || undefined, nowMs()),
-      )
-      setChat((c) => [
-        ...c,
-        {
-          role: 'agent',
-          text: offline.matched
-            ? offline.text
-            : `The agent is not available (${err instanceof Error ? err.message : 'network error'}). Logging, the timeline and the handoff still work without it.`,
-        },
-      ])
+      await replyLocally(err instanceof Error ? err.message : 'network error')
     } finally {
       setAsking(false)
     }
