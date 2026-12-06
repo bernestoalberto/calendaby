@@ -14,7 +14,10 @@ import { Account } from './Account'
 import { AddWidgetSection } from './AddWidgetSection'
 import { Appearance } from './Appearance'
 import { Customize } from './Customize'
+import { DashboardCardsConfig } from './DashboardCardsConfig'
+import type { DashboardCardsConfigProps } from './dashboardCardsConfig.model'
 import { DeleteData } from './DeleteData'
+import { ProfileSection } from './ProfileSection'
 import { DEFAULT_SETTINGS, type ListId } from '../domain/options'
 import type { LogGapSetting } from '../domain/logReminder'
 import { Badge, Segmented } from './controls'
@@ -28,6 +31,7 @@ import { babyAge, localDay, type Unit } from './time'
 
 interface Props {
   features: FeatureRow[]
+  dashboardCards?: DashboardCardsConfigProps
   /** The parent's own reminders; left out in tests that do not need them. */
   reminderSource?: ReminderSource
   handoffOn: boolean
@@ -102,6 +106,30 @@ export function Profile(p: Readonly<Props>) {
   const [addingChild, setAddingChild] = useState(false)
   const [newChildName, setNewChildName] = useState('')
   const [newChildBirth, setNewChildBirth] = useState('')
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ baby: true, family: true })
+  const sectionIds = [
+    'baby',
+    ...(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ? ['account'] : []),
+    'family',
+    'caregiver',
+    ...(analyticsAvailable ? ['analytics'] : []),
+    'reminders',
+    ...(p.dashboardCards ? ['dashboard'] : []),
+    'features',
+    'appearance',
+    'customize',
+    'units',
+    'widget',
+    ...(p.onOpenWhatsNew ? ['whatsNew'] : []),
+    'data',
+  ]
+  const allOpen = sectionIds.every((id) => Boolean(openSections[id]))
+  const isOpen = (id: string) => Boolean(openSections[id])
+  const toggleSection = (id: string, open: boolean) => setOpenSections((prev) => ({ ...prev, [id]: open }))
+  const toggleAll = () => {
+    const nextOpen = !allOpen
+    setOpenSections(Object.fromEntries(sectionIds.map((id) => [id, nextOpen])))
+  }
   const age = p.birth ? babyAge(p.birth, p.now) : undefined
   const alerts = p.features.filter((f) => f.group === 'Notifications')
   const screens = p.features.filter((f) => f.group !== 'Notifications')
@@ -135,19 +163,25 @@ export function Profile(p: Readonly<Props>) {
         </div>
       </div>
 
-      <section className="card">
-        <div className="card-head">
-          <h3>Baby</h3>
-          {p.kids && p.kids.length > 1 && p.onSelectChild && (
-            <select className="kid-switch" aria-label="Selected child" value={p.activeChildId} onChange={(e) => p.onSelectChild?.(e.target.value)}>
+      <div className="profile-toolbar">
+        <button type="button" className="chip-button" aria-expanded={allOpen} onClick={toggleAll}>
+          {allOpen ? 'Collapse all' : 'Expand all'}
+        </button>
+      </div>
+
+      <ProfileSection id="baby" title="Baby" open={isOpen('baby')} onToggle={toggleSection}>
+        {p.kids && p.kids.length > 1 && p.onSelectChild && (
+          <label className="field">
+            <span className="field-label">Selected child</span>
+            <select className="kid-switch" value={p.activeChildId} onChange={(e) => p.onSelectChild?.(e.target.value)}>
               {p.kids.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
             </select>
-          )}
-        </div>
+          </label>
+        )}
         <PhotoPicker label="Baby photo" value={p.babyPhoto} fallbackText={p.baby.slice(0, 1).toUpperCase() || 'B'} onChange={(v) => p.onPhoto('babyPhoto', v)} />
         <label className="field">
           <span className="field-label">Name</span>
@@ -229,15 +263,19 @@ export function Profile(p: Readonly<Props>) {
             )}
           </div>
         )}
-      </section>
+      </ProfileSection>
 
-      {import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ? <Account /> : null}
-      <Family caregiver={p.caregiver} status={p.syncStatus} onSyncNow={p.onSyncNow} onMembership={p.onMembership} joinCode={p.joinCode} />
+      {import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ? (
+        <ProfileSection id="account" title="Account" open={isOpen('account')} onToggle={toggleSection}>
+          <Account />
+        </ProfileSection>
+      ) : null}
 
-      <section className="card">
-        <div className="card-head">
-          <h3>Caregiver on this phone</h3>
-        </div>
+      <ProfileSection id="family" title="Family" open={isOpen('family')} onToggle={toggleSection}>
+        <Family caregiver={p.caregiver} status={p.syncStatus} onSyncNow={p.onSyncNow} onMembership={p.onMembership} joinCode={p.joinCode} />
+      </ProfileSection>
+
+      <ProfileSection id="caregiver" title="Caregiver on this phone" open={isOpen('caregiver')} onToggle={toggleSection}>
         <PhotoPicker
           label="Caregiver photo"
           value={p.caregiverPhoto}
@@ -253,14 +291,16 @@ export function Profile(p: Readonly<Props>) {
             <ShareIcon width={18} height={18} /> Hand off to the next caregiver
           </button>
         )}
-      </section>
+      </ProfileSection>
 
       {analyticsAvailable && (
-        <section className="card">
-          <div className="card-head">
-            <h3>Help improve Calendaby</h3>
-            <Badge tone={p.analytics ? 'sage' : 'oat'}>{p.analytics ? 'On' : 'Off'}</Badge>
-          </div>
+        <ProfileSection
+          id="analytics"
+          title="Help improve Calendaby"
+          badge={<Badge tone={p.analytics ? 'sage' : 'oat'}>{p.analytics ? 'On' : 'Off'}</Badge>}
+          open={isOpen('analytics')}
+          onToggle={toggleSection}
+        >
           <p className="muted">
             Share which screens are opened and what kinds of entries are logged, so we know what to improve. Nothing about {p.baby} or
             your family is sent: no names, dates, amounts, notes or invite codes. Uses Google Tag Manager and Analytics, and you can turn
@@ -271,18 +311,22 @@ export function Profile(p: Readonly<Props>) {
               {p.analytics ? 'Turn off sharing' : 'Share anonymous usage'}
             </button>
           </div>
-        </section>
+        </ProfileSection>
       )}
 
-      <section className="card" data-tour="smart-reminders">
-        <div className="card-head">
-          <h3>
-            <MoonIcon width={18} height={18} /> Smart Reminders
-          </h3>
+      <ProfileSection
+        id="reminders"
+        title="Smart Reminders"
+        icon={<MoonIcon width={18} height={18} />}
+        badge={
           <Badge tone={p.reminders && p.notifAccess === 'granted' ? 'sage' : 'oat'}>
             {reminderStatusLabel(p.reminders, p.notifAccess)}
           </Badge>
-        </div>
+        }
+        open={isOpen('reminders')}
+        onToggle={toggleSection}
+        dataTour="smart-reminders"
+      >
         <p className="muted">
           A wind-down note before {p.baby}'s nap and one morning briefing. Add more below if you want them.
           {p.notifAccess === 'denied' ? ' Allow notifications in your device or browser settings to turn this on.' : ''}
@@ -323,37 +367,51 @@ export function Profile(p: Readonly<Props>) {
             </label>
           </>
         )}
-      </section>
+      </ProfileSection>
 
-      <section className="card">
-        <div className="card-head">
-          <h3>Features</h3>
-        </div>
+      {p.dashboardCards && (
+        <ProfileSection id="dashboard" title="Dashboard cards" open={isOpen('dashboard')} onToggle={toggleSection}>
+          <DashboardCardsConfig {...p.dashboardCards} />
+        </ProfileSection>
+      )}
+
+      <ProfileSection id="features" title="Features" open={isOpen('features')} onToggle={toggleSection}>
         <p className="muted">Turn off anything you do not use. Your logs are kept either way.</p>
         {[...new Set(screens.map((f) => f.group))].map((group) => (
           <FeatureGroup key={group} rows={screens.filter((f) => f.group === group)} onToggle={p.onToggleFeature} />
         ))}
-      </section>
+      </ProfileSection>
 
-      <Appearance theme={p.theme} swatches={p.lists.swatches} photo={p.backgroundPhoto} onTheme={p.onTheme} />
-      <Customize
-        lists={p.lists}
-        sleepGoalHours={p.sleepGoalHours}
-        onSleepGoal={p.onSleepGoal}
-        sleepLimitH={p.sleepLimitH}
-        onSleepLimit={p.onSleepLimit}
-        sleepAuto={p.sleepAuto}
-        onSleepAuto={p.onSleepAuto}
-        logGap={p.logGap}
-        onLogGap={p.onLogGap}
-        onAdd={p.onAddOption}
-        onRemove={p.onRemoveOption}
-        onRestore={p.onRestoreOptions}
-      />
+      <ProfileSection id="appearance" title="Look & feel" open={isOpen('appearance')} onToggle={toggleSection}>
+        <Appearance theme={p.theme} swatches={p.lists.swatches} photo={p.backgroundPhoto} onTheme={p.onTheme} />
+      </ProfileSection>
 
-      <section className="card">
+      <ProfileSection id="customize" title="Quick picks & goals" open={isOpen('customize')} onToggle={toggleSection}>
+        <Customize
+          lists={p.lists}
+          sleepGoalHours={p.sleepGoalHours}
+          onSleepGoal={p.onSleepGoal}
+          sleepLimitH={p.sleepLimitH}
+          onSleepLimit={p.onSleepLimit}
+          sleepAuto={p.sleepAuto}
+          onSleepAuto={p.onSleepAuto}
+          logGap={p.logGap}
+          onLogGap={p.onLogGap}
+          onAdd={p.onAddOption}
+          onRemove={p.onRemoveOption}
+          onRestore={p.onRestoreOptions}
+        />
+      </ProfileSection>
+
+      <ProfileSection
+        id="units"
+        title="Units"
+        badge={<Badge tone="oat">{p.unit === 'ml' ? 'mL' : 'oz'}</Badge>}
+        open={isOpen('units')}
+        onToggle={toggleSection}
+      >
         <div className="card-head">
-          <h3>Units</h3>
+          <p className="muted">Choose oz or mL for bottle amounts and growth units.</p>
           <Segmented
             variant="mini"
             value={p.unit}
@@ -364,33 +422,31 @@ export function Profile(p: Readonly<Props>) {
             ]}
           />
         </div>
-      </section>
+      </ProfileSection>
 
-      <AddWidgetSection />
+      <ProfileSection id="widget" title="Home screen widget" open={isOpen('widget')} onToggle={toggleSection}>
+        <AddWidgetSection />
+      </ProfileSection>
 
       {p.onOpenWhatsNew && (
-        <section className="card">
-          <div className="card-head">
-            <h3>What&apos;s new</h3>
+        <ProfileSection id="whatsNew" title="What's new" open={isOpen('whatsNew')} onToggle={toggleSection}>
+          <p className="muted">See recent Calendaby updates and shortcuts.</p>
+          <div className="card-foot">
             <button type="button" className="chip-button" onClick={p.onOpenWhatsNew}>
               Take a quick look
             </button>
           </div>
-          <p className="muted">See recent Calendaby updates and shortcuts.</p>
-        </section>
+        </ProfileSection>
       )}
 
-      <section className="card">
-        <div className="card-head">
-          <h3>Data</h3>
-        </div>
+      <ProfileSection id="data" title="Data" open={isOpen('data')} onToggle={toggleSection}>
         <p className="muted">
           {p.persistent
             ? 'Everything is stored in a private database on this device. Nothing leaves it unless you share it.'
             : 'This browser could not open persistent storage, so logs disappear when the tab closes. Open the app over https or localhost to keep them.'}
         </p>
         <DeleteData onDelete={p.onDeleteAll} />
-      </section>
+      </ProfileSection>
     </div>
   )
 }

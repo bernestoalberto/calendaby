@@ -49,6 +49,7 @@ import { DuplicateEventError, SqliteEventStore } from './domain/store'
 import { sleepSessions, summarizeDay } from './domain/summary'
 import { sleepContext } from './ui/editDrafts'
 import { parseCardOrder, type CardId } from './domain/cardOrder'
+import { applyDashboardSelection, DASHBOARD_CARD_IDS, DEFAULT_DASHBOARD_CARDS } from './domain/dashboardCards'
 import { DEFAULT_THEME, parseTheme, type Theme } from './domain/theme'
 import { createBackgroundPhoto } from './state/backgroundPhoto'
 import {
@@ -207,7 +208,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [tummyGoal, setTummyGoal] = useState(() => numberSetting(store.setting('tummyGoal'), DEFAULT_SETTINGS.tummyGoal, 0))
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME)
   const backgroundPhoto = useMemo(() => createBackgroundPhoto(store, document.documentElement), [store])
-  const [todayCards] = useState(() => store.todayCards())
+  const [todayCards, setTodayCards] = useState(() => store.todayCards())
   const [whatsNewItems, setWhatsNewItems] = useState(() => store.whatsNew())
   const unseenWhatsNew = useMemo(() => whatsNewItems.filter((i) => !i.seen), [whatsNewItems])
   const [whatsNewScope, setWhatsNewScope] = useState<'unseen' | 'all'>('unseen')
@@ -1014,6 +1015,16 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.setSetting('todayOrder', '')
   }
 
+  async function saveDashboardCards(selected: CardId[]) {
+    const enabledMap = new Map<CardId, boolean>(DASHBOARD_CARD_IDS.map((id) => [id, selected.includes(id)]))
+    setTodayCards(await store.setTodayCardsEnabled(enabledMap))
+    changeTodayOrder(applyDashboardSelection(todayOrder, selected))
+  }
+
+  function resetDashboardCards() {
+    void saveDashboardCards([...DEFAULT_DASHBOARD_CARDS])
+  }
+
   function changeUnit(u: Unit) {
     setUnit(u)
     void store.setSetting('unit', u).then(sync.soon)
@@ -1241,6 +1252,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             lastFeed={lastOf('feed')}
             lastDiaper={lastOf('diaper')}
             lastMed={lastOf('med')}
+            lastActivity={lastOf('activity')}
+            activityTypes={activityTypes}
             brief={brief}
             text={text}
             onText={setText}
@@ -1403,6 +1416,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
           <Profile
             key={activeChild.id}
             features={featureRows}
+            dashboardCards={{
+              cards: todayCards,
+              order: todayOrder,
+              featureOn: on,
+              onSave: (selected) => void saveDashboardCards(selected),
+              onReset: resetDashboardCards,
+            }}
             reminderSource={reminderSource}
             handoffOn={on('handoff')}
             onToggleFeature={(id, enabled) => void toggleFeature(id, enabled)}

@@ -20,4 +20,7 @@ it('serves the app and the backend', async () => {
   // Signed out, so the route answers by asking for sign-in, which shows the backend is mounted.
   const res = await fetch(`${base}/api/backend/listAppointments`, { method: 'POST', body: '{}' })
   expect([res.status, await res.json()]).toEqual([401, { error: 'Sign in required' }])
+  // Sharing routes (pullChanges, etc.) must also be mounted in dev, not 404.
+  const syncRes = await fetch(`${base}/api/backend/pullChanges`, { method: 'POST', body: '{"since":0}' })
+  expect([syncRes.status, await syncRes.json()]).toEqual([401, { error: 'Sign in required' }])
 })

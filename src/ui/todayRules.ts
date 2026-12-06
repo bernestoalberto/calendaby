@@ -44,6 +44,17 @@ export function lastMedText(med: BabyEvent | undefined, unit: Unit): LastText {
   return { value, detail: `${clock(med.at)} • ${eventDetail(med, unit)}` }
 }
 
+export function lastActivityText(
+  activity: BabyEvent | undefined,
+  types: readonly { id: string; label: string }[] | undefined,
+): LastText {
+  if (activity?.kind !== 'activity') return { value: NOTHING, detail: 'No activity logged' }
+  const label = types?.find((t) => t.id === activity.type)?.label ?? activity.type
+  const value = label.replace(/\b\w/g, (c) => c.toUpperCase())
+  const mins = activity.durationMin ? ` • ${activity.durationMin}m` : ''
+  return { value, detail: `${clock(activity.at)}${mins}` }
+}
+
 /** Sleep or Wake, whichever comes next; it opens the sheet that asks when. */
 export function sleepAction(asleep: boolean, onToggleSleep: () => void, card: SleepSource): CardAction {
   const label = asleep ? 'Wake' : 'Sleep'
@@ -87,6 +98,7 @@ const HAS_CONTENT: Record<CardId, (p: TodayProps) => boolean> = {
   diaper: ALWAYS,
   sleep: ALWAYS,
   med: ALWAYS,
+  activity: ALWAYS,
   // The Last Sleep card already shows a running sleep and its Wake button.
   nap: (p) => !(p.asleep && p.current),
   trackers: (p) => (p.trackers?.some((t) => t.state === 'active' && t.pinned) ?? false),

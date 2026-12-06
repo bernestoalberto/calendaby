@@ -4,12 +4,13 @@ import { DEFAULT_TODAY_CARDS } from './todayCards.seed'
 
 const ALL_SEEDED_CARDS: readonly TodayCardSeedRow[] = [
   ...DEFAULT_TODAY_CARDS,
+  { sort: 75, id: 'activity', label: 'Last activity', size: 'half', features: 'activities' },
   { sort: 85, id: 'trackers', label: 'Pinned trackers', size: 'full', features: 'activities' },
 ]
 
 /** The rows a fresh today_card table gives, in its sort order. Tests pass this where the app passes store.todayCards(). */
 export const TABLE_CARDS: readonly TodayCardRow[] = ALL_SEEDED_CARDS.toSorted((a, b) => a.sort - b.sort).flatMap(
-  (c) => parseTodayCardRow({ ...c, enabled: 1 }) ?? [],
+  (c) => parseTodayCardRow({ ...c, enabled: c.id === 'activity' ? 0 : 1 }) ?? [],
 )
 
 /** The card ids of TABLE_CARDS, in order. */

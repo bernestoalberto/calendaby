@@ -1,135 +1,143 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import type { DraftEvent } from '../domain/events'
+import { useChoices } from './choicesContext'
 import { Badge } from './controls'
-import { BottleIcon, BreastIcon, DiaperIcon, MoonIcon, PillIcon } from './icons'
+import { BottleIcon, BreastIcon, DiaperIcon, FaceIcon, MoonIcon, PillIcon } from './icons'
 import { millilitres } from './logDrafts'
 import { useSection } from './themeContext'
 import { ago } from './time'
-import type { DiaperCardProps, FeedCardProps, LastCardProps, MedCardProps, SleepCardProps } from './today.model'
-import { lastDiaperText, lastFeedText, lastMedText, lastSleepText, sleepAction, sleepBadge } from './todayRules'
+import type { ConfiguredLastCardProps, LastCardKey, LastCardSpec, TodayProps } from './today.model'
+import { lastActivityText, lastDiaperText, lastFeedText, lastMedText, lastSleepText, sleepAction, sleepBadge } from './todayRules'
 import { TodayCard } from './TodayCard'
 
-const DIAPER_QUICK = [
-  { contents: 'wet', label: 'Wet' },
-  { contents: 'dirty', label: 'Dirty' },
-  { contents: 'both', label: 'Both' },
-] as const
-
-export function LastFeedCard({ lastFeed, unit, now, onQuick, bottleAmounts = [], onQuickLog }: Readonly<FeedCardProps>) {
-  const nursed = lastFeed?.kind === 'feed' && lastFeed.method === 'breast'
+function FeedQuickChips({ today }: Readonly<{ today: TodayProps }>) {
+  const { lastFeed, unit, now, bottleAmounts = [], onQuickLog } = today
   const lastMilk = lastFeed?.kind === 'feed' && lastFeed.milk ? lastFeed.milk : 'formula'
   const [milk, setMilk] = useState<'formula' | 'breastmilk'>(lastMilk)
-
+  if (!onQuickLog || bottleAmounts.length === 0) return null
   return (
-    <LastCard
-      icon={nursed ? <BreastIcon /> : <BottleIcon />}
-      tone="feed"
-      badge={lastFeed ? <Badge>{ago(now - lastFeed.at)}</Badge> : null}
-      title="Last Feed"
-      actions={[
-        { label: 'Bottle', onClick: () => onQuick('feed') },
-        { label: 'Breast', onClick: () => onQuick('breast') },
-      ]}
-      {...lastFeedText(lastFeed, unit)}
-      extra={
-        onQuickLog && bottleAmounts.length > 0 ? (
-          <div className="quick-inline">
-            <button
-              type="button"
-              className="chip quick-chip on"
-              aria-label={`Milk type: ${milk === 'formula' ? 'Formula' : 'Breastmilk'}, tap to switch`}
-              onClick={() => setMilk((m) => (m === 'formula' ? 'breastmilk' : 'formula'))}
-            >
-              {milk === 'formula' ? 'Formula' : 'Breastmilk'}
-            </button>
-            {bottleAmounts.map((amt) => (
-              <button
-                key={amt}
-                type="button"
-                className="chip quick-chip"
-                onClick={() =>
-                  onQuickLog({
-                    kind: 'feed',
-                    at: now,
-                    method: 'bottle',
-                    amountMl: millilitres(Number(amt), unit),
-                    milk,
-                  })
-                }
-              >
-                {amt} {unit}
-              </button>
-            ))}
-          </div>
-        ) : undefined
-      }
-    />
+    <div className="quick-inline">
+      <button
+        type="button"
+        className="chip quick-chip on"
+        aria-label={`Milk type: ${milk === 'formula' ? 'Formula' : 'Breastmilk'}, tap to switch`}
+        onClick={() => setMilk((m) => (m === 'formula' ? 'breastmilk' : 'formula'))}
+      >
+        {milk === 'formula' ? 'Formula' : 'Breastmilk'}
+      </button>
+      {bottleAmounts.map((amt) => (
+        <button
+          key={amt}
+          type="button"
+          className="chip quick-chip"
+          onClick={() =>
+            onQuickLog({
+              kind: 'feed',
+              at: now,
+              method: 'bottle',
+              amountMl: millilitres(Number(amt), unit),
+              milk,
+            })
+          }
+        >
+          {amt} {unit}
+        </button>
+      ))}
+    </div>
   )
 }
 
-export function LastDiaperCard({ lastDiaper, unit, now, onQuick, onQuickLog }: Readonly<DiaperCardProps>) {
+function DiaperQuickChips({ today }: Readonly<{ today: TodayProps }>) {
+  const { now, onQuickLog } = today
+  const contents = useChoices('diaperContents')
+  if (!onQuickLog) return null
   return (
-    <LastCard
-      icon={<DiaperIcon />}
-      tone="diaper"
-      badge={lastDiaper ? <Badge tone="sage">{ago(now - lastDiaper.at)}</Badge> : null}
-      title="Last Diaper"
-      actions={[{ label: 'Log diaper', onClick: () => onQuick('diaper') }]}
-      {...lastDiaperText(lastDiaper, unit)}
-      extra={
-        onQuickLog ? (
-          <div className="quick-inline">
-            {DIAPER_QUICK.map((d) => (
-              <button
-                key={d.contents}
-                type="button"
-                className="chip quick-chip"
-                onClick={() => onQuickLog({ kind: 'diaper', at: now, contents: d.contents })}
-              >
-                {d.label}
-              </button>
-            ))}
-          </div>
-        ) : undefined
-      }
-    />
+    <div className="quick-inline">
+      {contents.map((d) => (
+        <button
+          key={d.value}
+          type="button"
+          className="chip quick-chip"
+          onClick={() => onQuickLog({ kind: 'diaper', at: now, contents: d.value as Extract<DraftEvent, { kind: 'diaper' }>['contents'] })}
+        >
+          {d.label}
+        </button>
+      ))}
+    </div>
   )
 }
 
-export function LastSleepCard({ asleep, current, lastDone, now, onToggleSleep }: Readonly<SleepCardProps>) {
-  const badge = sleepBadge(asleep, lastDone, now)
-  return (
-    <LastCard
-      icon={<MoonIcon />}
-      tone="sleep"
-      badge={badge ? <Badge tone={badge.tone}>{badge.text}</Badge> : null}
-      title="Last Sleep"
-      actions={[sleepAction(asleep, onToggleSleep, 'last sleep')]}
-      {...lastSleepText(asleep, current, lastDone, now)}
-    />
-  )
+const LAST_CARD_SPECS: Record<LastCardKey, LastCardSpec> = {
+  feed: {
+    tone: 'feed',
+    title: 'Last Feed',
+    icon: (p) => (p.lastFeed?.kind === 'feed' && p.lastFeed.method === 'breast' ? <BreastIcon /> : <BottleIcon />),
+    badge: (p) => (p.lastFeed ? <Badge>{ago(p.now - p.lastFeed.at)}</Badge> : null),
+    text: (p) => lastFeedText(p.lastFeed, p.unit),
+    actions: (p) => [
+      { label: 'Bottle', onClick: () => p.onQuick('feed') },
+      { label: 'Breast', onClick: () => p.onQuick('breast') },
+    ],
+    extra: (p) => <FeedQuickChips today={p} />,
+  },
+  diaper: {
+    tone: 'diaper',
+    title: 'Last Diaper',
+    icon: () => <DiaperIcon />,
+    badge: (p) => (p.lastDiaper ? <Badge tone="sage">{ago(p.now - p.lastDiaper.at)}</Badge> : null),
+    text: (p) => lastDiaperText(p.lastDiaper, p.unit),
+    actions: (p) => [{ label: 'Log diaper', onClick: () => p.onQuick('diaper') }],
+    extra: (p) => <DiaperQuickChips today={p} />,
+  },
+  sleep: {
+    tone: 'sleep',
+    title: 'Last Sleep',
+    icon: () => <MoonIcon />,
+    badge: (p) => {
+      const b = sleepBadge(p.asleep, p.lastDone, p.now)
+      return b ? <Badge tone={b.tone}>{b.text}</Badge> : null
+    },
+    text: (p) => lastSleepText(p.asleep, p.current, p.lastDone, p.now),
+    actions: (p) => [sleepAction(p.asleep, p.onToggleSleep, 'last sleep')],
+  },
+  med: {
+    tone: 'med',
+    title: 'Last Medicine',
+    icon: () => <PillIcon />,
+    badge: (p) => (p.lastMed ? <Badge>{ago(p.now - p.lastMed.at)}</Badge> : null),
+    text: (p) => lastMedText(p.lastMed, p.unit),
+    actions: (p) => [{ label: 'Log medicine', onClick: () => p.onQuick('med') }],
+  },
+  activity: {
+    tone: 'sage',
+    title: 'Last Activity',
+    icon: () => <FaceIcon />,
+    badge: (p) => (p.lastActivity ? <Badge tone="sage">{ago(p.now - p.lastActivity.at)}</Badge> : null),
+    text: (p) => lastActivityText(p.lastActivity, p.activityTypes),
+    actions: (p) => [{ label: 'Log activity', onClick: () => p.onQuick('activity') }],
+  },
 }
 
-export function LastMedCard({ lastMed, unit, now, onQuick }: Readonly<MedCardProps>) {
-  return (
-    <LastCard
-      icon={<PillIcon />}
-      tone="med"
-      badge={lastMed ? <Badge>{ago(now - lastMed.at)}</Badge> : null}
-      title="Last Medicine"
-      actions={[{ label: 'Log medicine', onClick: () => onQuick('med') }]}
-      {...lastMedText(lastMed, unit)}
-    />
-  )
-}
-
-function LastCard({ tone, value, detail, extra, ...card }: Readonly<LastCardProps & { extra?: ReactNode }>) {
+/** Renders any configured "Last ..." dashboard card by its key from `LAST_CARD_SPECS`. */
+export function ConfiguredLastCard({ id, today }: Readonly<ConfiguredLastCardProps>) {
   const sec = useSection('last')
+  const spec = LAST_CARD_SPECS[id]
+  const { value, detail } = spec.text(today)
+  const toneProp = spec.tone === 'med' ? 'lilac' : spec.tone
   return (
-    <TodayCard {...card} tone={tone === 'med' ? 'lilac' : tone} className={`last ${tone}`} section={sec}>
+    <TodayCard
+      tone={toneProp}
+      icon={spec.icon(today)}
+      title={spec.title}
+      badge={spec.badge(today)}
+      actions={spec.actions(today)}
+      className={`last ${spec.tone}`}
+      section={sec}
+    >
       <div className="last-body">
         <strong>{value}</strong>
         <span className="last-detail">{detail}</span>
-        {extra}
+        {spec.extra?.(today)}
       </div>
     </TodayCard>
   )

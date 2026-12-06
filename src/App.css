@@ -2601,3 +2601,135 @@ main:focus {
 .reminder-form { display: grid; gap: 1rem; }
 .reminder-days { display: flex; flex-wrap: wrap; gap: 0.5rem; border: 0; padding: 0; margin: 0; }
 .reminder-reason { color: var(--danger); margin: 0; }
+
+/* Collapsible Profile sections */
+.profile-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.profile-section-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.profile-section-summary::-webkit-details-marker {
+  display: none;
+}
+
+.profile-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.profile-section-title::before {
+  content: '▾';
+  display: inline-block;
+  font-size: 0.9em;
+  color: var(--muted);
+  rotate: -90deg;
+}
+
+details.profile-section[open] > .profile-section-summary .profile-section-title::before {
+  rotate: 0deg;
+}
+
+.profile-section-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-section-body {
+  padding-top: 12px;
+}
+
+.profile-section-body > .card,
+.profile-section-body > .stack > .card {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.profile-section-body > .card > .card-head:first-child {
+  display: none;
+}
+
+details.profile-section::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+details.profile-section:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .profile-section-title::before {
+    transition: rotate 0.2s ease;
+  }
+
+  details.profile-section::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.25s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* Granular dashboard card config */
+.dashboard-cards-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--card-line);
+  border-radius: var(--r-card);
+  background: var(--bg);
+}
+
+.dashboard-card-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.dashboard-card-label {
+  display: grid;
+  gap: 2px;
+}
+
+.dashboard-card-order {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dashboard-card-pos {
+  min-width: 1.5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

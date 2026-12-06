@@ -245,6 +245,14 @@ export const SEEDS: Seed[] = [
     statements: [insertTodayCardSql({ sort: 85, id: 'trackers', label: 'Pinned trackers', size: 'full', features: 'activities' })],
   },
   {
+    // Last activity card is available for the top dashboard config, off by default so the 4 defaults stay unchanged.
+    id: 'todayCards-v4',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO today_card (id, label, sort, size, features, enabled) VALUES ('activity', 'Last activity', 75, 'half', 'activities', 0)`,
+    ],
+  },
+  {
     id: 'timingDefaults-v1',
     since: Infinity,
     statements: [

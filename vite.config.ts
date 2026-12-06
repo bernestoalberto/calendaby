@@ -9,6 +9,9 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { gmailImporter } from './agent/appointments.ts'
 import { createApp, sharedDb } from './backend/app.ts'
 import { userCalendar } from './backend/calendar.ts'
+import { entitlementsFrom } from './backend/entitlement.ts'
+import { googlePlayClient, playConfigFromEnv } from './backend/play.ts'
+import { sharedStore } from './backend/sharedStore.ts'
 
 const CONFIG_DIR = dirname(fileURLToPath(import.meta.url))
 const GIT_ENTRY = '.git'
@@ -84,9 +87,18 @@ function vercelApi(): Plugin {
       Object.assign(process.env, loadEnv(server.config.mode, process.cwd(), ''))
       server.middlewares.use(
         '/api/backend',
-        jsonHandler('/', (req) => ({ authorization: req.headers.authorization ?? '' }), async (request) =>
-          createApp(sharedDb(), { importer: gmailImporter, calendar: userCalendar }).fetch(request),
-        ),
+        jsonHandler('/', (req) => ({ authorization: req.headers.authorization ?? '' }), async (request) => {
+          const config = playConfigFromEnv()
+          const play = config && googlePlayClient(config)
+          const entitlements = play && entitlementsFrom(sharedStore)
+          return createApp(sharedDb(), {
+            importer: gmailImporter,
+            calendar: userCalendar,
+            shared: sharedStore,
+            entitlements,
+            play,
+          }).fetch(request)
+        }),
       )
       server.middlewares.use(
         '/api/agent',

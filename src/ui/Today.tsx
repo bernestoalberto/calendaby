@@ -4,26 +4,27 @@ import { AddWidget } from './AddWidget'
 import { ComingUpCard } from './ComingUpCard'
 import { DuplicateWarningsCard, GrowthSummaryCard, SleepIssuesCard, VaccineSummaryCard } from './HealthCards'
 import { InsightCards } from './InsightCards'
-import { LastDiaperCard, LastFeedCard, LastMedCard, LastSleepCard } from './LastCards'
+import { ConfiguredLastCard } from './LastCards'
 import { NapCard } from './NapCard'
 import { Rearrange } from './Rearrange'
 import { SayItCard } from './SayItCard'
 import { HandoffCard, LogGapCard } from './TipCards'
-import type { TodayProps } from './today.model'
+import { LAST_CARD_KEYS, type TodayProps } from './today.model'
 import { visibleCards } from './todayRules'
 import { TotalsCard } from './TotalsCard'
 import { TrackersCard } from './TrackersCard'
 import { WhatsNewBanner } from './WhatsNew'
+
+const LAST_CARDS = Object.fromEntries(
+  LAST_CARD_KEYS.map((id) => [id, (p: TodayProps) => <ConfiguredLastCard id={id} today={p} />]),
+) as Record<(typeof LAST_CARD_KEYS)[number], (p: TodayProps) => ReactNode>
 
 /** How each card is drawn. Whether it is shown at all is decided by `visibleCards`. */
 const CARDS: Record<CardId, (p: TodayProps) => ReactNode> = {
   sayIt: (p) => <SayItCard {...p} />,
   logGap: (p) => p.logGap && <LogGapCard {...p} gap={p.logGap} />,
   addWidget: (p) => p.onDismissWidgetPrompt && <AddWidget canPin={Boolean(p.canPinWidget)} onDismiss={p.onDismissWidgetPrompt} />,
-  feed: (p) => <LastFeedCard {...p} />,
-  diaper: (p) => <LastDiaperCard {...p} />,
-  sleep: (p) => <LastSleepCard {...p} />,
-  med: (p) => <LastMedCard {...p} />,
+  ...LAST_CARDS,
   nap: (p) => <NapCard {...p} />,
   trackers: (p) => <TrackersCard {...p} />,
   insights: (p) => <InsightCards cards={p.insights} limit={2} onDismiss={p.onDismissInsight} />,

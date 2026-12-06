@@ -353,6 +353,7 @@ const MIGRATIONS: Record<number, string[]> = {
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
+const SET_TODAY_CARD_ENABLED_SQL = 'UPDATE today_card SET enabled = ? WHERE id = ?'
 
 const LIST_VACCINE_TYPES_SQL = 'SELECT id, label FROM vaccine_type ORDER BY sort, label'
 const GET_VACCINE_TYPE_SQL = 'SELECT id, label FROM vaccine_type WHERE id = ?'
@@ -540,6 +541,15 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
   /** The Today cards in their stored order, read from memory. Rows that do not fit are left out. */
   todayCards(): TodayCardRow[] {
     return this.cards.map((c) => ({ ...c, features: [...c.features] }))
+  }
+
+  /** Enables or disables Today cards in SQLite and updates the in-memory list. */
+  async setTodayCardsEnabled(enabledById: ReadonlyMap<string, boolean>): Promise<TodayCardRow[]> {
+    await Promise.all(
+      [...enabledById.entries()].map(([id, enabled]) => this.db.exec(SET_TODAY_CARD_ENABLED_SQL, [enabled ? 1 : 0, id])),
+    )
+    this.cards = this.cards.map((c) => (enabledById.has(c.id) ? { ...c, enabled: Boolean(enabledById.get(c.id)) } : c))
+    return this.todayCards()
   }
 
   private async reloadEvents(): Promise<void> {

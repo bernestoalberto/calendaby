@@ -17,7 +17,7 @@ import type { Checkup } from '../knowledge/checkups'
 import type { SpeechControl } from './speech.model'
 import type { Unit } from './time'
 
-type QuickKind = 'feed' | 'breast' | 'diaper' | 'med' | 'note'
+type QuickKind = 'feed' | 'breast' | 'diaper' | 'med' | 'activity' | 'note'
 
 export interface TodayProps {
   on: (feature: string) => boolean
@@ -52,6 +52,8 @@ export interface TodayProps {
   lastFeed?: BabyEvent
   lastDiaper?: BabyEvent
   lastMed?: BabyEvent
+  lastActivity?: BabyEvent
+  activityTypes?: readonly { id: string; label: string }[]
   brief: HandoffBrief
   text: string
   onText: (t: string) => void
@@ -92,10 +94,6 @@ export interface TodayProps {
 
 export type SayItProps = Pick<TodayProps, 'text' | 'onText' | 'onSubmitText' | 'onAssistantText' | 'speech'>
 export type LogGapCardProps = Pick<TodayProps, 'baby' | 'now' | 'onQuick'> & { gap: LogGap }
-export type FeedCardProps = Pick<TodayProps, 'lastFeed' | 'unit' | 'now' | 'onQuick' | 'bottleAmounts' | 'onQuickLog'>
-export type DiaperCardProps = Pick<TodayProps, 'lastDiaper' | 'unit' | 'now' | 'onQuick' | 'onQuickLog'>
-export type SleepCardProps = Pick<TodayProps, 'asleep' | 'current' | 'lastDone' | 'now' | 'onToggleSleep'>
-export type MedCardProps = Pick<TodayProps, 'lastMed' | 'unit' | 'now' | 'onQuick'>
 export type NapCardProps = Pick<TodayProps, 'baby' | 'forecast' | 'napDropped' | 'now' | 'onToggleSleep'>
 export type SleepIssuesProps = Pick<TodayProps, 'sleepIssues' | 'onReviewSleep'>
 export type GrowthCardProps = Pick<TodayProps, 'growth' | 'onGrowth'>
@@ -145,8 +143,23 @@ export interface LastText {
   detail: string
 }
 
-export interface LastCardProps extends LastText, Pick<TodayCardProps, 'icon' | 'title' | 'badge' | 'actions'> {
-  tone: 'feed' | 'diaper' | 'sleep' | 'med'
+export type LastCardKey = 'feed' | 'diaper' | 'sleep' | 'med' | 'activity'
+
+export const LAST_CARD_KEYS: readonly LastCardKey[] = ['feed', 'diaper', 'sleep', 'med', 'activity']
+
+export interface ConfiguredLastCardProps {
+  id: LastCardKey
+  today: TodayProps
+}
+
+export interface LastCardSpec {
+  tone: 'feed' | 'diaper' | 'sleep' | 'med' | 'sage'
+  title: string
+  icon: (p: TodayProps) => ReactNode
+  badge: (p: TodayProps) => ReactNode
+  text: (p: TodayProps) => LastText
+  actions: (p: TodayProps) => readonly CardAction[]
+  extra?: (p: TodayProps) => ReactNode
 }
 
 export interface TotalTileProps {
