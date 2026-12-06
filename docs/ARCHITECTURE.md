@@ -63,7 +63,7 @@ OpenRouter only. `MODEL_NAME` picks the model (default `openai/gpt-6-luna`, low 
 
 ## Run
 
-Needs Node 22.13 or newer.
+Needs Node 26 or newer.
 
 ```bash
 npm install

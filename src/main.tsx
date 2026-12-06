@@ -1,8 +1,10 @@
 import { ClerkProvider } from '@clerk/react'
+import { Analytics } from '@vercel/analytics/react'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { analyticsAvailable } from './analytics.ts'
 import { AuthGate } from './ui/AuthGate.tsx'
 import { capturePendingJoin } from './pendingJoin.ts'
 import { setUpServiceWorker } from './pwa.ts'
@@ -24,5 +26,6 @@ createRoot(document.getElementById('root')!).render(
     ) : (
       <App />
     )}
+    {analyticsAvailable && <Analytics />}
   </StrictMode>,
 )

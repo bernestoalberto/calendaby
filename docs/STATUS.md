@@ -93,7 +93,7 @@
 
 ## Run locally
 
-Needs Node 22.13+. Copy `.env.example` to `.env.local`; set `OPEN_ROUTER_API` if it is not already an environment variable.
+Needs Node 26+. Copy `.env.example` to `.env.local`; set `OPEN_ROUTER_API` if it is not already an environment variable.
 
 ```bash
 npm install

@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "engines": {
-    "node": "22.x"
+    "node": "26.x"
   },
   "scripts": {
     "dev": "vite",
@@ -37,6 +37,7 @@
     "@clerk/react": "^6.18.0",
     "@libsql/client": "^0.18.0",
     "@sqlite.org/sqlite-wasm": "^3.54.1-build1",
+    "@vercel/analytics": "^2.0.1",
     "ai": "^7.0.150",
     "hono": "^4.13.13",
     "react": "^19.3.1",

@@ -18,7 +18,7 @@ Never run `git commit` or `git push`. Give the owner the exact commands and he r
 
 ## Cursor Cloud specific instructions
 
-The app is one Node 22 process. `npm ci` installs it (Husky's `prepare` script runs). The dev server is `npx vite --host 0.0.0.0 --port 5173 --strictPort`; that same process serves the PWA, `/api/backend`, and `/api/agent`. `npm run dev` does not pass `--host`.
+The app is one Node 26 process. `npm ci` installs it (Husky's `prepare` script runs). The dev server is `npx vite --host 0.0.0.0 --port 5173 --strictPort`; that same process serves the PWA, `/api/backend`, and `/api/agent`. `npm run dev` does not pass `--host`.
 
 Logging and `npm run check` need no secrets. Without `OPEN_ROUTER_API`, `/api/agent` returns 503 and the assistant stays offline. Without `VITE_CLERK_PUBLISHABLE_KEY` the app runs signed out. Turso and Clerk are only for sharing and sign-in.
 
