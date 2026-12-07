@@ -6,6 +6,7 @@ import type { TrackerDef } from '../domain/trackerStore.model'
 import { formatTimerClock, trackerElapsedMs, trackerTimerKey } from '../domain/trackerTimers'
 import { Badge } from './controls'
 import { FaceIcon } from './icons'
+import { useSection } from './themeContext'
 import type { TrackersCardProps } from './today.model'
 import { TodayCard } from './TodayCard'
 
@@ -39,6 +40,39 @@ function quickDraft(t: TrackerDef, value: number): DraftEvent {
     value,
     unit: t.unit || undefined,
   }
+}
+
+export function TimerControls({
+  timerMs,
+  onStart,
+  onStop,
+  onCancel,
+}: Readonly<{
+  timerMs: number | undefined
+  onStart?: () => void
+  onStop?: () => void
+  onCancel?: () => void
+}>) {
+  if (!onStart || !onStop) return null
+  if (timerMs === undefined) {
+    return (
+      <button type="button" className="chip" onClick={onStart}>
+        Start
+      </button>
+    )
+  }
+  return (
+    <>
+      <button type="button" className="chip on" onClick={onStop}>
+        Stop
+      </button>
+      {onCancel && (
+        <button type="button" className="chip" onClick={onCancel}>
+          Cancel
+        </button>
+      )}
+    </>
+  )
 }
 
 function PinnedTrackerRow({
@@ -83,24 +117,7 @@ function PinnedTrackerRow({
       </span>
       {onQuickLog && (
         <span className="chips">
-          {t.measure === 'minutes' && onStart && onStop && (
-            timerMs === undefined ? (
-              <button type="button" className="chip" onClick={onStart}>
-                Start
-              </button>
-            ) : (
-              <>
-                <button type="button" className="chip on" onClick={onStop}>
-                  Stop
-                </button>
-                {onCancel && (
-                  <button type="button" className="chip" onClick={onCancel}>
-                    Cancel
-                  </button>
-                )}
-              </>
-            )
-          )}
+          <TimerControls timerMs={timerMs} onStart={onStart} onStop={onStop} onCancel={onCancel} />
           {t.measure === 'done' ? (
             <button type="button" className="chip" aria-label={`Log ${t.label} done`} onClick={() => onQuickLog(quickDraft(t, 1))}>
               Done
@@ -143,6 +160,7 @@ export function TrackersCard({
   onQuickLog,
   onOpenActivity,
 }: Readonly<TrackersCardProps>) {
+  const sec = useSection('last')
   const pinned = (trackers ?? []).filter((t) => t.state === 'active' && t.pinned)
   const elapsed = dayFraction(now, schedule)
 
@@ -151,6 +169,8 @@ export function TrackersCard({
       tone="sage"
       icon={<FaceIcon />}
       title="Pinned trackers"
+      className="last sage"
+      section={sec}
       actions={[onOpenActivity ? { label: 'All trackers', onClick: onOpenActivity } : false]}
     >
       {pinned.length === 0 ? (

@@ -258,6 +258,12 @@ export const SEEDS: Seed[] = [
     ],
   },
   {
+    // Pinned trackers sits in the half-width dashboard grid alongside feed, diaper, sleep, and nap.
+    id: 'todayCards-v5',
+    since: Infinity,
+    statements: [`UPDATE today_card SET size = 'half' WHERE id = 'trackers'`],
+  },
+  {
     id: 'timingDefaults-v1',
     since: Infinity,
     statements: [

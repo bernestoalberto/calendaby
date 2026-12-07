@@ -1,5 +1,6 @@
 import { ClerkProvider } from '@clerk/react'
 import { Analytics } from '@vercel/analytics/react'
+import { initBotId } from 'botid/client/core'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
@@ -14,6 +15,12 @@ const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefine
 
 capturePendingJoin()
 void setUpServiceWorker()
+initBotId({
+  protect: [
+    { path: '/api/agent', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
+    { path: '/api/backend/*', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
+  ],
+})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

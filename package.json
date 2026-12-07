@@ -39,6 +39,7 @@
     "@sqlite.org/sqlite-wasm": "^3.54.1-build1",
     "@vercel/analytics": "^2.0.1",
     "ai": "^7.0.150",
+    "botid": "^1.5.14",
     "hono": "^4.13.13",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -1,6 +1,7 @@
 import { apiKey, runAgent } from '../agent/agent.js'
 import { googleFor } from '../agent/google.js'
 import { authenticate } from '../backend/auth.js'
+import { verifyHumanRequest } from '../backend/botid.js'
 import { sharedDb } from '../backend/app.js'
 import { entitlementsFrom } from '../backend/entitlement.js'
 import { playConfigFromEnv } from '../backend/play.js'
@@ -34,6 +35,10 @@ export async function POST(request: Request): Promise<Response> {
   const allowed = process.env.AGENT_ALLOWED_ORIGIN
   if (allowed && !isAllowedOrigin(origin, request.url, allowed)) {
     return Response.json({ error: 'Forbidden' }, { status: 403, headers })
+  }
+
+  if (!(await verifyHumanRequest(request))) {
+    return Response.json({ error: 'Access denied' }, { status: 403, headers })
   }
 
   const auth = await authenticate(request)

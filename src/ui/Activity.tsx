@@ -10,6 +10,7 @@ import { Badge, Segmented } from './controls'
 import { FaceIcon, PencilIcon } from './icons'
 import { clock, eventDetail, eventHeading } from './kinds'
 import type { ActivityProps } from './activity.model'
+import { TimerControls } from './TrackersCard'
 
 /** Stands in for a day with nothing logged, so lookups need no undefined checks. */
 const NO_MINUTES: Readonly<Record<string, number>> = {}
@@ -34,8 +35,17 @@ function QuickTrackerRow({
   if (t.measure === 'done') {
     return (
       <div className="row-field">
-        <span>{t.label}</span>
+        <span>
+          {t.label}
+          {timerMs !== undefined && (
+            <>
+              {' '}
+              <Badge tone="sage">{formatTimerClock(timerMs)}</Badge>
+            </>
+          )}
+        </span>
         <span className="chips">
+          <TimerControls timerMs={timerMs} onStart={onStart} onStop={onStop} onCancel={onCancel} />
           <button
             type="button"
             className="chip"
@@ -62,24 +72,7 @@ function QuickTrackerRow({
           )}
         </span>
         <span className="chips">
-          {onStart && onStop && (
-            timerMs === undefined ? (
-              <button type="button" className="chip" onClick={onStart}>
-                Start
-              </button>
-            ) : (
-              <>
-                <button type="button" className="chip on" onClick={onStop}>
-                  Stop
-                </button>
-                {onCancel && (
-                  <button type="button" className="chip" onClick={onCancel}>
-                    Cancel
-                  </button>
-                )}
-              </>
-            )
-          )}
+          <TimerControls timerMs={timerMs} onStart={onStart} onStop={onStop} onCancel={onCancel} />
           {mins.map((m) => (
             <button key={m} type="button" className="chip" aria-label={`${t.label} ${m} minutes`} onClick={() => onLog({ kind: 'activity', at: Date.now(), type: t.id, durationMin: m })}>
               {m}m
@@ -91,13 +84,22 @@ function QuickTrackerRow({
   }
   const defaultValues = t.measure === 'count' ? [1, 2, 3] : []
   const values = t.quick.length > 0 ? t.quick : defaultValues
-  if (values.length === 0) return null
+  if (values.length === 0 && !onStart) return null
   const prefix = t.measure === 'count' ? '+' : ''
   const suffix = t.unit ? ` ${t.unit}` : ''
   return (
     <div className="row-field">
-      <span>{t.label}</span>
+      <span>
+        {t.label}
+        {timerMs !== undefined && (
+          <>
+            {' '}
+            <Badge tone="sage">{formatTimerClock(timerMs)}</Badge>
+          </>
+        )}
+      </span>
       <span className="chips">
+        <TimerControls timerMs={timerMs} onStart={onStart} onStop={onStop} onCancel={onCancel} />
         {values.map((v) => (
           <button
             key={v}

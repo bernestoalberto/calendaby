@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { gmailImporter } from '../../agent/appointments.js'
 import { createApp, sharedDb } from '../../backend/app.js'
+import { verifyHumanRequest } from '../../backend/botid.js'
 import { userCalendar } from '../../backend/calendar.js'
 import { entitlementsFrom } from '../../backend/entitlement.js'
 import { googlePlayClient, playConfigFromEnv } from '../../backend/play.js'
@@ -30,5 +31,14 @@ function handler() {
 }
 
 // Vercel calls these with a standard Request; hono/vercel's handle() did only this and is deprecated.
-export const POST = (request: Request) => handler().fetch(request)
+export const POST = async (request: Request) => {
+  if (!(await verifyHumanRequest(request))) {
+    const allowedOrigin = isAllowedOrigin(request.headers.get('origin'), request.url, process.env.AGENT_ALLOWED_ORIGIN)
+      ? request.headers.get('origin')
+      : null
+    const headers: Record<string, string> = allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin } : {}
+    return Response.json({ error: 'Access denied' }, { status: 403, headers })
+  }
+  return handler().fetch(request)
+}
 export const OPTIONS = (request: Request) => handler().fetch(request)
