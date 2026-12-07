@@ -105,18 +105,14 @@ function PinnedTrackerRow({
   else if (t.goal) toneClass = metricClass(progressTone(day?.value ?? 0, t.goal, elapsed))
 
   return (
-    <div className="row-field">
-      <span>
-        <strong>{t.label}</strong> <small className={toneClass ? `strong ${toneClass}` : 'muted'}>{summary}</small>
-        {timerMs !== undefined && (
-          <>
-            {' '}
-            <Badge tone="sage">{formatTimerClock(timerMs)}</Badge>
-          </>
-        )}
-      </span>
+    <div className="pinned-tracker">
+      <div className="pinned-tracker-head">
+        <span className="pinned-tracker-name">{t.label}</span>
+        <span className={toneClass ? `pinned-tracker-val ${toneClass}` : 'pinned-tracker-val muted'}>{summary}</span>
+        {timerMs !== undefined && <Badge tone="sage">{formatTimerClock(timerMs)}</Badge>}
+      </div>
       {onQuickLog && (
-        <span className="chips">
+        <div className="quick-inline">
           <TimerControls timerMs={timerMs} onStart={onStart} onStop={onStop} onCancel={onCancel} />
           {t.measure === 'done' ? (
             <button type="button" className="chip" aria-label={`Log ${t.label} done`} onClick={() => onQuickLog(quickDraft(t, 1))}>
@@ -141,7 +137,7 @@ function PinnedTrackerRow({
               )
             })
           )}
-        </span>
+        </div>
       )}
     </div>
   )

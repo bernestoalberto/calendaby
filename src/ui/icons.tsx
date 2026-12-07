@@ -190,7 +190,7 @@ export const CheckIcon = (p: IconProps) => (
   </Base>
 )
 /** The owner's pram logo, rendered by scripts/make-icons.mjs; decorative next to the app name. */
-export const LogoIcon = () => <img className="logo-img" src="/logo-96.png" alt="" width={LOGO_SIZE} height={LOGO_SIZE} />
+export const LogoIcon = () => <img className="logo-img" src="/logo-96.png?v=2" alt="" width={LOGO_SIZE} height={LOGO_SIZE} />
 export const ChevronUpIcon = (p: IconProps) => (
   <Base {...p}>
     <path d="M6 15l6-6 6 6" />
