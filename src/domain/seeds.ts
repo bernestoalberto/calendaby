@@ -14,6 +14,7 @@ import { GUIDES } from '../knowledge/guidance'
 import type { Guide } from '../knowledge/guidance.model'
 import { WHO_GROWTH_REFERENCE } from './growthReference'
 import { DEFAULT_LISTS, DEFAULT_SETTINGS, OPTION_LISTS } from './options'
+import { DASHBOARD_CARD_IDS, MAX_DASHBOARD_CARDS } from './dashboardCards'
 import type { TodayCardSeedRow } from './todayCards.model'
 import { DEFAULT_TODAY_CARDS } from './todayCards.seed'
 import type { UiChoiceSeedRow } from './choices.model'
@@ -47,6 +48,13 @@ const HALF_NAP_CARD_SQL = `UPDATE today_card SET size = 'half', sort = ${MED_CAR
 /** A saved order is a JSON array written by JSON.stringify: drop "nap" and put it just before "med", nothing else moves. */
 const MOVE_NAP_IN_SAVED_ORDER_SQL = `UPDATE settings SET value = REPLACE(REPLACE(REPLACE(value, ',"nap"', ''), '"nap",', ''), '"med"', '"nap","med"')
   WHERE key = 'todayOrder' AND value LIKE '%"med"%' AND value LIKE '%"nap"%'`
+/**
+ * todayCards-v6: todayCards-v3 seeded Pinned trackers enabled, which leaves >4 dashboard cards enabled on phones
+ * that never edited Dashboard cards. Turn it off only when >MAX_DASHBOARD_CARDS are enabled so explicit selections stay intact.
+ */
+const DASHBOARD_IDS_SQL = DASHBOARD_CARD_IDS.map((id) => `'${id}'`).join(', ')
+const HIDE_UNSELECTED_TRACKERS_CARD_SQL = `UPDATE today_card SET enabled = 0
+  WHERE id = 'trackers' AND (SELECT COUNT(*) FROM today_card WHERE enabled = 1 AND id IN (${DASHBOARD_IDS_SQL})) > ${MAX_DASHBOARD_CARDS}`
 
 /**
  * lockScreen-v1: how alerts appear on a locked Android phone. Sort order is strictness: show < hide < off, so a move to a
@@ -262,6 +270,11 @@ export const SEEDS: Seed[] = [
     id: 'todayCards-v5',
     since: Infinity,
     statements: [`UPDATE today_card SET size = 'half' WHERE id = 'trackers'`],
+  },
+  {
+    id: 'todayCards-v6',
+    since: Infinity,
+    statements: [HIDE_UNSELECTED_TRACKERS_CARD_SQL],
   },
   {
     id: 'timingDefaults-v1',

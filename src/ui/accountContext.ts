@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { createContext, useContext } from 'react'
 
 interface AccountInfo {
@@ -11,4 +12,12 @@ export const AccountContext = createContext<AccountInfo>({})
 
 export function useAccount(): AccountInfo {
   return useContext(AccountContext)
+}
+
+/** Sign-in is enabled on web when configured, and disabled on Android. */
+export function clerkPublishableKey(options?: { key?: string; platform?: string }): string | undefined {
+  const platform = options?.platform ?? Capacitor.getPlatform()
+  if (platform === 'android') return undefined
+  const key = options && 'key' in options ? options.key : (import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined)
+  return key || undefined
 }

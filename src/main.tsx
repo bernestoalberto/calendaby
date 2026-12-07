@@ -6,12 +6,13 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { analyticsAvailable } from './analytics.ts'
+import { clerkPublishableKey } from './ui/accountContext.ts'
 import { AuthGate } from './ui/AuthGate.tsx'
 import { capturePendingJoin } from './pendingJoin.ts'
 import { setUpServiceWorker } from './pwa.ts'
 
-// With a Clerk key the app requires sign-in; without one it runs signed out, exactly as before.
-const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined
+// With a Clerk key (on web) the app requires sign-in; on Android or without a key it runs signed out.
+const clerkKey = clerkPublishableKey()
 
 capturePendingJoin()
 void setUpServiceWorker()

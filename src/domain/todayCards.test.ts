@@ -102,4 +102,17 @@ describe('today cards table', () => {
     ])
     expect(parseTodayCardRow({ id: 'feed', label: 'Last feed', sort: 1, size: 'half', features: '', enabled: 1 })?.features).toEqual([])
   })
+
+  it('todayCards-v6 hides pinned trackers by default unless already selected within the 4-card limit', async () => {
+    const fresh = (await SqliteEventStore.open(new NodeSqlDriver())).todayCards()
+    expect(fresh.find((c) => c.id === 'trackers')?.enabled).toBe(false)
+
+    const driver = new NodeSqlDriver()
+    await SqliteEventStore.open(driver)
+    driver.db.exec(
+      `DELETE FROM seed_applied WHERE id = 'todayCards-v6'; UPDATE today_card SET enabled = 1 WHERE id IN ('feed', 'diaper', 'sleep', 'trackers'); UPDATE today_card SET enabled = 0 WHERE id IN ('nap', 'med', 'activity')`,
+    )
+    const chosen = (await SqliteEventStore.open(driver)).todayCards()
+    expect(chosen.find((c) => c.id === 'trackers')?.enabled).toBe(true)
+  })
 })

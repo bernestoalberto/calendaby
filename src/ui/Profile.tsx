@@ -11,6 +11,7 @@ import { LockScreenChoice } from './LockScreenChoice'
 import { Reminders } from './Reminders'
 import type { ReminderSource } from './reminderDrafts.model'
 import { Account } from './Account'
+import { clerkPublishableKey } from './accountContext'
 import { AddWidgetSection } from './AddWidgetSection'
 import { Appearance } from './Appearance'
 import { Customize } from './Customize'
@@ -102,27 +103,29 @@ function reminderStatusLabel(reminders: boolean, access: NotificationAccess): st
   return reminders ? 'On' : 'Off'
 }
 
-export function Profile(p: Readonly<Props>) {
-  const [addingChild, setAddingChild] = useState(false)
-  const [newChildName, setNewChildName] = useState('')
-  const [newChildBirth, setNewChildBirth] = useState('')
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ baby: true, family: true })
-  const sectionIds = [
+function visibleSectionIds(showAccount: boolean, hasDashboard: boolean, hasWhatsNew: boolean): string[] {
+  return [
     'baby',
-    ...(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ? ['account'] : []),
+    ...(showAccount ? ['account'] : []),
     'family',
     'caregiver',
     ...(analyticsAvailable ? ['analytics'] : []),
     'reminders',
-    ...(p.dashboardCards ? ['dashboard'] : []),
+    ...(hasDashboard ? ['dashboard'] : []),
     'features',
     'appearance',
     'customize',
     'units',
     'widget',
-    ...(p.onOpenWhatsNew ? ['whatsNew'] : []),
+    ...(hasWhatsNew ? ['whatsNew'] : []),
     'data',
   ]
+}
+
+export function Profile(p: Readonly<Props>) {
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ baby: true, family: true })
+  const showAccount = Boolean(clerkPublishableKey())
+  const sectionIds = visibleSectionIds(showAccount, Boolean(p.dashboardCards), Boolean(p.onOpenWhatsNew))
   const allOpen = sectionIds.every((id) => Boolean(openSections[id]))
   const isOpen = (id: string) => Boolean(openSections[id])
   const toggleSection = (id: string, open: boolean) => setOpenSections((prev) => ({ ...prev, [id]: open }))
@@ -133,23 +136,6 @@ export function Profile(p: Readonly<Props>) {
   const age = p.birth ? babyAge(p.birth, p.now) : undefined
   const alerts = p.features.filter((f) => f.group === 'Notifications')
   const screens = p.features.filter((f) => f.group !== 'Notifications')
-  const [nameState, setNameState] = useState(() => ({ base: p.baby, draft: p.baby }))
-  const name = syncDraft(nameState, p.baby)
-  if (name !== nameState) setNameState(name)
-  // Not controlled: writing .value while a date is half typed from the keyboard could wipe it.
-  const birthRef = useRef<HTMLInputElement>(null)
-  // Frozen: a changing defaultValue would let React rewrite the field while it has focus.
-  const [initialBirth] = useState(p.birth)
-  useEffect(() => {
-    const input = birthRef.current
-    if (input && input !== document.activeElement && input.value !== p.birth) input.value = p.birth
-  }, [p.birth])
-
-  function commitName() {
-    const { state, save } = blurName(p.baby, name.draft)
-    setNameState(state)
-    if (save !== undefined) p.onSetting('baby', save)
-  }
 
   return (
     <div className="stack">
@@ -169,103 +155,9 @@ export function Profile(p: Readonly<Props>) {
         </button>
       </div>
 
-      <ProfileSection id="baby" title="Baby" open={isOpen('baby')} onToggle={toggleSection}>
-        {p.kids && p.kids.length > 1 && p.onSelectChild && (
-          <label className="field">
-            <span className="field-label">Selected child</span>
-            <select className="kid-switch" value={p.activeChildId} onChange={(e) => p.onSelectChild?.(e.target.value)}>
-              {p.kids.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <PhotoPicker label="Baby photo" value={p.babyPhoto} fallbackText={p.baby.slice(0, 1).toUpperCase() || 'B'} onChange={(v) => p.onPhoto('babyPhoto', v)} />
-        <label className="field">
-          <span className="field-label">Name</span>
-          <input value={name.draft} onChange={(e) => setNameState({ base: p.baby, draft: e.target.value })} onBlur={commitName} />
-        </label>
-        <label className="field">
-          <span className="field-label">Birth date</span>
-          <input
-            ref={birthRef}
-            type="date"
-            defaultValue={initialBirth}
-            max={localDay(p.now)}
-            onChange={(e) => p.onSetting('birth', e.target.value)}
-            onBlur={(e) => {
-              e.target.value = p.birth
-            }}
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">Sex (for growth charts, optional)</span>
-          <select value={p.sex} onChange={(e) => p.onSetting('babySex', e.target.value)}>
-            <option value="">Not set</option>
-            {SEX_CHOICES.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <ScheduleFields
-          dayStart={p.dayStart}
-          nightStart={p.nightStart}
-          wakeWindows={p.wakeWindows}
-          napLength={p.napLength}
-          onSetting={p.onSetting}
-        />
-        {p.onAddChild && (
-          <div className="child-manage">
-            {addingChild ? (
-              <div className="child-add-form">
-                <label className="field">
-                  <span className="field-label">Child's name</span>
-                  <input value={newChildName} onChange={(e) => setNewChildName(e.target.value)} placeholder="Leo" />
-                </label>
-                <label className="field">
-                  <span className="field-label">Birth date (optional)</span>
-                  <input type="date" max={localDay(p.now)} value={newChildBirth} onChange={(e) => setNewChildBirth(e.target.value)} />
-                </label>
-                <div className="photo-actions">
-                  <button
-                    type="button"
-                    className="pill primary"
-                    disabled={!newChildName.trim()}
-                    onClick={() => {
-                      p.onAddChild?.({ name: newChildName.trim(), birth: newChildBirth })
-                      setNewChildName('')
-                      setNewChildBirth('')
-                      setAddingChild(false)
-                    }}
-                  >
-                    Add child
-                  </button>
-                  <button type="button" className="link muted" onClick={() => setAddingChild(false)}>
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="photo-actions">
-                <button type="button" className="pill quiet" onClick={() => setAddingChild(true)}>
-                  + Add another child
-                </button>
-                {p.activeChildId && p.activeChildId !== 'default' && p.onRemoveChild && (
-                  <button type="button" className="link muted" onClick={() => p.onRemoveChild?.(p.activeChildId ?? 'default')}>
-                    Remove {p.baby}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </ProfileSection>
+      <BabySection profile={p} open={isOpen('baby')} onToggle={toggleSection} />
 
-      {import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ? (
+      {showAccount ? (
         <ProfileSection id="account" title="Account" open={isOpen('account')} onToggle={toggleSection}>
           <Account />
         </ProfileSection>
@@ -448,6 +340,131 @@ export function Profile(p: Readonly<Props>) {
         <DeleteData onDelete={p.onDeleteAll} />
       </ProfileSection>
     </div>
+  )
+}
+
+function BabySection({
+  profile: p,
+  open,
+  onToggle,
+}: Readonly<{ profile: Props; open: boolean; onToggle: (id: string, open: boolean) => void }>) {
+  const [addingChild, setAddingChild] = useState(false)
+  const [newChildName, setNewChildName] = useState('')
+  const [newChildBirth, setNewChildBirth] = useState('')
+  const [nameState, setNameState] = useState(() => ({ base: p.baby, draft: p.baby }))
+  const name = syncDraft(nameState, p.baby)
+  if (name !== nameState) setNameState(name)
+  // Not controlled: writing .value while a date is half typed from the keyboard could wipe it.
+  const birthRef = useRef<HTMLInputElement>(null)
+  // Frozen: a changing defaultValue would let React rewrite the field while it has focus.
+  const [initialBirth] = useState(p.birth)
+  useEffect(() => {
+    const input = birthRef.current
+    if (input && input !== document.activeElement && input.value !== p.birth) input.value = p.birth
+  }, [p.birth])
+
+  function commitName() {
+    const { state, save } = blurName(p.baby, name.draft)
+    setNameState(state)
+    if (save !== undefined) p.onSetting('baby', save)
+  }
+
+  return (
+    <ProfileSection id="baby" title="Baby" open={open} onToggle={onToggle}>
+      {p.kids && p.kids.length > 1 && p.onSelectChild && (
+        <label className="field">
+          <span className="field-label">Selected child</span>
+          <select className="kid-switch" value={p.activeChildId} onChange={(e) => p.onSelectChild?.(e.target.value)}>
+            {p.kids.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <PhotoPicker label="Baby photo" value={p.babyPhoto} fallbackText={p.baby.slice(0, 1).toUpperCase() || 'B'} onChange={(v) => p.onPhoto('babyPhoto', v)} />
+      <label className="field">
+        <span className="field-label">Name</span>
+        <input value={name.draft} onChange={(e) => setNameState({ base: p.baby, draft: e.target.value })} onBlur={commitName} />
+      </label>
+      <label className="field">
+        <span className="field-label">Birth date</span>
+        <input
+          ref={birthRef}
+          type="date"
+          defaultValue={initialBirth}
+          max={localDay(p.now)}
+          onChange={(e) => p.onSetting('birth', e.target.value)}
+          onBlur={(e) => {
+            e.target.value = p.birth
+          }}
+        />
+      </label>
+      <label className="field">
+        <span className="field-label">Sex (for growth charts, optional)</span>
+        <select value={p.sex} onChange={(e) => p.onSetting('babySex', e.target.value)}>
+          <option value="">Not set</option>
+          {SEX_CHOICES.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <ScheduleFields
+        dayStart={p.dayStart}
+        nightStart={p.nightStart}
+        wakeWindows={p.wakeWindows}
+        napLength={p.napLength}
+        onSetting={p.onSetting}
+      />
+      {p.onAddChild && (
+        <div className="child-manage">
+          {addingChild ? (
+            <div className="child-add-form">
+              <label className="field">
+                <span className="field-label">Child's name</span>
+                <input value={newChildName} onChange={(e) => setNewChildName(e.target.value)} placeholder="Leo" />
+              </label>
+              <label className="field">
+                <span className="field-label">Birth date (optional)</span>
+                <input type="date" max={localDay(p.now)} value={newChildBirth} onChange={(e) => setNewChildBirth(e.target.value)} />
+              </label>
+              <div className="photo-actions">
+                <button
+                  type="button"
+                  className="pill primary"
+                  disabled={!newChildName.trim()}
+                  onClick={() => {
+                    p.onAddChild?.({ name: newChildName.trim(), birth: newChildBirth })
+                    setNewChildName('')
+                    setNewChildBirth('')
+                    setAddingChild(false)
+                  }}
+                >
+                  Add child
+                </button>
+                <button type="button" className="link muted" onClick={() => setAddingChild(false)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="photo-actions">
+              <button type="button" className="pill quiet" onClick={() => setAddingChild(true)}>
+                + Add another child
+              </button>
+              {p.activeChildId && p.activeChildId !== 'default' && p.onRemoveChild && (
+                <button type="button" className="link muted" onClick={() => p.onRemoveChild?.(p.activeChildId ?? 'default')}>
+                  Remove {p.baby}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </ProfileSection>
   )
 }
 
