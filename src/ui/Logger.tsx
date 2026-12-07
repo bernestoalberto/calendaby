@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { ActivityType } from '../domain/activities'
 import type { BabyEvent, DraftEvent } from '../domain/events'
+import { latestWeightG } from '../domain/feedGuidance'
+import type { FeedAgeBand } from '../domain/feedGuidance.model'
 import { predictLogDefaults } from '../domain/logDefaults'
 import { checkLogRule } from '../domain/logRules'
 import { nursingDraft, EMPTY_TIMER, type NursingTimer } from '../domain/nursing'
@@ -31,6 +33,8 @@ interface Props {
   baby: string
   now: number
   unit: Unit
+  ageWeeks?: number
+  feedBands?: readonly FeedAgeBand[]
   events?: readonly BabyEvent[]
   activityTypes: ActivityType[]
   vaccineTypes: VaccineType[]
@@ -163,6 +167,7 @@ export function Logger(p: Readonly<Props>) {
 
   const cardProps: LogCardProps = {
     ...p,
+    weightG: latestWeightG(p.events),
     form: entry.form,
     unit: entry.unit,
     onUnit: entry.changeUnit,

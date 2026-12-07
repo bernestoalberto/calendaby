@@ -3,7 +3,8 @@ import { activityLabel, type ActivityType } from '../domain/activities'
 import type { BabyEvent } from '../domain/events'
 import { bodyUnits } from '../domain/growth'
 import { useChoices } from './choicesContext'
-import type { EditForm } from './editDrafts'
+import { sanitizeDecimalInput } from './editDrafts'
+import type { EditForm } from './editDrafts.model'
 import { MeasureFields } from './MeasureFields'
 import type { Unit } from './time'
 
@@ -85,7 +86,14 @@ function FeedFields(p: Readonly<Props>) {
           ['solids', 'Solids'],
         ]}
       />
-      {form.method !== 'solids' && <TextField label={`Amount (${unit})`} inputMode="decimal" value={form.amount} onChange={(amount) => set({ amount })} />}
+      {form.method !== 'solids' && (
+        <TextField
+          label={`Amount (${unit})`}
+          inputMode="decimal"
+          value={form.amount}
+          onChange={(amount) => set({ amount: sanitizeDecimalInput(amount) })}
+        />
+      )}
       {More && <More {...p} />}
     </>
   )

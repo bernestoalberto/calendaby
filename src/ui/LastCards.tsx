@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { DraftEvent } from '../domain/events'
+import { MAX_FEED, MIN_FEED } from '../domain/feedGuidance'
 import {
   ACTIVITY_GOOD_MS,
   ACTIVITY_WARN_MS,
@@ -25,7 +26,11 @@ function FeedQuickChips({ today }: Readonly<{ today: TodayProps }>) {
   const { lastFeed, unit, now, bottleAmounts = [], onQuickLog } = today
   const lastMilk = lastFeed?.kind === 'feed' && lastFeed.milk ? lastFeed.milk : 'formula'
   const [milk, setMilk] = useState<'formula' | 'breastmilk'>(lastMilk)
-  if (!onQuickLog || bottleAmounts.length === 0) return null
+  const validAmounts = bottleAmounts.filter((amt) => {
+    const n = Number(amt)
+    return Number.isFinite(n) && n >= MIN_FEED[unit] && n <= MAX_FEED[unit]
+  })
+  if (!onQuickLog || validAmounts.length === 0) return null
   return (
     <div className="quick-inline">
       <button
@@ -36,7 +41,7 @@ function FeedQuickChips({ today }: Readonly<{ today: TodayProps }>) {
       >
         {milk === 'formula' ? 'Formula' : 'Breastmilk'}
       </button>
-      {bottleAmounts.map((amt) => (
+      {validAmounts.map((amt) => (
         <button
           key={amt}
           type="button"

@@ -2,6 +2,7 @@ import type { HandoffBrief } from '../agents/handoff'
 import type { ActivityType } from '../domain/activities'
 import type { ChildProfile } from '../domain/children.model'
 import type { BabyEvent } from '../domain/events'
+import type { Schedule } from '../domain/schedule'
 import type { SleepPhase } from '../domain/sleepWhen'
 import type { Theme } from '../domain/theme'
 import type { MeasureTypeOption, NewTrackerInput, TrackerColor, TrackerDef, TrackerIcon } from '../domain/trackerStore.model'
@@ -70,4 +71,7 @@ export type OverlaysProps = Readonly<{
   onCreateTracker?: (input: NewTrackerInput) => Promise<void>
   onUpdateTracker?: (trackerId: string, field: TrackerField, value: string) => Promise<void>
   onPinTracker?: (trackerId: string, pinned: boolean) => Promise<void>
+  yearReviewEvents?: readonly BabyEvent[]
+  yearReviewSchedule?: Schedule
+  onShareYearReview?: (text: string) => void
 }>

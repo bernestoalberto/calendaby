@@ -4,6 +4,7 @@ import { findDuplicate } from './duplicateEvents'
 import { BabyEvent, type DraftEvent } from './events'
 import { activityId, type ActivityType } from './activities'
 import type { AgeNorm } from './ageNorms'
+import type { FeedAgeBand } from './feedGuidance.model'
 import type { OutgoingSetting, PendingBatch, PendingSettings, RepullMarker, SentSetting } from './store.model'
 import type { FeatureRow } from './features'
 import type { GrowthRef } from './growthReference'
@@ -79,7 +80,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 27
+const SCHEMA_VERSION = 28
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -350,6 +351,15 @@ const MIGRATIONS: Record<number, string[]> = {
     )`,
   ],
   27: ['CREATE TABLE IF NOT EXISTS stop_word (word TEXT PRIMARY KEY)'],
+  28: [
+    `CREATE TABLE IF NOT EXISTS feed_age_band (
+      max_weeks INTEGER PRIMARY KEY,
+      min_oz REAL NOT NULL,
+      max_oz REAL NOT NULL,
+      suggested_oz REAL NOT NULL,
+      feeds_per_day REAL NOT NULL
+    )`,
+  ],
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
@@ -373,6 +383,8 @@ const LIST_GUIDANCE_SQL = 'SELECT topic, from_weeks AS "from", to_weeks AS "to",
 const GET_CHECKUP_SCHEDULE_SQL = 'SELECT name, note, sources FROM checkup_schedule WHERE region = ?'
 const LIST_CHECKUP_VISITS_SQL = 'SELECT at_weeks AS at, label, vaccines FROM checkup_visit WHERE region = ? ORDER BY sort, id'
 const LIST_STOP_WORDS_SQL = 'SELECT word FROM stop_word ORDER BY word'
+const LIST_FEED_AGE_BANDS_SQL =
+  'SELECT max_weeks AS maxWeeks, min_oz AS minOz, max_oz AS maxOz, suggested_oz AS suggestedOz, feeds_per_day AS feedsPerDay FROM feed_age_band ORDER BY max_weeks'
 
 /** A stored event body, or undefined when it is not JSON or not a known event. */
 function parseEventBody(body: string): BabyEvent | undefined {
@@ -545,9 +557,7 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
 
   /** Enables or disables Today cards in SQLite and updates the in-memory list. */
   async setTodayCardsEnabled(enabledById: ReadonlyMap<string, boolean>): Promise<TodayCardRow[]> {
-    await Promise.all(
-      [...enabledById.entries()].map(([id, enabled]) => this.db.exec(SET_TODAY_CARD_ENABLED_SQL, [enabled ? 1 : 0, id])),
-    )
+    await inOrder(enabledById.entries(), ([id, enabled]) => this.db.exec(SET_TODAY_CARD_ENABLED_SQL, [enabled ? 1 : 0, id]))
     this.cards = this.cards.map((c) => (enabledById.has(c.id) ? { ...c, enabled: Boolean(enabledById.get(c.id)) } : c))
     return this.todayCards()
   }
@@ -905,6 +915,11 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
 
   async listAgeNorms(): Promise<AgeNorm[]> {
     return this.db.query<AgeNorm>(LIST_AGE_NORMS_SQL)
+  }
+
+  async listFeedAgeBands(): Promise<FeedAgeBand[]> {
+    const rows = await this.db.query<{ maxWeeks: number; minOz: number; maxOz: number; suggestedOz: number; feedsPerDay: number }>(LIST_FEED_AGE_BANDS_SQL)
+    return rows.map((r) => ({ ...r, maxWeeks: r.maxWeeks >= 9999 ? Infinity : r.maxWeeks }))
   }
 
   async listActivityTypes(): Promise<ActivityType[]> {

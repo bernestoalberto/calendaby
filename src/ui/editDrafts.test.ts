@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BabyEvent } from '../domain/events'
-import { editDrafts, editedSleep, editForm, sleepContext } from './editDrafts'
+import { editDrafts, editedSleep, editForm, sanitizeDecimalInput, sleepContext } from './editDrafts'
 
 const NOW = 2_000_000_000
 const ev = (e: Record<string, unknown>) => ({ id: 'a', at: 1000, loggedBy: 'dad', ...e }) as BabyEvent
@@ -42,6 +42,20 @@ describe('editDrafts', () => {
     expect(editDrafts([e], [undefined], editForm(e, 'ml'), NOW)).toBe('Enter a valid time')
     const med = ev({ kind: 'med', name: 'tylenol' })
     expect(typeof editDrafts([med], [med.at], { ...editForm(med, 'ml'), name: ' ' }, NOW)).toBe('string')
+  })
+
+  it('rejects negative or out-of-range bottle feed amounts when editing', () => {
+    const feed = ev({ kind: 'feed', method: 'bottle', milk: 'formula', amountMl: 120 })
+    expect(editDrafts([feed], [feed.at], { ...editForm(feed, 'oz'), amount: '-2' }, NOW)).toBe('Bottle amount must be between 1 and 8 oz')
+    expect(editDrafts([feed], [feed.at], { ...editForm(feed, 'oz'), amount: '9.5' }, NOW)).toBe('Bottle amount must be between 1 and 8 oz')
+    expect(editDrafts([feed], [feed.at], { ...editForm(feed, 'ml'), amount: '260' }, NOW)).toBe('Bottle amount must be between 30 and 240 mL')
+    expect(Array.isArray(editDrafts([feed], [feed.at], { ...editForm(feed, 'oz'), amount: '8' }, NOW))).toBe(true)
+  })
+
+  it('strips non-numeric characters from feed amount input', () => {
+    expect(sanitizeDecimalInput('-4.5oz')).toBe('4.5')
+    expect(sanitizeDecimalInput('1.2.3abc')).toBe('1.23')
+    expect(sanitizeDecimalInput('abc')).toBe('')
   })
 
   it('refuses a wake-up at or before its sleep', () => {

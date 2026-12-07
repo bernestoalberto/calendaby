@@ -38,10 +38,21 @@ import { visitPrep, type VisitPrep } from './domain/visitPrep'
 import { buildDayPlan, formatDayPlan } from './domain/dayPlan'
 import { outlook } from './domain/outlook'
 import { normFor, type AgeNorm } from './domain/ageNorms'
+import type { FeedAgeBand } from './domain/feedGuidance.model'
 import { nextCheckups, weeksOld } from './knowledge/index'
 import type { CheckupSchedule } from './knowledge/checkups.model'
 import type { Guide } from './knowledge/guidance.model'
 import { EMPTY_TIMER, type NursingTimer } from './domain/nursing'
+import {
+  cancelTrackerTimer,
+  clearTrackerTimersForTracker,
+  hasRunningTrackerTimer,
+  parseTrackerTimers,
+  startTrackerTimer,
+  stopTrackerTimer,
+  trackerTimerKey,
+} from './domain/trackerTimers'
+import type { TrackerTimerMap } from './domain/trackerTimers.model'
 import { diaperForecast, feedForecast, sleepForecast } from './domain/predictions'
 import { parseSchedule } from './domain/schedule'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START, isSharedKey } from './domain/sharedSettings'
@@ -247,7 +258,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [nightBriefingTime, setNightBriefingTime] = useState(() => store.setting('nightBriefingTime') ?? DEFAULT_SETTINGS.nightBriefingTime)
   const [logGapSetting, setLogGapSetting] = useState<LogGapSetting>(() => parseLogGap(store.setting('logGapHours')))
   const [ageNorms, setAgeNorms] = useState<AgeNorm[]>([])
+  const [feedBands, setFeedBands] = useState<FeedAgeBand[]>([])
   const [timer, setTimer] = useState<NursingTimer>(EMPTY_TIMER)
+  const [trackerTimers, setTrackerTimers] = useState<TrackerTimerMap>(() => parseTrackerTimers(store.setting('trackerTimers')))
   // Only the name of the screen, and only once a parent has turned sharing on (track does nothing otherwise).
   useEffect(() => track('screen_opened', { screen: tab }), [tab])
   useEffect(() => {
@@ -312,7 +325,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     (message) => setToast({ text: message }),
   )
 
-  const fastTick = tab === 'log' || timer.running !== undefined
+  const fastTick = tab === 'log' || timer.running !== undefined || ((tab === 'today' || tab === 'activity') && hasRunningTrackerTimer(trackerTimers))
   useEffect(() => {
     const id = setInterval(() => setNow(nowMs()), fastTick ? 1000 : 30_000)
     return () => clearInterval(id)
@@ -342,6 +355,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       setAnalytics(v === 'on')
     })
     void store.listAgeNorms().then(setAgeNorms)
+    void store.listFeedAgeBands().then(setFeedBands)
     void store.listGrowthReference().then(setGrowthRef)
     void store.listSleepNeeds().then(setSleepNeeds)
     void store.listMilestones().then(setMilestones)
@@ -673,8 +687,31 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     return created
   }
 
+  function saveTrackerTimers(next: TrackerTimerMap) {
+    setTrackerTimers(next)
+    void store.setSetting('trackerTimers', JSON.stringify(next))
+  }
+
+  function startCustomTimer(trackerId: string) {
+    const key = trackerTimerKey(activeChild.id, trackerId)
+    saveTrackerTimers(startTrackerTimer(trackerTimers, key, nowMs()))
+  }
+
+  function stopCustomTimer(tracker: TrackerDef) {
+    const key = trackerTimerKey(activeChild.id, tracker.id)
+    const { next, draft } = stopTrackerTimer(trackerTimers, tracker, key, nowMs())
+    saveTrackerTimers(next)
+    if (draft) void quickLog(draft)
+  }
+
+  function cancelCustomTimer(trackerId: string) {
+    const key = trackerTimerKey(activeChild.id, trackerId)
+    saveTrackerTimers(cancelTrackerTimer(trackerTimers, key))
+  }
+
   async function updateTracker(trackerId: string, field: TrackerField, value: string) {
     await store.updateTrackerField(trackerId, field, value)
+    if (field === 'state' && value === 'hidden') saveTrackerTimers(clearTrackerTimersForTracker(trackerTimers, trackerId))
     await reloadTrackers()
     sync.soon()
   }
@@ -1043,14 +1080,15 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.setSetting('todayOrder', '')
   }
 
-  async function saveDashboardCards(selected: CardId[]) {
+  function saveDashboardCards(selected: CardId[]) {
     const enabledMap = new Map<CardId, boolean>(DASHBOARD_CARD_IDS.map((id) => [id, selected.includes(id)]))
-    setTodayCards(await store.setTodayCardsEnabled(enabledMap))
+    setTodayCards((prev) => prev.map((c) => (enabledMap.has(c.id) ? { ...c, enabled: Boolean(enabledMap.get(c.id)) } : c)))
     changeTodayOrder(applyDashboardSelection(todayOrder, selected))
+    void store.setTodayCardsEnabled(enabledMap).then(setTodayCards)
   }
 
   function resetDashboardCards() {
-    void saveDashboardCards([...DEFAULT_DASHBOARD_CARDS])
+    saveDashboardCards([...DEFAULT_DASHBOARD_CARDS])
   }
 
   function changeUnit(u: Unit) {
@@ -1297,6 +1335,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onResetOrder={resetTodayOrder}
             onQuick={openLog}
             trackers={trackers}
+            trackerTimers={trackerTimers}
+            activeChildId={activeChild.id}
+            onStartTrackerTimer={startCustomTimer}
+            onStopTrackerTimer={stopCustomTimer}
+            onCancelTrackerTimer={cancelCustomTimer}
             events={childEvents}
             tummyGoalMin={curTummyGoal}
             onOpenActivity={() => setTab('activity')}
@@ -1330,6 +1373,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             baby={curBaby}
             now={now}
             unit={unit}
+            ageWeeks={weeks}
+            feedBands={feedBands}
             events={childEvents}
             activityTypes={activityTypes}
             vaccineTypes={vaccineTypes}
@@ -1378,6 +1423,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             now={now}
             types={activityTypes}
             trackers={trackers}
+            trackerTimers={trackerTimers}
+            activeChildId={activeChild.id}
+            onStartTrackerTimer={startCustomTimer}
+            onStopTrackerTimer={stopCustomTimer}
+            onCancelTrackerTimer={cancelCustomTimer}
             quickMinutes={lists.activityMinutes.map(Number)}
             goalMin={curTummyGoal}
             timing={timing}
@@ -1390,7 +1440,15 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
           />
         )}
         {tab === 'analytics' && on('analytics') && (
-          <Analytics events={childEvents} now={now} schedule={schedule} unit={unit} baby={curBaby} onShare={(body) => void share(`${curBaby} summary`, body)} />
+          <Analytics
+            events={childEvents}
+            now={now}
+            schedule={schedule}
+            unit={unit}
+            baby={curBaby}
+            onShare={(body) => void share(`${curBaby} summary`, body)}
+            onYearReview={() => setSheet('yearReview')}
+          />
         )}
         {tab === 'growth' && (
           <div className="stack">
@@ -1451,7 +1509,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
               cards: todayCards,
               order: todayOrder,
               featureOn: on,
-              onSave: (selected) => void saveDashboardCards(selected),
+              onSave: saveDashboardCards,
               onReset: resetDashboardCards,
               onManageTrackers: on('activities') ? () => setSheet('trackers') : undefined,
             }}
@@ -1560,6 +1618,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         }}
         onUpdateTracker={updateTracker}
         onPinTracker={pinTracker}
+        yearReviewEvents={childEvents}
+        yearReviewSchedule={schedule}
+        onShareYearReview={(body) => void share(`${curBaby}'s Year in Review`, body)}
       />
     </div>
     </ChoicesContext>

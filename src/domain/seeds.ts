@@ -1,6 +1,7 @@
 import { DEFAULT_ACTIVITY_TYPES } from './activities'
 import { DEFAULT_AGE_NORMS } from './ageNorms'
 import { DEFAULT_FEATURES, FEATURES_V2, FEATURES_V3 } from './features'
+import type { FeedAgeBand } from './feedGuidance.model'
 import { DEFAULT_SLEEP_NEEDS } from './sleepGoal'
 import { DEFAULT_SLEEP_LIMIT_HOURS } from './sleepWhen'
 import { DEFAULT_VACCINE_TYPES } from './vaccines'
@@ -72,14 +73,18 @@ function featureRows(rows: typeof DEFAULT_FEATURES, firstSort: number): string[]
 const insertTodayCardSql = (c: TodayCardSeedRow) =>
   `INSERT OR IGNORE INTO today_card (id, label, sort, size, features, enabled) VALUES (${[c.id, c.label].map(sqlText).join(', ')}, ${c.sort}, ${[c.size, c.features].map(sqlText).join(', ')}, 1)`
 
-const insertGuidanceSql = (g: Guide, i: number) =>
-  `INSERT OR IGNORE INTO guidance_entry (id, topic, from_weeks, to_weeks, text, source, sort) VALUES (${sqlText(`g-${i + 1}`)}, ${sqlText(g.topic)}, ${g.from}, ${g.to}, ${sqlText(g.text)}, ${sqlText(g.source)}, ${(i + 1) * 10})`
+const insertGuidanceSql = (g: Guide, i: number) => {
+  const id = `g-${i + 1}`
+  return `INSERT OR IGNORE INTO guidance_entry (id, topic, from_weeks, to_weeks, text, source, sort) VALUES (${sqlText(id)}, ${sqlText(g.topic)}, ${g.from}, ${g.to}, ${sqlText(g.text)}, ${sqlText(g.source)}, ${(i + 1) * 10})`
+}
 
 const insertCheckupScheduleSql = (region: string, name: string, note: string, sources: readonly string[]) =>
   `INSERT OR IGNORE INTO checkup_schedule (region, name, note, sources) VALUES (${sqlText(region)}, ${sqlText(name)}, ${sqlText(note)}, ${sqlText(JSON.stringify(sources))})`
 
-const insertCheckupVisitSql = (region: string, visit: Checkup, i: number) =>
-  `INSERT OR IGNORE INTO checkup_visit (id, region, at_weeks, label, vaccines, sort) VALUES (${sqlText(`${region}-${i + 1}`)}, ${sqlText(region)}, ${visit.at}, ${sqlText(visit.label)}, ${sqlText(JSON.stringify(visit.vaccines))}, ${(i + 1) * 10})`
+const insertCheckupVisitSql = (region: string, visit: Checkup, i: number) => {
+  const id = `${region}-${i + 1}`
+  return `INSERT OR IGNORE INTO checkup_visit (id, region, at_weeks, label, vaccines, sort) VALUES (${sqlText(id)}, ${sqlText(region)}, ${visit.at}, ${sqlText(visit.label)}, ${sqlText(JSON.stringify(visit.vaccines))}, ${(i + 1) * 10})`
+}
 
 const insertStopWordSql = (word: string) => `INSERT OR IGNORE INTO stop_word (word) VALUES (${sqlText(word)})`
 
@@ -388,7 +393,7 @@ export const SEEDS: Seed[] = [
   {
     id: 'knowledge-v2',
     since: 25,
-    statements: GUIDES.map(insertGuidanceSql),
+    statements: GUIDES.map((g, i) => insertGuidanceSql(g, i)),
   },
   {
     id: 'knowledge-v3',
@@ -402,5 +407,21 @@ export const SEEDS: Seed[] = [
     id: 'knowledge-v4',
     since: 27,
     statements: DEFAULT_STOP_WORDS.map(insertStopWordSql),
+  },
+  {
+    id: 'feedAgeBands-v1',
+    since: 28,
+    statements: (
+      [
+        { maxWeeks: 2, minOz: 1, maxOz: 3, suggestedOz: 2, feedsPerDay: 9 },
+        { maxWeeks: 8, minOz: 2, maxOz: 4, suggestedOz: 3.5, feedsPerDay: 8 },
+        { maxWeeks: 17, minOz: 4, maxOz: 6, suggestedOz: 5, feedsPerDay: 6.5 },
+        { maxWeeks: 26, minOz: 4, maxOz: 7, suggestedOz: 6, feedsPerDay: 5.5 },
+        { maxWeeks: Infinity, minOz: 6, maxOz: 8, suggestedOz: 7, feedsPerDay: 4.5 },
+      ] satisfies readonly FeedAgeBand[]
+    ).map((b) => {
+      const maxWeeks = Number.isFinite(b.maxWeeks) ? b.maxWeeks : 9999
+      return `INSERT OR IGNORE INTO feed_age_band (max_weeks, min_oz, max_oz, suggested_oz, feeds_per_day) VALUES (${[maxWeeks, b.minOz, b.maxOz, b.suggestedOz, b.feedsPerDay].join(', ')})`
+    }),
   },
 ]

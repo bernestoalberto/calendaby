@@ -7,6 +7,7 @@ import { Listen } from '../ui/Listen'
 import { SleepWhen } from '../ui/SleepWhen'
 import { TourSpotlight, WhatsNewSheet } from '../ui/WhatsNew'
 import { TrackersSheet } from '../ui/Trackers'
+import { YearReviewSheet } from '../ui/YearReview'
 import type { OverlaysProps } from './shell.model'
 
 export function Overlays({
@@ -44,6 +45,9 @@ export function Overlays({
   onCreateTracker = async () => undefined,
   onUpdateTracker = async () => undefined,
   onPinTracker = async () => undefined,
+  yearReviewEvents = [],
+  yearReviewSchedule,
+  onShareYearReview = () => undefined,
 }: Readonly<OverlaysProps>) {
   return (
     <>
@@ -124,6 +128,18 @@ export function Overlays({
           onCreate={onCreateTracker}
           onUpdate={onUpdateTracker}
           onPin={onPinTracker}
+          onClose={onCloseSheet}
+        />
+      )}
+      {sheet === 'yearReview' && yearReviewSchedule && (
+        <YearReviewSheet
+          baby={baby}
+          now={now}
+          events={yearReviewEvents}
+          unit={unit}
+          schedule={yearReviewSchedule}
+          activityTypes={activityTypes}
+          onShare={onShareYearReview}
           onClose={onCloseSheet}
         />
       )}

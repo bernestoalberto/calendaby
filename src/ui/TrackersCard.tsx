@@ -3,6 +3,8 @@ import type { DraftEvent } from '../domain/events'
 import { dayFraction, metricClass, progressTone } from '../domain/metricTone'
 import { formatMinutes } from '../domain/summary'
 import type { TrackerDef } from '../domain/trackerStore.model'
+import { formatTimerClock, trackerElapsedMs, trackerTimerKey } from '../domain/trackerTimers'
+import { Badge } from './controls'
 import { FaceIcon } from './icons'
 import type { TrackersCardProps } from './today.model'
 import { TodayCard } from './TodayCard'
@@ -44,12 +46,20 @@ function PinnedTrackerRow({
   events,
   now,
   elapsed,
+  timerMs,
+  onStart,
+  onStop,
+  onCancel,
   onQuickLog,
 }: Readonly<{
   t: TrackerDef
   events: TrackersCardProps['events']
   now: number
   elapsed: number
+  timerMs: number | undefined
+  onStart?: () => void
+  onStop?: () => void
+  onCancel?: () => void
   onQuickLog: TrackersCardProps['onQuickLog']
 }>) {
   const day = trackerDays(events ?? [], t, 1, now)[0]
@@ -64,9 +74,33 @@ function PinnedTrackerRow({
     <div className="row-field">
       <span>
         <strong>{t.label}</strong> <small className={toneClass ? `strong ${toneClass}` : 'muted'}>{summary}</small>
+        {timerMs !== undefined && (
+          <>
+            {' '}
+            <Badge tone="sage">{formatTimerClock(timerMs)}</Badge>
+          </>
+        )}
       </span>
       {onQuickLog && (
         <span className="chips">
+          {t.measure === 'minutes' && onStart && onStop && (
+            timerMs === undefined ? (
+              <button type="button" className="chip" onClick={onStart}>
+                Start
+              </button>
+            ) : (
+              <>
+                <button type="button" className="chip on" onClick={onStop}>
+                  Stop
+                </button>
+                {onCancel && (
+                  <button type="button" className="chip" onClick={onCancel}>
+                    Cancel
+                  </button>
+                )}
+              </>
+            )
+          )}
           {t.measure === 'done' ? (
             <button type="button" className="chip" aria-label={`Log ${t.label} done`} onClick={() => onQuickLog(quickDraft(t, 1))}>
               Done
@@ -96,7 +130,19 @@ function PinnedTrackerRow({
   )
 }
 
-export function TrackersCard({ now, schedule, trackers, events, onQuickLog, onOpenActivity }: Readonly<TrackersCardProps>) {
+export function TrackersCard({
+  now,
+  schedule,
+  trackers,
+  trackerTimers = {},
+  activeChildId = 'default',
+  onStartTrackerTimer,
+  onStopTrackerTimer,
+  onCancelTrackerTimer,
+  events,
+  onQuickLog,
+  onOpenActivity,
+}: Readonly<TrackersCardProps>) {
   const pinned = (trackers ?? []).filter((t) => t.state === 'active' && t.pinned)
   if (pinned.length === 0) return null
   const elapsed = dayFraction(now, schedule)
@@ -110,7 +156,18 @@ export function TrackersCard({ now, schedule, trackers, events, onQuickLog, onOp
     >
       <div className="stack-sm">
         {pinned.map((t) => (
-          <PinnedTrackerRow key={t.id} t={t} events={events} now={now} elapsed={elapsed} onQuickLog={onQuickLog} />
+          <PinnedTrackerRow
+            key={t.id}
+            t={t}
+            events={events}
+            now={now}
+            elapsed={elapsed}
+            timerMs={trackerElapsedMs(trackerTimers, trackerTimerKey(activeChildId, t.id), now)}
+            onStart={onStartTrackerTimer ? () => onStartTrackerTimer(t.id) : undefined}
+            onStop={onStopTrackerTimer ? () => onStopTrackerTimer(t) : undefined}
+            onCancel={onCancelTrackerTimer ? () => onCancelTrackerTimer(t.id) : undefined}
+            onQuickLog={onQuickLog}
+          />
         ))}
       </div>
     </TodayCard>

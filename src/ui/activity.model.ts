@@ -2,6 +2,7 @@ import type { ActivityType } from '../domain/activities'
 import type { BabyEvent, DraftEvent } from '../domain/events'
 import type { TimingConfig } from '../domain/timingConfig.model'
 import type { TrackerDef } from '../domain/trackerStore.model'
+import type { TrackerTimerMap } from '../domain/trackerTimers.model'
 
 /** Props of the Activity tab. */
 export interface ActivityProps {
@@ -10,6 +11,11 @@ export interface ActivityProps {
   now: number
   types: ActivityType[]
   trackers?: TrackerDef[]
+  trackerTimers?: TrackerTimerMap
+  activeChildId?: string
+  onStartTrackerTimer?: (trackerId: string) => void
+  onStopTrackerTimer?: (tracker: TrackerDef) => void
+  onCancelTrackerTimer?: (trackerId: string) => void
   /** One-tap lengths, from the database. */
   quickMinutes: number[]
   /** Daily tummy time goal in minutes; chosen by the parent, not medical advice. */

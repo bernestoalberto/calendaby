@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { ActivityType } from '../domain/activities'
+import { clampFeedAmount, feedGuidance, MAX_FEED, MIN_FEED } from '../domain/feedGuidance'
+import type { FeedAgeBand } from '../domain/feedGuidance.model'
 import { bodyUnits } from '../domain/growth'
 import { elapsed, lastSide, switchSide, toggle, EMPTY_TIMER, type NursingTimer, type Side } from '../domain/nursing'
 import type { ListId } from '../domain/options'
@@ -22,13 +24,15 @@ import { WhenField } from './WhenField'
 const nowMs = () => Date.now()
 
 const STEP = { oz: 0.5, ml: 10 }
-const MAX = { oz: 12, ml: 360 }
 
 /** What every card on the Log screen can read and change. */
 export interface LogCardProps {
   baby: string
   now: number
   unit: Unit
+  ageWeeks?: number
+  weightG?: number
+  feedBands?: readonly FeedAgeBand[]
   /** The editable lists (tags, medicines, preset amounts and durations), read from the database. */
   lists: Record<ListId, string[]>
   form: LogForm
@@ -190,7 +194,8 @@ const other = (unit: Unit): Unit => (unit === 'oz' ? 'ml' : 'oz')
 
 /** The same bottle in the other unit, rounded to what the stepper can show. */
 function convert(amount: number, to: Unit): number {
-  return to === 'oz' ? Math.round((amount / OZ) * 2) / 2 : Math.round((amount * OZ) / 5) * 5
+  const raw = to === 'oz' ? Math.round((amount / OZ) * 2) / 2 : Math.round((amount * OZ) / 5) * 5
+  return clampFeedAmount(raw, to)
 }
 
 function equivalent(amount: number | null, unit: Unit): string {
@@ -203,9 +208,10 @@ function shownAmount(amount: number | null, unit: Unit): string | number {
   return unit === 'oz' ? amount.toFixed(1) : amount
 }
 
-function BottleStepper({ unit, presets, form, set, onUnit }: Readonly<Pick<LogCardProps, 'unit' | 'form' | 'set' | 'onUnit'> & { presets: number[] }>) {
-  const middle = presets[Math.floor(presets.length / 2)] ?? STEP[unit]
-  const step = (by: number) => set({ amount: Math.min(MAX[unit], Math.max(0, (form.amount ?? middle) + by)) })
+function BottleStepper({ unit, suggested, form, set, onUnit }: Readonly<Pick<LogCardProps, 'unit' | 'form' | 'set' | 'onUnit'> & { suggested: number }>) {
+  const min = MIN_FEED[unit]
+  const max = MAX_FEED[unit]
+  const step = (by: number) => set({ amount: clampFeedAmount((form.amount ?? suggested) + by, unit) })
 
   function switchUnit() {
     if (form.amount !== null) set({ amount: convert(form.amount, other(unit)) })
@@ -214,7 +220,7 @@ function BottleStepper({ unit, presets, form, set, onUnit }: Readonly<Pick<LogCa
 
   return (
     <div className="stepper">
-      <button type="button" aria-label="Less" onClick={() => step(-STEP[unit])}>
+      <button type="button" aria-label="Less" disabled={form.amount !== null && form.amount <= min} onClick={() => step(-STEP[unit])}>
         <MinusIcon />
       </button>
       <div>
@@ -226,15 +232,18 @@ function BottleStepper({ unit, presets, form, set, onUnit }: Readonly<Pick<LogCa
           {equivalent(form.amount, unit)}
         </button>
       </div>
-      <button type="button" aria-label="More" onClick={() => step(STEP[unit])}>
+      <button type="button" aria-label="More" disabled={form.amount !== null && form.amount >= max} onClick={() => step(STEP[unit])}>
         <PlusIcon />
       </button>
     </div>
   )
 }
 
-function BottleCard({ baby, unit, lists, form, set, onUnit }: Readonly<LogCardProps>) {
-  const presets = (unit === 'oz' ? lists.amountsOz : lists.amountsMl).map(Number)
+function BottleCard({ baby, unit, ageWeeks, weightG, feedBands, lists, form, set, onUnit }: Readonly<LogCardProps>) {
+  const min = MIN_FEED[unit]
+  const max = MAX_FEED[unit]
+  const guidance = feedGuidance({ ageWeeks, weightG, unit, bands: feedBands })
+  const presets = (unit === 'oz' ? lists.amountsOz : lists.amountsMl).map(Number).filter((v) => Number.isFinite(v) && v >= min && v <= max)
   return (
     <>
       <section className="card" data-tour="bottle-card">
@@ -260,7 +269,8 @@ function BottleCard({ baby, unit, lists, form, set, onUnit }: Readonly<LogCardPr
             </button>
           ))}
         </div>
-        <BottleStepper unit={unit} presets={presets} form={form} set={set} onUnit={onUnit} />
+        <BottleStepper unit={unit} suggested={guidance.suggested} form={form} set={set} onUnit={onUnit} />
+        <p className="muted small">{guidance.note}</p>
       </section>
 
       <TagsCard title="Symptoms & Tags" options={lists.feedTags} form={form} set={set} placeholder={`e.g. ${baby} burped twice, drifted off quickly…`} />

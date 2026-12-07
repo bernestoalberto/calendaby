@@ -5,6 +5,7 @@ import type { TrackerDay } from '../domain/activity.model'
 import { formatMinutes } from '../domain/summary'
 import { DEFAULT_TIMING_CONFIG } from '../domain/timingConfig'
 import type { TrackerDef } from '../domain/trackerStore.model'
+import { formatTimerClock, trackerElapsedMs, trackerTimerKey } from '../domain/trackerTimers'
 import { Badge, Segmented } from './controls'
 import { FaceIcon, PencilIcon } from './icons'
 import { clock, eventDetail, eventHeading } from './kinds'
@@ -16,10 +17,18 @@ const NO_MINUTES: Readonly<Record<string, number>> = {}
 function QuickTrackerRow({
   t,
   quickMinutes,
+  timerMs,
+  onStart,
+  onStop,
+  onCancel,
   onLog,
 }: Readonly<{
   t: Pick<TrackerDef, 'id' | 'label' | 'measure' | 'unit' | 'quick'>
   quickMinutes: number[]
+  timerMs?: number
+  onStart?: () => void
+  onStop?: () => void
+  onCancel?: () => void
   onLog: ActivityProps['onLog']
 }>) {
   if (t.measure === 'done') {
@@ -43,8 +52,34 @@ function QuickTrackerRow({
     const mins = t.quick.length > 0 ? t.quick : quickMinutes
     return (
       <div className="row-field">
-        <span>{t.label}</span>
+        <span>
+          {t.label}
+          {timerMs !== undefined && (
+            <>
+              {' '}
+              <Badge tone="sage">{formatTimerClock(timerMs)}</Badge>
+            </>
+          )}
+        </span>
         <span className="chips">
+          {onStart && onStop && (
+            timerMs === undefined ? (
+              <button type="button" className="chip" onClick={onStart}>
+                Start
+              </button>
+            ) : (
+              <>
+                <button type="button" className="chip on" onClick={onStop}>
+                  Stop
+                </button>
+                {onCancel && (
+                  <button type="button" className="chip" onClick={onCancel}>
+                    Cancel
+                  </button>
+                )}
+              </>
+            )
+          )}
           {mins.map((m) => (
             <button key={m} type="button" className="chip" aria-label={`${t.label} ${m} minutes`} onClick={() => onLog({ kind: 'activity', at: Date.now(), type: t.id, durationMin: m })}>
               {m}m
@@ -247,7 +282,27 @@ function WeeklyHistoryCard({
   )
 }
 
-export function Activity({ baby, events, now, types, trackers, quickMinutes, goalMin, timing, asleep, onToggleSleep, onGoal, onLog, onEdit, onManageTrackers }: Readonly<ActivityProps>) {
+export function Activity({
+  baby,
+  events,
+  now,
+  types,
+  trackers,
+  trackerTimers = {},
+  activeChildId = 'default',
+  onStartTrackerTimer,
+  onStopTrackerTimer,
+  onCancelTrackerTimer,
+  quickMinutes,
+  goalMin,
+  timing,
+  asleep,
+  onToggleSleep,
+  onGoal,
+  onLog,
+  onEdit,
+  onManageTrackers,
+}: Readonly<ActivityProps>) {
   const historyDays = timing?.activityHistoryDays ?? DEFAULT_TIMING_CONFIG.activityHistoryDays
   const recentCount = timing?.activityRecentCount ?? DEFAULT_TIMING_CONFIG.activityRecentCount
   const days = useMemo(() => activityDays(events, historyDays, now), [events, historyDays, now])
@@ -316,9 +371,21 @@ export function Activity({ baby, events, now, types, trackers, quickMinutes, goa
             )}
           </output>
         )}
-        {quickRows.map((t) => (
-          <QuickTrackerRow key={t.id} t={t} quickMinutes={quickMinutes} onLog={onLog} />
-        ))}
+        {quickRows.map((t) => {
+          const full = activeTrackers.find((tr) => tr.id === t.id)
+          return (
+            <QuickTrackerRow
+              key={t.id}
+              t={t}
+              quickMinutes={quickMinutes}
+              timerMs={trackerElapsedMs(trackerTimers, trackerTimerKey(activeChildId, t.id), now)}
+              onStart={full && onStartTrackerTimer ? () => onStartTrackerTimer(full.id) : undefined}
+              onStop={full && onStopTrackerTimer ? () => onStopTrackerTimer(full) : undefined}
+              onCancel={full && onCancelTrackerTimer ? () => onCancelTrackerTimer(full.id) : undefined}
+              onLog={onLog}
+            />
+          )
+        })}
       </section>
 
       <WeeklyHistoryCard

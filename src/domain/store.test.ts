@@ -786,6 +786,7 @@ describe('seeding', () => {
     expect((await store.listFeatures()).length).toBeGreaterThan(10)
     expect((await store.listActivityTypes()).map((t) => t.id)).toContain('swim')
     expect((await store.listAgeNorms()).length).toBeGreaterThan(5)
+    expect((await store.listFeedAgeBands())).toHaveLength(5)
     expect(store.setting('tummyGoal')).toBe('30')
   })
 

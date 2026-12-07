@@ -4,6 +4,7 @@ import type { BabyEvent } from '../domain/events'
 import { deduceInsights, feedForecast, sleepForecast } from '../domain/predictions'
 import type { Schedule } from '../domain/schedule'
 import { formatMinutes } from '../domain/summary'
+import { isYearEndReviewSeason } from '../domain/yearReview'
 import { useChoices } from './choicesContext'
 import { Badge, Segmented } from './controls'
 import { BottleIcon, CheckIcon, MoonIcon, ShareIcon, SparkIcon } from './icons'
@@ -16,6 +17,7 @@ interface Props {
   unit: Unit
   baby: string
   onShare: (text: string) => void
+  onYearReview?: () => void
 }
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
@@ -186,7 +188,7 @@ function IntakeDiapersCard({
   )
 }
 
-export function Analytics({ events, now, schedule, unit, baby, onShare }: Readonly<Props>) {
+export function Analytics({ events, now, schedule, unit, baby, onShare, onYearReview }: Readonly<Props>) {
   const [range, setRange] = useState<'7' | '30'>('7')
   const rangeOptions = useChoices('analyticsRange').map((c) => ({ value: c.value as '7' | '30', label: c.label }))
   const days = useMemo(() => dailyStats(events, Number(range), now, schedule), [events, range, now, schedule])
@@ -235,6 +237,11 @@ export function Analytics({ events, now, schedule, unit, baby, onShare }: Readon
           <h2 className="page-title">Trends</h2>
           <p className="muted">{baby} • {logged.length} days logged</p>
         </div>
+        {onYearReview && isYearEndReviewSeason(now) && (
+          <button type="button" className="chip-button" onClick={onYearReview}>
+            {new Date(now).getFullYear()} Year in Review
+          </button>
+        )}
       </div>
 
       <Segmented

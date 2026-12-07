@@ -1,52 +1,30 @@
 import { DraftEventSchema, type BabyEvent, type DraftEvent } from '../domain/events'
-import { bodyUnits, EMPTY_MEASURE_TEXT, measureDraft, measureInputText, type MeasureText } from '../domain/growth'
+import { MAX_FEED, MIN_FEED } from '../domain/feedGuidance'
+import { bodyUnits, EMPTY_MEASURE_TEXT, measureDraft, measureInputText } from '../domain/growth'
 import { sleepTimeProblem } from '../domain/sleepWhen'
 import { sleepPairs } from '../domain/summary'
-import type { SleepContext, SleepPartner, SleepSpan } from './editDrafts.model'
+import type { EditForm, EventEdit, SleepContext, SleepPartner, SleepSpan } from './editDrafts.model'
 import { OZ, type Unit } from './time'
-
-export interface EventEdit {
-  id: string
-  draft: DraftEvent
-}
-
-type Feed = Extract<BabyEvent, { kind: 'feed' }>
-
-/** The edit sheet's boxes, as text. Only the ones for the entry's kind are shown and used. */
-export interface EditForm {
-  /** The unit the amounts were shown in when the form opened; a synced unit change must not reinterpret them. */
-  unit: Unit
-  note: string
-  amount: string
-  method: Feed['method']
-  side: string
-  milk: string
-  leftMin: string
-  rightMin: string
-  contents: Extract<BabyEvent, { kind: 'diaper' }>['contents']
-  name: string
-  dose: string
-  activity: string
-  minutes: string
-  pumpAmount: string
-  pumpSide: string
-  growth: MeasureText
-  vaccineDose: string
-  place: string
-  lot: string
-  trackMeasure: '' | 'count' | 'number' | 'done'
-  trackValue: string
-  trackUnit: string
-}
 
 const toDisplay = (ml: number | undefined, unit: Unit) => {
   if (ml === undefined) return ''
   return String(unit === 'oz' ? Math.round((ml / OZ) * 100) / 100 : Math.round(ml))
 }
-const toMl = (value: string, unit: Unit) => (value.trim() === '' ? undefined : Number(value) * (unit === 'oz' ? OZ : 1))
+const toMl = (value: string, unit: Unit) => {
+  if (value.trim() === '') return undefined
+  return Number(value) * (unit === 'oz' ? OZ : 1)
+}
 const toInt = (value: string) => (value.trim() === '' ? undefined : Number(value))
 const text = (value: string | number | undefined) => String(value ?? '')
 const toDraft = ({ id: _id, loggedBy: _by, ...rest }: BabyEvent) => rest as DraftEvent
+
+/** Keeps only digits and at most one decimal point for numeric text fields. */
+export function sanitizeDecimalInput(raw: string): string {
+  const cleaned = raw.replaceAll(/[^0-9.]/g, '')
+  const dot = cleaned.indexOf('.')
+  if (dot === -1) return cleaned
+  return `${cleaned.slice(0, dot + 1)}${cleaned.slice(dot + 1).replaceAll('.', '')}`
+}
 
 const BLANK: Omit<EditForm, 'note' | 'unit'> = {
   amount: '',
@@ -137,9 +115,25 @@ export function editForm(e: BabyEvent, unit: Unit): EditForm {
   return { ...BLANK, unit, note: e.note ?? '', ...kindOf(e)?.read(e, unit) }
 }
 
+/** Validate that edited bottle amounts stay within the 1-8 oz (30-240 mL) bounds. */
+function bottleAmountProblem(e: BabyEvent, form: EditForm | undefined): string | undefined {
+  if (!form || e.kind !== 'feed' || form.method !== 'bottle') return undefined
+  const raw = form.amount.trim()
+  if (raw === '') return undefined
+  const n = Number(raw)
+  const min = MIN_FEED[form.unit]
+  const max = MAX_FEED[form.unit]
+  if (!Number.isFinite(n) || n < min || n > max) {
+    return `Bottle amount must be between ${min} and ${max} ${form.unit === 'oz' ? 'oz' : 'mL'}`
+  }
+  return undefined
+}
+
 /** The entry with its new time; the first one also takes the boxes. A string says why it cannot be saved. */
 function editOne(e: BabyEvent, at: number | undefined, form: EditForm | undefined): EventEdit | string {
   if (at === undefined) return 'Enter a valid time'
+  const bottleError = bottleAmountProblem(e, form)
+  if (bottleError) return bottleError
   const changed = form ? { note: form.note.trim() || undefined, ...kindOf(e)?.write(form, form.unit) } : {}
   const parsed = DraftEventSchema.safeParse({ ...toDraft(e), at, ...changed })
   if (!parsed.success) return parsed.error.issues[0]?.message ?? 'Check the values'

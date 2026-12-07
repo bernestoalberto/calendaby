@@ -13,6 +13,7 @@ import type { SleepIssue } from '../domain/sleepIssues'
 import type { StoredInsight } from '../domain/store'
 import type { TodayCardRow } from '../domain/todayCards.model'
 import type { TrackerDef } from '../domain/trackerStore.model'
+import type { TrackerTimerMap } from '../domain/trackerTimers.model'
 import type { DaySummary, SleepSession } from '../domain/summary'
 import type { Checkup } from '../knowledge/checkups'
 import type { SpeechControl } from './speech.model'
@@ -90,6 +91,11 @@ export interface TodayProps {
   onSharePlan?: () => void
   onAsk: (prompt?: string) => void
   trackers?: readonly TrackerDef[]
+  trackerTimers?: TrackerTimerMap
+  activeChildId?: string
+  onStartTrackerTimer?: (trackerId: string) => void
+  onStopTrackerTimer?: (tracker: TrackerDef) => void
+  onCancelTrackerTimer?: (trackerId: string) => void
   events?: readonly BabyEvent[]
   onOpenActivity?: () => void
 }
@@ -105,7 +111,10 @@ export type TotalsCardProps = Pick<
   'on' | 'day' | 'unit' | 'sleepGoalHours' | 'sleepGoalNote' | 'tummyGoalMin' | 'now' | 'schedule' | 'onFullStats'
 >
 export type ComingUpProps = Pick<TodayProps, 'on' | 'baby' | 'now' | 'schedule' | 'outlook' | 'checkup' | 'onAsk' | 'onSharePlan'>
-export type TrackersCardProps = Pick<TodayProps, 'now' | 'schedule' | 'trackers' | 'events' | 'onQuickLog' | 'onOpenActivity'>
+export type TrackersCardProps = Pick<
+  TodayProps,
+  'now' | 'schedule' | 'trackers' | 'trackerTimers' | 'activeChildId' | 'onStartTrackerTimer' | 'onStopTrackerTimer' | 'onCancelTrackerTimer' | 'events' | 'onQuickLog' | 'onOpenActivity'
+>
 export type HandoffCardProps = Pick<TodayProps, 'on' | 'brief' | 'onShareHandoff' | 'onAsk'>
 
 /** The colour of a card's logo; each is a `.round-icon` class. */
