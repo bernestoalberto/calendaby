@@ -1,5 +1,5 @@
 import type { Tab } from '../app.model'
-import type { AppState, AppStateListener, AppStateStore } from './appState.model'
+import type { AppState, AppStateListener, AppStateStore, SheetId } from './appState.model'
 
 const DEFAULT_STATE: AppState = {
   tab: 'today',
@@ -25,8 +25,8 @@ export function canSync(state: Pick<AppState, 'deleting'>, signedIn: boolean | u
 }
 
 /** Lightweight external store for React's `useSyncExternalStore`. Selectors read stored slices directly. */
-export function createAppStateStore(initialTab: Tab = 'today'): AppStateStore {
-  let state: AppState = { ...DEFAULT_STATE, tab: initialTab }
+export function createAppStateStore(initialTab: Tab = 'today', initialSheet: SheetId = null): AppStateStore {
+  let state: AppState = { ...DEFAULT_STATE, tab: initialTab, sheet: initialSheet }
   const listeners = new Set<AppStateListener>()
 
   const update = (patch: Partial<AppState>) => {

@@ -36,5 +36,20 @@ export async function markWhatsNewSeen(db: SqlDriver, ids?: readonly string[]): 
     await db.exec(MARK_ALL_SEEN_SQL)
     return
   }
-  for (const id of ids) await db.exec(MARK_ONE_SEEN_SQL, [id])
+  await Promise.all(ids.map((id) => db.exec(MARK_ONE_SEEN_SQL, [id])))
+}
+
+/** Auto-opens the app tour once for a brand-new user with no logged events and unseen tour steps. */
+export function shouldWelcomeWithTour({
+  eventCount,
+  tourDone,
+  unseenCount,
+  hasJoinCode,
+}: {
+  eventCount: number
+  tourDone: string | undefined
+  unseenCount: number
+  hasJoinCode: boolean
+}): boolean {
+  return eventCount === 0 && tourDone !== 'yes' && unseenCount > 0 && !hasJoinCode
 }

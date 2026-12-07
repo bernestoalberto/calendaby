@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { NodeSqlDriver } from '../db/node-driver.test-util'
 import { SEEDS } from './seeds'
 import { SqliteEventStore } from './store'
+import { shouldWelcomeWithTour } from './whatsNewStore'
 
 describe('whatsNew store', () => {
   it('seeds initial feature highlights on open and marks individual or all items seen', async () => {
@@ -40,5 +41,13 @@ describe('whatsNew store', () => {
     const upgraded = await SqliteEventStore.open(db, undefined, undefined, [...SEEDS, extra])
     const unseen = upgraded.whatsNew().filter((i) => !i.seen)
     expect(unseen.map((i) => i.id)).toEqual(['new-feature'])
+  })
+
+  it('welcomes new users with the app tour once when no events exist', () => {
+    expect(shouldWelcomeWithTour({ eventCount: 0, tourDone: undefined, unseenCount: 3, hasJoinCode: false })).toBe(true)
+    expect(shouldWelcomeWithTour({ eventCount: 2, tourDone: undefined, unseenCount: 3, hasJoinCode: false })).toBe(false)
+    expect(shouldWelcomeWithTour({ eventCount: 0, tourDone: 'yes', unseenCount: 3, hasJoinCode: false })).toBe(false)
+    expect(shouldWelcomeWithTour({ eventCount: 0, tourDone: undefined, unseenCount: 0, hasJoinCode: false })).toBe(false)
+    expect(shouldWelcomeWithTour({ eventCount: 0, tourDone: undefined, unseenCount: 3, hasJoinCode: true })).toBe(false)
   })
 })

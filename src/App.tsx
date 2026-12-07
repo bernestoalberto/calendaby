@@ -57,6 +57,7 @@ import { diaperForecast, feedForecast, sleepForecast } from './domain/prediction
 import { parseSchedule } from './domain/schedule'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START, isSharedKey } from './domain/sharedSettings'
 import { DuplicateEventError, SqliteEventStore } from './domain/store'
+import { shouldWelcomeWithTour } from './domain/whatsNewStore'
 import { sleepSessions, summarizeDay } from './domain/summary'
 import { sleepContext } from './ui/editDrafts'
 import { parseCardOrder, type CardId } from './domain/cardOrder'
@@ -228,7 +229,18 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const tableOrder = todayCards.map((c) => c.id)
   const [todayOrder, setTodayOrder] = useState(() => parseCardOrder(store.setting('todayOrder'), tableOrder))
   const [joinCode, setJoinCode] = useState(peekPendingJoin)
-  const [appState] = useState(() => createAppStateStore(joinCode ? 'profile' : 'today'))
+  const [welcomeTour] = useState(() =>
+    shouldWelcomeWithTour({
+      eventCount: events.length,
+      tourDone: store.setting('welcomeTourDone'),
+      unseenCount: unseenWhatsNew.length,
+      hasJoinCode: Boolean(joinCode),
+    }),
+  )
+  const [appState] = useState(() => createAppStateStore(joinCode ? 'profile' : 'today', welcomeTour ? 'whatsNew' : null))
+  useEffect(() => {
+    if (welcomeTour) void store.setSetting('welcomeTourDone', 'yes')
+  }, [welcomeTour, store])
   // Built once per store: each instance owns the serial queue that orders reminder writes.
   const reminderSource = useMemo(
     () => ({ state: appState, actions: createReminderActions({ state: appState, store, cancelReminderIds, now: Date.now }) }),
