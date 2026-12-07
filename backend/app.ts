@@ -6,6 +6,7 @@ import { authenticate, type Verifier } from './auth.js'
 import { mountEntitlement, PAID_ROUTES, requireEntitlement } from './entitlement.js'
 import type { Entitlements } from './entitlementTypes.js'
 import type { PlayClient } from './playTypes.js'
+import type { StripeClient } from './stripe.model.js'
 import { openDb, type Db } from './db.js'
 import { GoogleError } from './gmail.js'
 import { userOperations } from './operations.js'
@@ -22,6 +23,7 @@ interface AppOptions {
   /** When set, the paid routes answer 402 to a signed-in user without a subscription. Left out, nothing is gated. */
   entitlements?: Entitlements
   play?: PlayClient
+  stripe?: StripeClient
   /** The clock the subscription routes read. Tests pin it so their expiry dates never go stale. */
   now?: () => number
 }
@@ -29,7 +31,7 @@ interface AppOptions {
 const ImportInput = z.strictObject({ now: z.string().min(1) })
 const CalendarInput = z.strictObject({ from: z.number().int().nonnegative(), to: z.number().int().positive() })
 
-export function createApp(db: Db, { verify, importer, calendar, shared, entitlements, play, now }: AppOptions = {}) {
+export function createApp(db: Db, { verify, importer, calendar, shared, entitlements, play, stripe, now }: AppOptions = {}) {
   const app = new Hono<Env>()
   app.use('*', async (c, next) => {
     const auth = await authenticate(c.req.raw, verify)
@@ -76,7 +78,7 @@ export function createApp(db: Db, { verify, importer, calendar, shared, entitlem
   })
   if (shared) {
     mountSharing(app, shared, (userId) => db.forgetAppointments(userId))
-    mountEntitlement(app, { provider: shared, play, now })
+    mountEntitlement(app, { provider: shared, play, stripe, now })
   }
   return app
 }

@@ -1,7 +1,7 @@
 import { createHash, randomInt } from 'node:crypto'
 import { createClient, type Client } from '@libsql/client'
 import { BabyEvent } from '../src/domain/events.js'
-import { EntitlementState, type Entitlement } from './entitlementTypes.js'
+import { EntitlementSource, EntitlementState, type Entitlement } from './entitlementTypes.js'
 import { mergeList } from '../src/domain/mergeList.js'
 import { PhotoSetting } from '../src/domain/photo.js'
 import { MAX_HOUSEHOLD_TRACKERS, TrackerFieldChange } from '../src/domain/trackerSync.js'
@@ -98,10 +98,16 @@ export interface SharedStore {
    * back; `more` says to ask again from `seq`.
    */
   changesSince(householdId: string, since: number, limit?: number): Promise<{ changes: SharedChange[]; seq: number; more: boolean; skipped: number }>
-  /** Saves what Play says about a buyer's subscription. 'token_in_use' when that purchase token already belongs to someone else. */
+  /** Saves what Play or Stripe says about a buyer's subscription. 'token_in_use' when that token/subscription id already belongs to someone else. */
   putEntitlement(entitlement: Entitlement, purchaseToken: string): Promise<'saved' | 'token_in_use'>
   /** The user's own subscription and those of their household's members, without any token. */
   entitlementsFor(userId: string): Promise<Entitlement[]>
+  /** Stripe customer + trial-used state for a user, if any. */
+  getStripeCustomer(userId: string): Promise<{ customerId: string | null; trialUsed: boolean } | undefined>
+  /** Saves or updates a user's Stripe customer id and trial-used flag. */
+  upsertStripeCustomer(userId: string, customerId: string | null, trialUsed: boolean, updatedAt: number): Promise<void>
+  /** Looks up the Calendaby user id for a Stripe customer id. */
+  userByStripeCustomer(customerId: string): Promise<string | undefined>
 }
 
 const INVITE_TTL_MS = 48 * 3_600_000
@@ -144,17 +150,24 @@ const LIST_TRACKER_FIELDS_SQL = 'SELECT tracker_id, field, value FROM household_
 const LIST_TRACKER_IDS_SQL = 'SELECT DISTINCT tracker_id FROM household_tracker_field WHERE household_id = ?'
 
 const TOKEN_OWNER_SQL ='SELECT user_id FROM entitlement WHERE purchase_token = ?'
-const UPSERT_ENTITLEMENT_SQL = `INSERT INTO entitlement (user_id, product_id, purchase_token, state, expires_at, auto_renewing, updated_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?)
+const UPSERT_ENTITLEMENT_SQL = `INSERT INTO entitlement (user_id, product_id, purchase_token, state, expires_at, auto_renewing, updated_at, source)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT (user_id) DO UPDATE SET product_id = excluded.product_id, purchase_token = excluded.purchase_token,
-    state = excluded.state, expires_at = excluded.expires_at, auto_renewing = excluded.auto_renewing, updated_at = excluded.updated_at`
+    state = excluded.state, expires_at = excluded.expires_at, auto_renewing = excluded.auto_renewing, updated_at = excluded.updated_at, source = excluded.source`
 // The caller's own row and their household's. The purchase token is never selected.
-const HOUSEHOLD_ENTITLEMENTS_SQL = `SELECT user_id, product_id, state, expires_at, auto_renewing, updated_at FROM entitlement
+const HOUSEHOLD_ENTITLEMENTS_SQL = `SELECT user_id, product_id, state, expires_at, auto_renewing, updated_at, source FROM entitlement
   WHERE user_id = ?1 OR user_id IN (SELECT user_id FROM member WHERE household_id = (SELECT household_id FROM member WHERE user_id = ?1))`
+const GET_STRIPE_CUSTOMER_SQL = 'SELECT customer_id, trial_used FROM stripe_customer WHERE user_id = ?'
+const UPSERT_STRIPE_CUSTOMER_SQL = `INSERT INTO stripe_customer (user_id, customer_id, trial_used, updated_at)
+  VALUES (?, ?, ?, ?)
+  ON CONFLICT (user_id) DO UPDATE SET customer_id = COALESCE(excluded.customer_id, stripe_customer.customer_id),
+    trial_used = MAX(stripe_customer.trial_used, excluded.trial_used), updated_at = excluded.updated_at`
+const USER_BY_STRIPE_CUSTOMER_SQL = 'SELECT user_id FROM stripe_customer WHERE customer_id = ?'
 
 const FORGET_USER_SQL = [
   'DELETE FROM member WHERE user_id = ?',
   'DELETE FROM entitlement WHERE user_id = ?',
+  'DELETE FROM stripe_customer WHERE user_id = ?',
   'DELETE FROM invite WHERE created_by = ?',
   'DELETE FROM failed_try WHERE user_id = ?',
 ]
@@ -241,6 +254,16 @@ const MIGRATIONS: string[][] = [
       value TEXT NOT NULL,
       updated_at INTEGER NOT NULL,
       PRIMARY KEY (household_id, tracker_id, field)
+    )`,
+  ],
+  [
+    // docs/PLAN_SUBSCRIPTION.md Phase 1b: track entitlement source ('play' | 'stripe') and Stripe customer/trial eligibility.
+    `ALTER TABLE entitlement ADD COLUMN source TEXT NOT NULL DEFAULT 'play'`,
+    `CREATE TABLE stripe_customer (
+      user_id TEXT PRIMARY KEY,
+      customer_id TEXT UNIQUE,
+      trial_used INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
     )`,
   ],
 ]
@@ -557,7 +580,7 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
       if (owner && text(owner.user_id) !== e.userId) return 'token_in_use'
       await db.execute({
         sql: UPSERT_ENTITLEMENT_SQL,
-        args: [e.userId, e.productId, purchaseToken, e.state, e.expiresAt, e.autoRenewing ? 1 : 0, e.updatedAt],
+        args: [e.userId, e.productId, purchaseToken, e.state, e.expiresAt, e.autoRenewing ? 1 : 0, e.updatedAt, e.source ?? 'play'],
       })
       return 'saved'
     },
@@ -571,7 +594,29 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
         expiresAt: Number(r.expires_at),
         autoRenewing: Number(r.auto_renewing) === 1,
         updatedAt: Number(r.updated_at),
+        source: EntitlementSource.parse(r.source ?? 'play'),
       }))
+    },
+
+    async getStripeCustomer(userId) {
+      const row = (await db.execute({ sql: GET_STRIPE_CUSTOMER_SQL, args: [userId] })).rows[0]
+      if (!row) return undefined
+      return {
+        customerId: row.customer_id === null ? null : text(row.customer_id),
+        trialUsed: Number(row.trial_used) === 1,
+      }
+    },
+
+    async upsertStripeCustomer(userId, customerId, trialUsed, updatedAt) {
+      await db.execute({
+        sql: UPSERT_STRIPE_CUSTOMER_SQL,
+        args: [userId, customerId, trialUsed ? 1 : 0, updatedAt],
+      })
+    },
+
+    async userByStripeCustomer(customerId) {
+      const row = (await db.execute({ sql: USER_BY_STRIPE_CUSTOMER_SQL, args: [customerId] })).rows[0]
+      return row ? text(row.user_id) : undefined
     },
   }
 }

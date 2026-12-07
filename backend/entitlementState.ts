@@ -13,6 +13,21 @@ const PLAY_STATES: Record<string, EntitlementState> = {
 
 export const stateFromPlay = (playState: string): EntitlementState => PLAY_STATES[playState] ?? 'expired'
 
+const STRIPE_STATES: Record<string, EntitlementState> = {
+  trialing: 'active',
+  active: 'active',
+  past_due: 'grace',
+  unpaid: 'hold',
+  paused: 'paused',
+  incomplete: 'pending',
+}
+
+/** Maps a Stripe subscription status (and cancel_at_period_end flag) to our shared EntitlementState. */
+export function stateFromStripe(stripeStatus: string, cancelAtPeriodEnd = false): EntitlementState {
+  const mapped = STRIPE_STATES[stripeStatus] ?? 'expired'
+  return cancelAtPeriodEnd && mapped === 'active' ? 'canceled' : mapped
+}
+
 /**
  * Active (which includes the free trial) and canceled-but-not-yet-expired unlock the extras, and so does Play's grace
  * period. Hold, paused, pending and expired do not. A stored "active" whose end has passed no longer counts, so a missed

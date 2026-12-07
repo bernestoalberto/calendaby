@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ChildProfile, NewChildInput } from '../domain/children.model'
 import type { FeatureRow } from '../domain/features'
@@ -102,6 +103,9 @@ function reminderStatusLabel(reminders: boolean, access: NotificationAccess): st
   if (access === 'denied') return 'Blocked'
   return reminders ? 'On' : 'Off'
 }
+
+const PRIVACY_URL = Capacitor.isNativePlatform() ? 'https://calendaby.vercel.app/privacy.html' : '/privacy.html'
+const TERMS_URL = Capacitor.isNativePlatform() ? 'https://calendaby.vercel.app/terms.html' : '/terms.html'
 
 function visibleSectionIds(showAccount: boolean, hasDashboard: boolean, hasWhatsNew: boolean): string[] {
   return [
@@ -336,6 +340,15 @@ export function Profile(p: Readonly<Props>) {
           {p.persistent
             ? 'Everything is stored in a private database on this device. Nothing leaves it unless you share it.'
             : 'This browser could not open persistent storage, so logs disappear when the tab closes. Open the app over https or localhost to keep them.'}
+        </p>
+        <p>
+          <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+            Privacy policy
+          </a>
+          {' · '}
+          <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
+            Terms of service
+          </a>
         </p>
         <DeleteData onDelete={p.onDeleteAll} />
       </ProfileSection>

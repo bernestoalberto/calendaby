@@ -5,6 +5,7 @@ import { verifyHumanRequest } from '../backend/botid.js'
 import { sharedDb } from '../backend/app.js'
 import { entitlementsFrom } from '../backend/entitlement.js'
 import { playConfigFromEnv } from '../backend/play.js'
+import { stripeConfigFromEnv } from '../backend/stripe.js'
 import { sharedStore } from '../backend/sharedStore.js'
 import { isAllowedOrigin } from '../backend/origins.js'
 import { AgentRequest, AgentResponse } from '../src/agents/remote.js'
@@ -47,7 +48,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   // The assistant is a paid feature. Not gated until Play is configured, nor for a signed-out user (local dev).
-  if (auth.userId && playConfigFromEnv()) {
+  if (auth.userId && (playConfigFromEnv() || stripeConfigFromEnv())) {
     try {
       if (!(await entitlementsFrom(sharedStore).isEntitled(auth.userId))) {
         return Response.json({ error: 'Subscription required' }, { status: 402, headers })

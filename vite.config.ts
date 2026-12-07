@@ -12,6 +12,7 @@ import { userCalendar } from './backend/calendar.ts'
 import { entitlementsFrom } from './backend/entitlement.ts'
 import { googlePlayClient, playConfigFromEnv } from './backend/play.ts'
 import { sharedStore } from './backend/sharedStore.ts'
+import { stripeClient, stripeConfigFromEnv } from './backend/stripe.ts'
 
 const CONFIG_DIR = dirname(fileURLToPath(import.meta.url))
 const GIT_ENTRY = '.git'
@@ -90,14 +91,24 @@ function vercelApi(): Plugin {
         jsonHandler('/', (req) => ({ authorization: req.headers.authorization ?? '' }), async (request) => {
           const config = playConfigFromEnv()
           const play = config && googlePlayClient(config)
-          const entitlements = play && entitlementsFrom(sharedStore)
+          const stripeConfig = stripeConfigFromEnv()
+          const stripe = stripeConfig && stripeClient(stripeConfig)
+          const entitlements = (play || stripe) && entitlementsFrom(sharedStore)
           return createApp(sharedDb(), {
             importer: gmailImporter,
             calendar: userCalendar,
             shared: sharedStore,
             entitlements,
             play,
+            stripe,
           }).fetch(request)
+        }),
+      )
+      server.middlewares.use(
+        '/api/stripe/webhook',
+        jsonHandler('', (req) => ({ 'content-type': 'application/json', 'stripe-signature': String(req.headers['stripe-signature'] ?? '') }), async (request) => {
+          const { POST } = await server.ssrLoadModule('/api/stripe/webhook.ts')
+          return POST(request)
         }),
       )
       server.middlewares.use(

@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Privacy Policy — Calendaby</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #faf8ff;
+      --surface: #ffffff;
+      --text: #1c1926;
+      --muted: #5a546b;
+      --border: #e5e0f0;
+      --accent: #6d4aff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #13111a;
+        --surface: #1d1a27;
+        --text: #f3f0fa;
+        --muted: #b3acc4;
+        --border: #2e293d;
+        --accent: #a58eff;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      line-height: 1.6;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header, main, footer {
+      max-width: 46rem;
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      font-weight: 700;
+      color: var(--accent);
+      text-decoration: none;
+    }
+    h1 {
+      margin: 0.5rem 0 0.25rem;
+      font-size: 1.85rem;
+      line-height: 1.2;
+    }
+    .updated {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+    h2 {
+      margin: 0 0 0.5rem;
+      font-size: 1.15rem;
+    }
+    p { margin: 0 0 0.75rem; }
+    p:last-child { margin-bottom: 0; }
+    ul {
+      margin: 0.25rem 0 0.75rem;
+      padding-left: 1.25rem;
+    }
+    li { margin-bottom: 0.4rem; }
+    a { color: var(--accent); }
+    footer {
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">Calendaby</a>
+    <h1>Privacy Policy</h1>
+    <p class="updated">Effective date: December 7, 2026</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. Overview</h2>
+      <p>
+        Calendaby is a baby-care and co-parenting log application for Android and the web. This policy explains what
+        data Calendaby collects, how it is used, when it leaves your device, and how you can delete it.
+      </p>
+    </section>
+
+    <section>
+      <h2>2. Data Stored on Your Device</h2>
+      <p>
+        By default, your baby's profile (name, optional birth date, optional sex), care logs (feeds, diapers, sleep,
+        medicine, activities, custom trackers, growth measurements, developmental milestones, vaccine records, and notes),
+        reminders, and appearance settings are stored locally in an on-device SQLite database. Logging works offline and
+        does not require an account.
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Data Collected When You Use Online Features</h2>
+      <ul>
+        <li>
+          <strong>Account &amp; Authentication (Clerk):</strong> If you sign in with Google, Clerk processes your
+          account identifier, email address, and display name to authenticate your session.
+        </li>
+        <li>
+          <strong>Household Sync &amp; Family Sharing (Turso):</strong> When you sign in and use family sharing, your
+          care logs, shared baby profile and schedule settings, custom trackers, and optional baby photo are stored in
+          our hosted Turso (libSQL) database so caregivers you invite can view and update the same log.
+        </li>
+        <li>
+          <strong>AI Assistant &amp; Insights (OpenRouter):</strong> When you use the optional AI capture, Ask/Agent
+          chat, or AI Insights, the text you enter and relevant recent log context are sent to our server and forwarded
+          to OpenRouter to generate a response. Vaccine lot numbers, clinic locations, and vaccine notes are stripped
+          before any request is sent to the AI model.
+        </li>
+        <li>
+          <strong>Google Calendar &amp; Gmail (Optional):</strong> Only if you explicitly connect Google Calendar or
+          Gmail import, Calendaby reads appointment-related emails or calendar events to propose doctor visits and
+          check for nap clashes.
+        </li>
+        <li>
+          <strong>Subscriptions &amp; Payments (Google Play &amp; Stripe):</strong> On Android, Google Play processes
+          in-app subscriptions; we store your subscription state, expiry timestamp, a hashed account identifier, and
+          Google's purchase token on our server. On the web/PWA, Stripe processes payments; we store your Stripe customer
+          identifier, subscription state, and trial eligibility. Calendaby never sees or stores your payment card details.
+        </li>
+        <li>
+          <strong>Optional Usage Analytics (Web only, off by default):</strong> On the web app, if you turn on
+          <em>Help improve Calendaby</em> in Profile, Google Tag Manager / Google Analytics 4 records screen views,
+          entry kinds logged, and invite-share events. It never receives names, notes, dates, amounts, or invite codes.
+          The Android app does not include this analytics integration.
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>4. How We Share Data</h2>
+      <p>
+        We do not sell your personal data, and we do not show third-party advertisements. Data is shared only with:
+      </p>
+      <ul>
+        <li>Caregivers you explicitly invite to your household via an invite code.</li>
+        <li>
+          Infrastructure and service providers strictly needed to operate the features you choose to use: Vercel
+          (hosting), Clerk (authentication), Turso (household sync storage), OpenRouter (AI assistant), Google Play
+          (Android billing), Stripe (web billing), and Google APIs (optional Calendar/Gmail integration and optional
+          web analytics).
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>5. Data Retention &amp; Deletion</h2>
+      <p>
+        You can delete all of your data at any time inside the app under
+        <strong>Profile &rarr; Data &rarr; Delete all my data</strong>. This erases your server-side data (or removes
+        you from a shared household while leaving the shared log with the remaining caregivers) and wipes your local
+        device database.
+      </p>
+      <p>
+        Deleting your data does not automatically cancel an active subscription. To cancel or manage billing, use Google
+        Play Subscriptions on Android or the billing portal in Profile on the web.
+      </p>
+    </section>
+
+    <section>
+      <h2>6. Children's Privacy</h2>
+      <p>
+        Calendaby is designed for parents and adult caregivers to record care for their infant or child. It is not
+        directed to children under 13, and children do not create accounts.
+      </p>
+    </section>
+
+    <section>
+      <h2>7. Changes &amp; Contact</h2>
+      <p>
+        We may update this Privacy Policy as Calendaby evolves, and we will update the effective date above when we do.
+        For privacy questions or deletion requests, contact us through the support contact listed on the Calendaby
+        Google Play store listing.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Calendaby &mdash; Baby care log for parents and co-parents.</p>
+  </footer>
+</body>
+</html>

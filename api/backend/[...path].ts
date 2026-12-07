@@ -7,6 +7,7 @@ import { userCalendar } from '../../backend/calendar.js'
 import { entitlementsFrom } from '../../backend/entitlement.js'
 import { googlePlayClient, playConfigFromEnv } from '../../backend/play.js'
 import { sharedStore } from '../../backend/sharedStore.js'
+import { stripeClient, stripeConfigFromEnv } from '../../backend/stripe.js'
 import { isAllowedOrigin } from '../../backend/origins.js'
 
 // Same origins as api/agent.ts: the web app, plus the Capacitor shells that call us cross-origin.
@@ -22,11 +23,13 @@ function handler() {
     }),
   )
   // route() mounts under the prefix; basePath() would not re-prefix routes createApp already registered (404).
-  // Without the PLAY_* settings nothing is gated and the subscription routes answer 503.
-  const config = playConfigFromEnv()
-  const play = config && googlePlayClient(config)
-  const entitlements = play && entitlementsFrom(sharedStore)
-  root.route('/api/backend', createApp(sharedDb(), { importer: gmailImporter, calendar: userCalendar, shared: sharedStore, entitlements, play }))
+  // Without PLAY_* or STRIPE_* settings nothing is gated and the subscription routes answer 503.
+  const playConfig = playConfigFromEnv()
+  const play = playConfig && googlePlayClient(playConfig)
+  const stripeConfig = stripeConfigFromEnv()
+  const stripe = stripeConfig && stripeClient(stripeConfig)
+  const entitlements = (play || stripe) && entitlementsFrom(sharedStore)
+  root.route('/api/backend', createApp(sharedDb(), { importer: gmailImporter, calendar: userCalendar, shared: sharedStore, entitlements, play, stripe }))
   return root
 }
 

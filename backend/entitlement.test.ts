@@ -1,12 +1,14 @@
-import { generateKeyPairSync } from 'node:crypto'
+import { createHmac, generateKeyPairSync } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from './app.js'
 import { openDb } from './db.js'
-import { entitlementsFrom } from './entitlement.js'
-import { accountIdFor, stateFromPlay, unlocks } from './entitlementState.js'
+import { entitlementsFrom, handleStripeWebhook } from './entitlement.js'
+import { accountIdFor, stateFromPlay, stateFromStripe, unlocks } from './entitlementState.js'
 import { openShared, type SharedStore } from './household.js'
 import { googlePlayClient } from './play.js'
 import type { PlayClient, PlaySubscription } from './playTypes.js'
+import { stripeClient } from './stripe.js'
+import type { StripeCheckoutInput, StripeClient } from './stripe.model.js'
 
 const DAY = 86_400_000
 const NOW = Date.parse('2026-12-01T12:00:00Z')
@@ -247,5 +249,193 @@ describe('googlePlayClient', () => {
     const fn = (async (url: string | URL | Request) => (String(url).includes('oauth2') ? Response.json({ access_token: 'at', expires_in: 3600 }) : Response.json({ hello: 1 }))) as typeof fetch
     const client = googlePlayClient({ serviceAccountJson, packageName: 'p', productId: PRODUCT, fetch: fn })
     await expect(client.getSubscription('tok')).rejects.toThrow()
+  })
+})
+
+describe('stripe PWA subscription & webhooks', () => {
+  const WEBHOOK_SECRET = 'whsec_test_secret'
+
+  function signBody(body: string, timestampSec = Math.floor(NOW / 1000)): string {
+    const sig = createHmac('sha256', WEBHOOK_SECRET).update(`${timestampSec}.${body}`).digest('hex')
+    return `t=${timestampSec},v1=${sig}`
+  }
+
+  function makeStripeHarness() {
+    const checkouts: StripeCheckoutInput[] = []
+    const realClient = stripeClient({
+      secretKey: 'sk_test_123',
+      webhookSecret: WEBHOOK_SECRET,
+      priceMonthly: 'price_mo',
+      priceAnnual: 'price_yr',
+      now: () => NOW,
+    })
+    const stubStripe: StripeClient = {
+      async createCheckoutSession(input) {
+        checkouts.push(input)
+        return { url: `https://checkout.stripe.test/${input.plan}` }
+      },
+      async createPortalSession(customerId) {
+        return { url: `https://billing.stripe.test/${customerId}` }
+      },
+      verifyWebhook: realClient.verifyWebhook,
+    }
+    const stripeApp = createApp(openDb(':memory:'), {
+      verify,
+      shared: async () => store,
+      stripe: stubStripe,
+      entitlements: entitlementsFrom(async () => store, () => NOW),
+      now: () => NOW,
+    })
+    return { checkouts, stubStripe, stripeApp }
+  }
+
+  async function postStripe(stripeApp: ReturnType<typeof createApp>, token: string, op: string, body: unknown = {}) {
+    const res = await stripeApp.request(`/${op}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    })
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> }
+  }
+
+  it('maps Stripe statuses to shared EntitlementState', () => {
+    expect(stateFromStripe('trialing')).toBe('active')
+    expect(stateFromStripe('active')).toBe('active')
+    expect(stateFromStripe('active', true)).toBe('canceled')
+    expect(stateFromStripe('past_due')).toBe('grace')
+    expect(stateFromStripe('unpaid')).toBe('hold')
+    expect(stateFromStripe('paused')).toBe('paused')
+    expect(stateFromStripe('canceled')).toBe('expired')
+  })
+
+  it('creates monthly/annual checkout with 3-day trial once, then enforces 0 trial days', async () => {
+    const { checkouts, stubStripe, stripeApp } = makeStripeHarness()
+    const first = await postStripe(stripeApp, 'tok_mom', 'createCheckoutSession', { plan: 'annual' })
+    expect(first.status).toBe(200)
+    expect(first.body.url).toBe('https://checkout.stripe.test/annual')
+    expect(checkouts[0]).toMatchObject({ userId: 'user_mom', plan: 'annual', trialDays: 3 })
+
+    // Portal fails before a Stripe customer exists.
+    expect((await postStripe(stripeApp, 'tok_mom', 'createPortalSession')).status).toBe(400)
+
+    // Webhook records checkout completion & trial usage.
+    const completed = JSON.stringify({
+      id: 'evt_1',
+      type: 'checkout.session.completed',
+      data: { object: { client_reference_id: 'user_mom', customer: 'cus_mom_1' } },
+    })
+    const res = await handleStripeWebhook(
+      new Request('https://example.test/api/stripe/webhook', {
+        method: 'POST',
+        headers: { 'stripe-signature': signBody(completed) },
+        body: completed,
+      }),
+      { provider: async () => store, stripe: stubStripe, now: () => NOW },
+    )
+    expect(res.status).toBe(200)
+
+    // Second checkout for the same user gets 0 trial days.
+    await postStripe(stripeApp, 'tok_mom', 'createCheckoutSession', { plan: 'monthly' })
+    expect(checkouts[1]).toMatchObject({ userId: 'user_mom', plan: 'monthly', customerId: 'cus_mom_1', trialDays: 0 })
+
+    // Portal now succeeds.
+    const portal = await postStripe(stripeApp, 'tok_mom', 'createPortalSession')
+    expect(portal.status).toBe(200)
+    expect(portal.body.url).toBe('https://billing.stripe.test/cus_mom_1')
+  })
+
+  it('rejects bad webhook signatures and syncs subscription lifecycle across household', async () => {
+    const { stubStripe, stripeApp } = makeStripeHarness()
+    // Create household without gate, then test Stripe webhook unlocking both mom and dad.
+    const inviteRes = await createApp(openDb(':memory:'), { verify, shared: async () => store }).request('/createInvite', {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok_mom' },
+      body: '{}',
+    })
+    const { code } = (await inviteRes.json()) as { code: string }
+    expect((await postStripe(stripeApp, 'tok_dad', 'joinHousehold', { code, name: 'Dad' })).status).toBe(200)
+
+    const badRes = await handleStripeWebhook(
+      new Request('https://example.test/api/stripe/webhook', {
+        method: 'POST',
+        headers: { 'stripe-signature': 't=123,v1=deadbeef' },
+        body: '{}',
+      }),
+      { provider: async () => store, stripe: stubStripe, now: () => NOW },
+    )
+    expect(badRes.status).toBe(400)
+
+    const sendEvent = async (payload: object) => {
+      const body = JSON.stringify(payload)
+      return handleStripeWebhook(
+        new Request('https://example.test/api/stripe/webhook', {
+          method: 'POST',
+          headers: { 'stripe-signature': signBody(body) },
+          body,
+        }),
+        { provider: async () => store, stripe: stubStripe, now: () => NOW },
+      )
+    }
+
+    // Active trial unlocks both Mom and Dad.
+    await sendEvent({
+      id: 'evt_sub_1',
+      type: 'customer.subscription.created',
+      data: {
+        object: {
+          id: 'sub_123',
+          customer: 'cus_mom_1',
+          status: 'trialing',
+          cancel_at_period_end: false,
+          current_period_end: Math.floor((NOW + 3 * DAY) / 1000),
+          trial_end: Math.floor((NOW + 3 * DAY) / 1000),
+          metadata: { user_id: 'user_mom' },
+        },
+      },
+    })
+    expect((await postStripe(stripeApp, 'tok_mom', 'getEntitlement')).body).toMatchObject({
+      enforced: true,
+      entitled: true,
+      state: 'active',
+      source: 'stripe',
+    })
+    expect((await postStripe(stripeApp, 'tok_dad', 'pullChanges', { since: 0 })).status).toBe(200)
+
+    // Canceled at period end stays unlocked until period end.
+    await sendEvent({
+      id: 'evt_sub_2',
+      type: 'customer.subscription.updated',
+      data: {
+        object: {
+          id: 'sub_123',
+          customer: 'cus_mom_1',
+          status: 'active',
+          cancel_at_period_end: true,
+          current_period_end: Math.floor((NOW + 3 * DAY) / 1000),
+        },
+      },
+    })
+    expect((await postStripe(stripeApp, 'tok_mom', 'getEntitlement')).body).toMatchObject({
+      entitled: true,
+      state: 'canceled',
+      autoRenewing: false,
+      source: 'stripe',
+    })
+
+    // Deleted subscription locks the household.
+    await sendEvent({
+      id: 'evt_sub_3',
+      type: 'customer.subscription.deleted',
+      data: {
+        object: {
+          id: 'sub_123',
+          customer: 'cus_mom_1',
+          status: 'canceled',
+          current_period_end: Math.floor((NOW - 1000) / 1000),
+        },
+      },
+    })
+    expect((await postStripe(stripeApp, 'tok_mom', 'getEntitlement')).body).toMatchObject({ entitled: false, state: 'expired' })
+    expect((await postStripe(stripeApp, 'tok_dad', 'pullChanges', { since: 0 })).status).toBe(402)
   })
 })
