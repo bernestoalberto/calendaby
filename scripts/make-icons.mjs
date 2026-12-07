@@ -7,11 +7,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const LOGO_SOURCE = 'assets/logo-source.jpg'
-const LOGO_SOURCE_SIZE = 1254
-/** Square crops of the source (x, y, side). The wreath spans about x 250-1000, y 305-965. */
-const CROP_TIGHT = { x: 225, y: 235, side: 800 } // wreath fills most of the square
-const CROP_SAFE = { x: 50, y: 60, side: 1150 } // whole wreath inside the central 66% circle
+const LOGO_SOURCE = 'assets/logo-source.png'
+const LOGO_SOURCE_SIZE = 1024
+/** Square crops of the source (x, y, side). The wreath spans the center of the 1024x1024 canvas. */
+const CROP_TIGHT = { x: 162, y: 150, side: 700 } // wreath fills most of the square
+const CROP_SAFE = { x: 0, y: 0, side: 1024 } // whole wreath inside the central 66% circle
 const SPLASH_LIGHT_BG = '#fffdfd'
 const SPLASH_DARK_BG = '#16131a'
 const SPLASH_LOGO_SHARE = 0.32 // logo side relative to the shorter splash edge

@@ -51,7 +51,7 @@ const html = renderToStaticMarkup(createElement(Today, props))
 describe('Today markup', () => {
   it('draws the cards in the order given', () => {
     const drawn = [...html.matchAll(/data-card="(\w+)"/g)].map((m) => m[1])
-    expect(drawn).toEqual(['sayIt', 'logGap', 'feed', 'diaper', 'sleep', 'med', 'nap', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff'])
+    expect(drawn).toEqual(['sayIt', 'logGap', 'feed', 'diaper', 'sleep', 'med', 'nap', 'trackers', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff'])
   })
 
   it('takes the half or full width from the row', () => {

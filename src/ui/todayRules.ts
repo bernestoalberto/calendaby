@@ -101,7 +101,7 @@ const HAS_CONTENT: Record<CardId, (p: TodayProps) => boolean> = {
   activity: ALWAYS,
   // The Last Sleep card already shows a running sleep and its Wake button.
   nap: (p) => !(p.asleep && p.current),
-  trackers: (p) => (p.trackers?.some((t) => t.state === 'active' && t.pinned) ?? false),
+  trackers: ALWAYS,
   insights: (p) => p.insights.length > 0,
   sleepIssues: (p) => p.sleepIssues.length > 0,
   growth: ALWAYS,
