@@ -144,7 +144,6 @@ export function TrackersCard({
   onOpenActivity,
 }: Readonly<TrackersCardProps>) {
   const pinned = (trackers ?? []).filter((t) => t.state === 'active' && t.pinned)
-  if (pinned.length === 0) return null
   const elapsed = dayFraction(now, schedule)
 
   return (
@@ -154,22 +153,26 @@ export function TrackersCard({
       title="Pinned trackers"
       actions={[onOpenActivity ? { label: 'All trackers', onClick: onOpenActivity } : false]}
     >
-      <div className="stack-sm">
-        {pinned.map((t) => (
-          <PinnedTrackerRow
-            key={t.id}
-            t={t}
-            events={events}
-            now={now}
-            elapsed={elapsed}
-            timerMs={trackerElapsedMs(trackerTimers, trackerTimerKey(activeChildId, t.id), now)}
-            onStart={onStartTrackerTimer ? () => onStartTrackerTimer(t.id) : undefined}
-            onStop={onStopTrackerTimer ? () => onStopTrackerTimer(t) : undefined}
-            onCancel={onCancelTrackerTimer ? () => onCancelTrackerTimer(t.id) : undefined}
-            onQuickLog={onQuickLog}
-          />
-        ))}
-      </div>
+      {pinned.length === 0 ? (
+        <p className="muted small">No pinned trackers yet. Pin one in All trackers to log or time it here.</p>
+      ) : (
+        <div className="stack-sm">
+          {pinned.map((t) => (
+            <PinnedTrackerRow
+              key={t.id}
+              t={t}
+              events={events}
+              now={now}
+              elapsed={elapsed}
+              timerMs={trackerElapsedMs(trackerTimers, trackerTimerKey(activeChildId, t.id), now)}
+              onStart={onStartTrackerTimer ? () => onStartTrackerTimer(t.id) : undefined}
+              onStop={onStopTrackerTimer ? () => onStopTrackerTimer(t) : undefined}
+              onCancel={onCancelTrackerTimer ? () => onCancelTrackerTimer(t.id) : undefined}
+              onQuickLog={onQuickLog}
+            />
+          ))}
+        </div>
+      )}
     </TodayCard>
   )
 }
