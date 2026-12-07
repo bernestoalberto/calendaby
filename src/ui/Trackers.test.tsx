@@ -35,6 +35,8 @@ describe('TrackersSheet', () => {
     expect(html).toContain('Tummy time')
     expect(html).toContain('Vitamin D')
     expect(html).toContain('Hide')
+    expect(html).toContain('Delete')
+    expect(html).toContain('Save')
     expect(html).toContain('Restore')
     expect(html).toContain('Add tracker')
   })

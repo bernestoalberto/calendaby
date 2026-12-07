@@ -46,9 +46,54 @@ function TrackerRow({
   const [unit, setUnit] = useState(t.unit)
   const [goal, setGoal] = useState(t.goal === null ? '' : String(t.goal))
   const [quick, setQuick] = useState(t.quick.join(', '))
+  const [error, setError] = useState<string>()
+  const [saved, setSaved] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  const initialGoal = t.goal === null ? '' : String(t.goal)
+  const initialQuick = t.quick.join(', ')
+  const dirty = label.trim() !== t.label || unit.trim() !== t.unit || goal.trim() !== initialGoal || quick.trim() !== initialQuick
+
+  async function saveChanges() {
+    setError(undefined)
+    setSaved(false)
+    const cleanLabel = label.trim()
+    if (!cleanLabel) {
+      setError('Enter a tracker name')
+      return
+    }
+    const cleanGoal = goal.trim()
+    if (cleanGoal !== '' && (!/^[1-9]\d{0,4}$/.test(cleanGoal) || Number(cleanGoal) <= 0)) {
+      setError('Daily goal must be a whole number (1–99999)')
+      return
+    }
+    const updates: [TrackerField, string][] = []
+    if (cleanLabel !== t.label) updates.push(['label', cleanLabel])
+    const cleanUnit = unit.trim()
+    if (cleanUnit !== t.unit) updates.push(['unit', cleanUnit])
+    if (cleanGoal !== initialGoal) updates.push(['goal', cleanGoal])
+    const nextQuick = parseQuickInput(quick)
+    if (nextQuick !== (t.quick.length ? JSON.stringify(t.quick) : '')) updates.push(['quick', nextQuick])
+    await updates.reduce<Promise<void>>(
+      (done, [field, value]) => done.then(() => onUpdate(t.id, field, value)),
+      Promise.resolve(),
+    )
+    setSaved(true)
+  }
+
+  async function removeTracker() {
+    if (t.pinned) await onPin(t.id, false)
+    await onUpdate(t.id, 'state', 'hidden')
+  }
 
   return (
-    <section className="card">
+    <form
+      className="card"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void saveChanges()
+      }}
+    >
       <div className="card-head">
         <h3>{t.label}</h3>
         <Badge tone="lilac">{t.measure}</Badge>
@@ -59,8 +104,10 @@ function TrackerRow({
           <input
             value={label}
             maxLength={30}
-            onChange={(e) => setLabel(e.target.value)}
-            onBlur={() => label.trim() && label.trim() !== t.label && void onUpdate(t.id, 'label', label.trim())}
+            onChange={(e) => {
+              setLabel(e.target.value)
+              setSaved(false)
+            }}
           />
         </label>
         <div className="row-field">
@@ -92,8 +139,10 @@ function TrackerRow({
               value={unit}
               maxLength={16}
               placeholder="e.g. °F, oz, reps"
-              onChange={(e) => setUnit(e.target.value)}
-              onBlur={() => unit.trim() !== t.unit && void onUpdate(t.id, 'unit', unit.trim())}
+              onChange={(e) => {
+                setUnit(e.target.value)
+                setSaved(false)
+              }}
             />
           </label>
         )}
@@ -105,12 +154,9 @@ function TrackerRow({
                 inputMode="numeric"
                 value={goal}
                 placeholder="Optional"
-                onChange={(e) => setGoal(e.target.value)}
-                onBlur={() => {
-                  const clean = goal.trim()
-                  if (clean === '' || (/^[1-9]\d{0,4}$/.test(clean) && Number(clean) > 0)) {
-                    if (clean !== (t.goal === null ? '' : String(t.goal))) void onUpdate(t.id, 'goal', clean)
-                  }
+                onChange={(e) => {
+                  setGoal(e.target.value)
+                  setSaved(false)
                 }}
               />
             </label>
@@ -119,16 +165,19 @@ function TrackerRow({
               <input
                 value={quick}
                 placeholder="e.g. 3, 5, 10"
-                onChange={(e) => setQuick(e.target.value)}
-                onBlur={() => {
-                  const next = parseQuickInput(quick)
-                  if (next !== (t.quick.length ? JSON.stringify(t.quick) : '')) void onUpdate(t.id, 'quick', next)
+                onChange={(e) => {
+                  setQuick(e.target.value)
+                  setSaved(false)
                 }}
               />
             </label>
           </div>
         )}
+        {error && <p className="field-error">{error}</p>}
         <div className="row-actions">
+          <button type="submit" className={dirty ? 'pill primary' : 'chip-button'} disabled={!dirty}>
+            {saved && !dirty ? 'Saved' : 'Save'}
+          </button>
           <button type="button" className="chip-button" onClick={() => void onPin(t.id, !t.pinned)}>
             {t.pinned ? 'Pinned on Today' : 'Pin to Today'}
           </button>
@@ -138,16 +187,26 @@ function TrackerRow({
           <button type="button" className="chip-button" disabled={!canDown} onClick={() => onMove(1)}>
             Down
           </button>
-          <button
-            type="button"
-            className="chip-button"
-            onClick={() => void onUpdate(t.id, 'state', t.state === 'active' ? 'hidden' : 'active')}
-          >
-            {t.state === 'active' ? 'Hide' : 'Restore'}
+          <button type="button" className="chip-button" onClick={() => void onUpdate(t.id, 'state', 'hidden')}>
+            Hide
           </button>
+          {confirmDelete ? (
+            <>
+              <button type="button" className="chip-button danger" onClick={() => void removeTracker()}>
+                Confirm delete
+              </button>
+              <button type="button" className="link muted" onClick={() => setConfirmDelete(false)}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button type="button" className="link muted" onClick={() => setConfirmDelete(true)}>
+              Delete
+            </button>
+          )}
         </div>
       </div>
-    </section>
+    </form>
   )
 }
 
@@ -156,6 +215,9 @@ export function TrackersSheet({ trackers, icons, colors, measures, onCreate, onU
   const [measure, setMeasure] = useState<MeasureType>(measures[0]?.id ?? 'minutes')
   const [unit, setUnit] = useState('')
   const [error, setError] = useState<string>()
+
+  const active = trackers.filter((t) => t.state === 'active')
+  const hidden = trackers.filter((t) => t.state === 'hidden')
 
   async function add() {
     setError(undefined)
@@ -169,8 +231,8 @@ export function TrackersSheet({ trackers, icons, colors, measures, onCreate, onU
   }
 
   async function move(index: number, dir: -1 | 1) {
-    const other = trackers[index + dir]
-    const current = trackers[index]
+    const other = active[index + dir]
+    const current = active[index]
     if (!current || !other) return
     await onUpdate(current.id, 'sort', String(other.sort))
     await onUpdate(other.id, 'sort', String(current.sort))
@@ -217,19 +279,39 @@ export function TrackersSheet({ trackers, icons, colors, measures, onCreate, onU
           </button>
         </form>
 
-        {trackers.map((t, i) => (
+        {active.map((t, i) => (
           <TrackerRow
-            key={t.id}
+            key={`${t.id}:${t.label}:${t.unit}:${t.goal ?? ''}:${t.quick.join(',')}`}
             t={t}
             icons={icons}
             colors={colors}
             canUp={i > 0}
-            canDown={i < trackers.length - 1}
+            canDown={i < active.length - 1}
             onMove={(dir) => void move(i, dir)}
             onUpdate={onUpdate}
             onPin={onPin}
           />
         ))}
+
+        {hidden.length > 0 && (
+          <details className="card profile-section">
+            <summary className="profile-section-summary">
+              <span className="profile-section-title">Hidden / deleted trackers ({hidden.length})</span>
+            </summary>
+            <div className="profile-section-body stack">
+              {hidden.map((t) => (
+                <div key={t.id} className="row-field">
+                  <span>
+                    <strong>{t.label}</strong> <small className="muted">({t.measure})</small>
+                  </span>
+                  <button type="button" className="chip-button" onClick={() => void onUpdate(t.id, 'state', 'active')}>
+                    Restore
+                  </button>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
       </div>
     </Sheet>
   )
