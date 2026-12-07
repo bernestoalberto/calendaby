@@ -7,6 +7,8 @@ import { routeOfflineAgent } from './agents/semanticRouter'
 import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset, toAgentTrackers } from './agents/remote'
 import { openDriver } from './db/open'
 import { deleteMyData } from './deleteMyData'
+import { exportBackupFile, parseBackupJson } from './domain/backup'
+import type { BackupImportResult } from './domain/backup.model'
 import type { Appointment } from './domain/appointments'
 import { buildAgenda, type CalendarEvent } from './domain/calendar'
 import { dailyStats, napOutlook } from './domain/analytics'
@@ -1139,6 +1141,25 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setToast({ text: ok ? 'Test notification sent' : 'Notifications are not allowed' })
   }
 
+  async function exportBackup(): Promise<string> {
+    const payload = await store.exportBackup(nowMs())
+    const outcome = await exportBackupFile(payload, curBaby, nowMs())
+    if (outcome === 'cancelled') return 'Backup cancelled.'
+    if (outcome === 'copied') return `Backup copied (${payload.events.length} entries).`
+    return `Backup saved (${payload.events.length} entries).`
+  }
+
+  async function importBackup(file: File): Promise<BackupImportResult> {
+    const raw = parseBackupJson(await file.text())
+    const result = await store.importBackup(raw)
+    reload()
+    void loadShared()
+    void loadSharedChoices()
+    void reloadTrackers()
+    sync.soon()
+    return result
+  }
+
   async function deleteAll() {
     appState.beginDelete()
     try {
@@ -1579,6 +1600,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             lockScreen={lockScreenProps(store, appState)}
             onHandoff={() => setSheet('handoff')}
             onOpenWhatsNew={whatsNewItems.length > 0 ? () => openWhatsNew('all') : undefined}
+            onExportBackup={exportBackup}
+            onImportBackup={importBackup}
             onDeleteAll={deleteAll}
           />
         )}

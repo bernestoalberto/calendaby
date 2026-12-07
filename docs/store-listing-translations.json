@@ -1,0 +1,68 @@
+{
+  "app": "Calendaby",
+  "listings": [
+    {
+      "locale": "en-US",
+      "language": "English (United States)",
+      "title": "Calendaby",
+      "short_description": "Fast baby log, 30-second handoff, smart nap predictions & co-parent sync.",
+      "full_description": "Calendaby helps parents and co-parents keep the baby's day straight with as little effort as possible.\n\n• Log in one sentence: Type or speak feeds, sleep, diapers, medicine, pumping, tummy time, or notes—offline rules log it instantly, and the optional AI assistant handles the rest.\n• 30-second caregiver handoff: See sleep status, last feed and diaper, daily totals, medicine, and notes at a glance.\n• Smart rhythm & nap predictions: On-device wake-window and nap forecasts plus customizable local reminders and Android lock-screen privacy controls.\n• Home-screen widget: Log feeds, diapers, and sleep right from your Android home screen.\n• Growth, milestones & vaccines: Track weight, length, and head measurements with WHO percentiles, CDC milestone checklists, and vaccination records.\n• Co-parent sync: Invite your partner or caregiver to share one live baby log across Android and the web, with duplicate-event protection, AI Q&A and insights, and optional Gmail/Google Calendar appointment prep.\n\nNote: Calendaby is an organizational log, not a medical device. Always consult a pediatrician for medical advice."
+    },
+    {
+      "locale": "es-419",
+      "language": "Spanish (Latin America)",
+      "title": "Calendaby",
+      "short_description": "Registro rápido de bebé, relevo en 30 s, siestas y sincronización familiar.",
+      "full_description": "Calendaby ayuda a madres, padres y cuidadores a llevar el día del bebé con el mínimo esfuerzo.\n\n• Registra en una frase: Escribe o dicta tomas, sueño, pañales, medicinas, extracción, tiempo boca abajo o notas. Funciona sin conexión y con asistente de IA opcional.\n• Relevo en 30 segundos: Consulta de un vistazo si está dormido, última toma y pañal, totales del día, medicinas y notas.\n• Ritmo y predicción de siestas: Ventanas de vigilia y próximas siestas calculadas en tu teléfono, con recordatorios locales y privacidad en pantalla de bloqueo.\n• Widget de inicio: Registra tomas, pañales y sueño directamente desde la pantalla de inicio.\n• Crecimiento, hitos y vacunas: Registra peso, talla y perímetro cefálico con percentiles OMS, hitos del desarrollo y cartilla de vacunación.\n• Sincronización familiar: Invita a tu pareja o cuidador para compartir el mismo registro en Android y web, con detección de duplicados, preguntas con IA e integración opcional con Gmail y Google Calendar.\n\nNota: Calendaby es una herramienta de registro, no un dispositivo médico. Consulta siempre a tu pediatra."
+    },
+    {
+      "locale": "fr-FR",
+      "language": "French (France)",
+      "title": "Calendaby",
+      "short_description": "Suivi bébé rapide, relève en 30 s, siestes prédites et synchro co-parents.",
+      "full_description": "Calendaby aide les parents et co-parents à suivre la journée de bébé sans effort.\n\n• Notez en une phrase : Tapez ou dictez repas, sommeil, couches, médicaments, tirage, temps sur le ventre ou notes. Fonctionne hors ligne avec assistant IA en option.\n• Relève en 30 secondes : Statut de sommeil, dernier repas et dernière couche, totaux du jour, médicaments et notes en un coup d'œil.\n• Rythme et prédiction des siestes : Fenêtres d'éveil et prochaines siestes calculées sur l'appareil, rappels locaux et confidentialité sur l'écran verrouillé.\n• Widget d'accueil : Enregistrez repas, couches et sommeil depuis l'écran d'accueil Android.\n• Croissance, étapes et vaccins : Suivez poids, taille et périmètre crânien (courbes OMS), étapes de développement et carnet vaccinal.\n• Synchro co-parents : Invitez votre partenaire pour partager un journal en direct sur Android et le web, avec protection contre les doublons, questions IA et import optionnel Gmail/Google Agenda.\n\nRemarque : Calendaby n'est pas un dispositif médical. Consultez toujours un pédiatre pour tout avis médical."
+    },
+    {
+      "locale": "de-DE",
+      "language": "German (Germany)",
+      "title": "Calendaby",
+      "short_description": "Schnelles Baby-Log, 30-Sek.-Übergabe, Schlafprognose & Eltern-Sync.",
+      "full_description": "Calendaby hilft Eltern und Co-Eltern, den Babyalltag mit minimalem Aufwand im Blick zu behalten.\n\n• In einem Satz erfassen: Mahlzeiten, Schlaf, Windeln, Medizin, Abpumpen, Bauchlage oder Notizen eintippen oder einsprechen – offline per Regeln und optional mit KI-Assistent.\n• 30-Sekunden-Übergabe: Schlafstatus, letzte Mahlzeit und Windel, Tageswerte, Medizin und Notizen auf einen Blick.\n• Schlaues Schlaf- & Nickerchen-Timing: Lokale Wachfenster-Prognosen, Erinnerungen und Datenschutz auf dem Sperrbildschirm.\n• Startbildschirm-Widget: Mahlzeiten, Windeln und Schlaf direkt vom Android-Startbildschirm erfassen.\n• Wachstum, Meilensteine & Impfungen: Gewicht, Größe und Kopfumfang mit WHO-Perzentilen, Entwicklungs-Checklisten und Impfpass.\n• Familien-Sync: Partner oder Betreuungsperson einladen für ein gemeinsames Live-Logbuch auf Android und im Web, mit Duplikatschutz, KI-Antworten sowie optionalem Gmail- und Google-Kalender-Import.\n\nHinweis: Calendaby ist kein Medizinprodukt. Wenden Sie sich bei medizinischen Fragen immer an Ihre Kinderärztin oder Ihren Kinderarzt."
+    },
+    {
+      "locale": "pt-BR",
+      "language": "Portuguese (Brazil)",
+      "title": "Calendaby",
+      "short_description": "Registro rápido do bebê, resumo em 30s, sonecas e sincronização familiar.",
+      "full_description": "Calendaby ajuda mães, pais e cuidadores a acompanhar a rotina do bebê com o mínimo de esforço.\n\n• Registre em uma frase: Digite ou fale mamadas, sono, fraldas, remédios, ordenha, tempo de bruços ou notas — funciona offline e com assistente de IA opcional.\n• Passagem de turno em 30 segundos: Veja status do sono, última mamada e fralda, totais do dia, remédios e notas num instante.\n• Previsão de sonecas e ritmo: Janelas de vigília calculadas no aparelho, lembretes locais e privacidade na tela de bloqueio.\n• Widget na tela inicial: Registre mamadas, fraldas e sono direto da tela inicial do Android.\n• Crescimento, marcos e vacinas: Acompanhe peso, altura e perímetro cefálico com percentis da OMS, marcos do desenvolvimento e registro de vacinas.\n• Sincronização familiar: Convide seu parceiro ou cuidador para compartilhar o mesmo diário no Android e na web, com proteção contra duplicados, perguntas com IA e integração opcional com Gmail e Google Agenda.\n\nAviso: O Calendaby é uma ferramenta de organização, não um dispositivo médico. Consulte sempre um pediatra."
+    },
+    {
+      "locale": "it-IT",
+      "language": "Italian (Italy)",
+      "title": "Calendaby",
+      "short_description": "Diario neonato rapido, passaggio in 30s, pisolini e sync genitori.",
+      "full_description": "Calendaby aiuta genitori e caregiver a tenere traccia della giornata del neonato con il minimo sforzo.\n\n• Registra in una frase: Scrivi o detta poppate, sonno, pannolini, farmaci, tiralatte, tummy time o note — funziona offline con assistente IA opzionale.\n• Passaggio di consegne in 30 secondi: Stato del sonno, ultima poppata e pannolino, totali giornalieri, farmaci e note a colpo d'occhio.\n• Previsione pisolini e ritmo: Finestre di veglia calcolate sul dispositivo, promemoria locali e privacy sulla schermata di blocco.\n• Widget home: Registra poppate, pannolini e sonno dalla schermata iniziale Android.\n• Crescita, tappe e vaccini: Peso, lunghezza e circonferenza cranica con percentili OMS, tappe dello sviluppo e registro vaccinale.\n• Sync famiglia: Invita il partner a condividere lo stesso diario su Android e web, con controllo duplicati, risposte IA e importazione opzionale da Gmail e Google Calendar.\n\nNota: Calendaby non è un dispositivo medico. Rivolgiti sempre al pediatra per qualsiasi parere medico."
+    },
+    {
+      "locale": "ja-JP",
+      "language": "Japanese",
+      "title": "Calendaby",
+      "short_description": "一言で育児記録。30秒引き継ぎ、お昼寝予測、家族リアルタイム同期。",
+      "full_description": "Calendabyは、忙しいパパ・ママが最小限の手間で赤ちゃんの1日を把握できる育児記録アプリです。\n\n• 一言で記録：授乳・睡眠・おむつ・お薬・搾乳・うつぶせ練習・メモを入力または音声で記録。オフラインで動作し、AIアシスタント（オプション）にも対応。\n• 30秒の引き継ぎサマリー：睡眠中かどうか、前回の授乳とおむつ、今日の合計、お薬、メモをひと目で確認。\n• お昼寝・リズム予測：端末内で覚醒時間とお昼寝を予測。ローカル通知とロック画面のプライバシー設定付き。\n• ホーム画面ウィジェット：Androidのホーム画面から授乳・おむつ・睡眠をすぐ記録。\n• 成長・発達・予防接種：WHOパーセンタイルによる身長・体重・頭囲の記録、発達チェック、予防接種記録に対応。\n• 家族共有：パートナーや家族を招待してAndroidとWebで同じ記録をリアルタイム同期。重複防止、AIへの質問、Gmail/Googleカレンダー連携（オプション）も利用できます。\n\n※Calendabyは医療機器ではありません。健康に関する判断は必ず小児科医にご相談ください。"
+    },
+    {
+      "locale": "ko-KR",
+      "language": "Korean",
+      "title": "Calendaby",
+      "short_description": "한 문장 육아 기록, 30초 인수인계, 낮잠 예측 및 공동 육아 동기화.",
+      "full_description": "Calendaby는 부모와 공동 양육자가 최소한의 노력으로 아기의 하루를 정리할 수 있도록 돕는 육아 기록 앱입니다.\n\n• 한 문장으로 기록: 수유, 수면, 기저귀, 약, 유축, 터미타임, 메모를 입력하거나 말로 기록하세요. 오프라인에서도 작동하며 선택형 AI 어시스턴트를 지원합니다.\n• 30초 인수인계 요약: 현재 수면 상태, 마지막 수유와 기저귀, 하루 합계, 투약 내역, 메모를 한눈에 확인하세요.\n• 낮잠 및 리듬 예측: 기기 내 각성 시간 분석으로 다음 낮잠을 예측하고, 로컬 알림과 잠금 화면 프라이버시 설정을 제공합니다.\n• 홈 화면 위젯: Android 홈 화면에서 수유, 기저귀, 수면을 바로 기록하세요.\n• 성장·발달·예방접종: WHO 백분위 기준 키·체중·머리둘레 추적, 발달 체크리스트, 예방접종 기록을 지원합니다.\n• 가족 동기화: 배우자나 양육자를 초대해 Android와 웹에서 실시간으로 기록을 공유하세요. 중복 기록 방지, AI 질문/인사이트, 선택형 Gmail/Google 캘린더 연동을 제공합니다.\n\n참고: Calendaby는 의료 기기가 아니며, 의학적 조언은 반드시 소아과 전문의와 상담하세요."
+    },
+    {
+      "locale": "zh-CN",
+      "language": "Chinese (Simplified)",
+      "title": "Calendaby",
+      "short_description": "一句话记娃、30秒交接、小睡预测与家庭实时同步。",
+      "full_description": "Calendaby 帮助父母和共同照护者以最省力的方式记录并掌握宝宝的一天。\n\n• 一句话快速记录：输入或语音说出喂奶、睡眠、换尿布、喂药、吸奶、趴卧或备注，离线即可记录，并可选 AI 助手辅助解析。\n• 30 秒照护交接：一眼查看睡眠状态、上次喂奶与尿布、今日总计、用药和备注。\n• 智能作息与小睡预测：在本地计算清醒窗口与下次小睡时间，支持本地提醒与锁屏隐私保护。\n• 桌面小组件：直接在 Android 主屏幕一键记录喂奶、尿布和睡眠。\n• 成长、里程碑与疫苗：支持 WHO 百分位身高体重头围记录、发育里程碑清单和疫苗接种记录。\n• 家庭实时同步：邀请家人共享同一份宝宝日志，覆盖 Android 与网页端，支持重复记录拦截、AI 问答与洞察，以及可选 Gmail/Google 日历预约整理。\n\n提示：Calendaby 仅作日常记录工具，不构成医疗建议，如有健康问题请咨询儿科医生。"
+    }
+  ]
+}

@@ -50,6 +50,8 @@ import { offerExistingChoices } from './sharedChoices'
 import { parseTodayCardRow, type TodayCardRow, type TodayCardDbRow } from './todayCards.model'
 import { parseTimingConfig } from './timingConfig'
 import { isListKey, isSharedKey, listIdOf, parseListValue, SettingChange, SHARED_LIST_IDS, type ListKey, type SharedListId, type SharedSetting } from './sharedSettings'
+import { BACKUP_VERSION, BackupPayloadSchema, isExcludedBackupSetting } from './backup'
+import type { BackupImportResult, BackupPayload } from './backup.model'
 
 interface EventStore {
   list(): BabyEvent[]
@@ -887,6 +889,82 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
   async listStopWords(): Promise<string[]> {
     const rows = await this.db.query<{ word: string }>(LIST_STOP_WORDS_SQL)
     return rows.map((r) => r.word)
+  }
+
+  /** Exports all user data (events, settings, quick picks, custom types, reminders) as a versioned JSON payload. */
+  async exportBackup(nowMs = Date.now()): Promise<BackupPayload> {
+    const settings: Record<string, string> = {}
+    for (const [key, value] of this.settings) {
+      if (!isExcludedBackupSetting(key)) settings[key] = value
+    }
+    const [activityTypes, vaccineTypes, reminders] = await Promise.all([
+      this.listActivityTypes(),
+      this.listVaccineTypes(),
+      this.listReminders(),
+    ])
+    return {
+      version: BACKUP_VERSION,
+      exportedAt: new Date(nowMs).toISOString(),
+      events: this.list(),
+      settings,
+      optionLists: this.allOptions(),
+      activityTypes,
+      vaccineTypes,
+      reminders,
+    }
+  }
+
+  /** Validates and merges a backup payload into this device's store without overwriting existing events. */
+  async importBackup(raw: unknown): Promise<BackupImportResult> {
+    const parsed = BackupPayloadSchema.safeParse(raw)
+    if (!parsed.success) throw new Error('That file is not a valid Calendaby backup.')
+    const data = parsed.data
+    const { addedEvents, skippedEvents } = await this.importBackupEvents(data.events)
+    const restoredSettings = await this.importBackupSettings(data.settings)
+    await this.importBackupOptions(data.optionLists)
+    await this.importBackupCatalogs(data)
+    await this.reloadEvents()
+    return { addedEvents, skippedEvents, restoredSettings }
+  }
+
+  private async importBackupEvents(events: BackupPayload['events']): Promise<{ addedEvents: number; skippedEvents: number }> {
+    const existingIds = new Set(this.events.map((e) => e.id))
+    let addedEvents = 0
+    let skippedEvents = 0
+    await inOrder(events, async (event) => {
+      if (existingIds.has(event.id)) {
+        skippedEvents++
+        return
+      }
+      await this.insert(event, 'INSERT OR IGNORE')
+      existingIds.add(event.id)
+      addedEvents++
+    })
+    return { addedEvents, skippedEvents }
+  }
+
+  private async importBackupSettings(settings: Record<string, string>): Promise<number> {
+    const entries = Object.entries(settings).filter(([key]) => !isExcludedBackupSetting(key))
+    await inOrder(entries, ([key, value]) => this.setSetting(key, value))
+    return entries.length
+  }
+
+  private async importBackupOptions(optionLists: Record<string, string[]>): Promise<void> {
+    const validIds = new Set<string>(OPTION_LISTS.map((l) => l.id))
+    const entries = Object.entries(optionLists).filter(([id, items]) => validIds.has(id) && items.length > 0)
+    await inOrder(entries, async ([id, items]) => {
+      const list = id as ListId
+      await inOrder(items.slice(0, MAX_LOCAL_LIST_ITEMS).entries(), ([i, item]) => this.db.exec(UPSERT_OPTION_SQL, [list, item, i]))
+      await this.listEdited(list)
+    })
+  }
+
+  private async importBackupCatalogs(data: BackupPayload): Promise<void> {
+    await inOrder(data.activityTypes, (t) => this.db.exec(ADD_ACTIVITY_TYPE_SQL, [t.id, t.label.trim()]))
+    await inOrder(data.vaccineTypes, (t) => this.db.exec(ADD_VACCINE_TYPE_SQL, [t.id, t.label.trim()]))
+    const usedSlots = new Set(await this.occupiedReminderSlots())
+    const newReminders = data.reminders.filter((r) => !usedSlots.has(r.slot))
+    await inOrder(newReminders, (r) => this.saveReminder(r))
   }
 
   /** Drops every table and the schema version, so the next open starts like a fresh install with only the seeds. */

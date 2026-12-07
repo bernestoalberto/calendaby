@@ -18,6 +18,8 @@ import { Appearance } from './Appearance'
 import { Customize } from './Customize'
 import { DashboardCardsConfig } from './DashboardCardsConfig'
 import type { DashboardCardsConfigProps } from './dashboardCardsConfig.model'
+import type { BackupImportResult } from '../domain/backup.model'
+import { BackupData } from './BackupData'
 import { DeleteData } from './DeleteData'
 import { ProfileSection } from './ProfileSection'
 import { DEFAULT_SETTINGS, type ListId } from '../domain/options'
@@ -95,6 +97,8 @@ interface Props {
   /** The lock screen control; its choices are empty off Android, which hides it. */
   lockScreen: LockScreenChoiceProps
   onHandoff: () => void
+  onExportBackup?: () => Promise<string>
+  onImportBackup?: (file: File) => Promise<BackupImportResult>
   onDeleteAll: () => Promise<void>
 }
 
@@ -350,6 +354,7 @@ export function Profile(p: Readonly<Props>) {
             Terms of service
           </a>
         </p>
+        {p.onExportBackup && p.onImportBackup && <BackupData onExport={p.onExportBackup} onImport={p.onImportBackup} />}
         <DeleteData onDelete={p.onDeleteAll} />
       </ProfileSection>
     </div>
