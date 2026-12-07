@@ -253,7 +253,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   useEffect(() => {
     if (tab === 'profile' || joinCode === undefined) return
     forgetPendingJoin()
-    setJoinCode(undefined)
+    void Promise.resolve().then(() => setJoinCode(undefined))
   }, [tab, joinCode])
   const [logTab, setLogTab] = useState<LogTab>('feed')
   const [text, setText] = useState('')
@@ -327,8 +327,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       }
     })
     void store.getSetting('caregiverPhoto').then((v) => setCaregiverPhoto(v ?? ''))
-    void loadShared()
-    void loadSharedChoices()
+    void Promise.resolve().then(() => loadShared())
+    void Promise.resolve().then(() => loadSharedChoices())
     const featuresRead = store.listFeatures().then(setFeatureRows)
     void store.getSetting('theme').then((v) => setTheme(parseTheme(v)))
     void backgroundPhoto.load()
@@ -412,7 +412,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const timing = useMemo(() => parseTimingConfig((key) => store.setting(key)), [store])
   const lastVaccine = useMemo(() => childEvents.findLast((e): e is Extract<BabyEvent, { kind: 'vaccine' }> => e.kind === 'vaccine'), [childEvents])
   const checkup = weeks === undefined ? undefined : nextCheckups(weeks, 'us', 1, checkupSchedule)[0]
-  const view = useMemo(() => outlook(childEvents, normFor(ageNorms, weeks), weeks, now, schedule, timing), [childEvents, ageNorms, weeks, now, schedule, timing])
+  const view = outlook(childEvents, normFor(ageNorms, weeks), weeks, now, schedule, timing)
   const agenda = useMemo(
     () => buildAgenda(appointments, calEvents, sleepForecast(childEvents, now, schedule, timing), feedForecast(childEvents, now), now, timing),
     [appointments, calEvents, childEvents, now, schedule, timing],
@@ -425,16 +425,12 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const lastDone = [...sessions].reverse().find((s) => s.end !== undefined)
   const lastOf = (kind: BabyEvent['kind']) => [...childEvents].reverse().find((e) => e.kind === kind)
   const age = curBirth ? babyAge(curBirth, now) : undefined
-  const sleepGoal = useMemo(
-    () =>
-      smartSleepGoal({
-        auto: sleepAuto,
-        setHours: sleepGoalHours,
-        need: needFor(sleepNeeds, weeks),
-        days: dailyStats(childEvents, 8, now, schedule).slice(0, -1),
-      }),
-    [sleepAuto, sleepGoalHours, sleepNeeds, weeks, childEvents, now, schedule],
-  )
+  const sleepGoal = smartSleepGoal({
+    auto: sleepAuto,
+    setHours: sleepGoalHours,
+    need: needFor(sleepNeeds, weeks),
+    days: dailyStats(childEvents, 8, now, schedule).slice(0, -1),
+  })
   const sleepProblems = useMemo(() => sleepIssues(childEvents, now, sleepLimitH, schedule, timing), [childEvents, now, sleepLimitH, schedule, timing])
   const coParentDuplicates = useMemo(
     () => findCoParentDuplicates(childEvents, timing.duplicateWindowSec * 1000),
@@ -485,7 +481,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   /** The newest values for code that runs later (timers, listeners), which would otherwise see old ones. */
   const latest = useRef({ reminders, notifAccess, baby: curBaby })
-  latest.current = { reminders, notifAccess, baby: curBaby }
+  useEffect(() => {
+    latest.current = { reminders, notifAccess, baby: curBaby }
+  })
 
   /** Stores a fresh appointment list; when the email check found new ones and nobody is looking at the list, says so. */
   function receiveAppointments(list: Appointment[], announce: boolean) {
@@ -557,7 +555,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     }
   }
   const quietCheck = useRef(checkGmailQuietly)
-  quietCheck.current = checkGmailQuietly
+  useEffect(() => {
+    quietCheck.current = checkGmailQuietly
+  })
 
   useEffect(() => {
     if (!alertSettingsLoaded || !account.signedIn || !on('calendar')) return
@@ -623,7 +623,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   }
   const insightsBusy = useRef(false)
   const askInsights = useRef(maybeAskInsights)
-  askInsights.current = maybeAskInsights
+  useEffect(() => {
+    askInsights.current = maybeAskInsights
+  })
   const insightSig = insightSignature(childEvents, wholeMonths(curBirth || undefined, now))
 
   useEffect(() => {
@@ -787,18 +789,20 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   }
 
   const assistant = useRef<WebMcpHandlers>(null)
-  assistant.current = {
-    logText: logForAssistant,
-    handoff: () => handoffText(brief),
-    today: () => describeDay(day, curBaby),
-    upcoming: () =>
-      describeUpcoming(feedForecast(childEvents, nowMs()), sleepForecast(childEvents, nowMs(), schedule, timing), diaperForecast(childEvents, nowMs()), curBaby),
-    logMeasurement: logMeasurementForAssistant,
-    growth: () => describeGrowth(growthTiles(childEvents, bodyUnits('ml'), curSex, curBirth || undefined, growthRef), curBaby),
-    milestones: () => describeMilestones(milestoneReport(milestones, childEvents, wholeMonths(curBirth || undefined, nowMs())), curBaby),
-    vaccines: () => describeVaccines(vaccineReport(childEvents.filter((e) => e.kind === 'vaccine'), weeksOld(curBirth || undefined, nowMs()), localDay, checkupSchedule), curBaby),
-    insights: () => describeInsights(insights, curBaby),
-  }
+  useEffect(() => {
+    assistant.current = {
+      logText: logForAssistant,
+      handoff: () => handoffText(brief),
+      today: () => describeDay(day, curBaby),
+      upcoming: () =>
+        describeUpcoming(feedForecast(childEvents, nowMs()), sleepForecast(childEvents, nowMs(), schedule, timing), diaperForecast(childEvents, nowMs()), curBaby),
+      logMeasurement: logMeasurementForAssistant,
+      growth: () => describeGrowth(growthTiles(childEvents, bodyUnits('ml'), curSex, curBirth || undefined, growthRef), curBaby),
+      milestones: () => describeMilestones(milestoneReport(milestones, childEvents, wholeMonths(curBirth || undefined, nowMs())), curBaby),
+      vaccines: () => describeVaccines(vaccineReport(childEvents.filter((e) => e.kind === 'vaccine'), weeksOld(curBirth || undefined, nowMs()), localDay, checkupSchedule), curBaby),
+      insights: () => describeInsights(insights, curBaby),
+    }
+  })
   useEffect(
     () =>
       registerWebMcpTools({
@@ -1204,7 +1208,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     openLog(action === 'feed' ? feedLog : 'diaper')
   }
   const onWidget = useRef(handleWidgetAction)
-  onWidget.current = handleWidgetAction
+  useEffect(() => {
+    onWidget.current = handleWidgetAction
+  })
 
   useEffect(() => {
     void updateWidget(buildWidgetSnapshot(childEvents, nowMs()))
