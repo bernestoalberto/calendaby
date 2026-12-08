@@ -2,7 +2,7 @@ import { createHmac, generateKeyPairSync } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from './app.js'
 import { openDb } from './db.js'
-import { entitlementsFrom, handleStripeWebhook } from './entitlement.js'
+import { entitlementsFrom, handleStripeWebhook, paywallDisabled } from './entitlement.js'
 import { accountIdFor, stateFromPlay, stateFromStripe, unlocks } from './entitlementState.js'
 import { openShared, type SharedStore } from './household.js'
 import { googlePlayClient } from './play.js'
@@ -437,5 +437,15 @@ describe('stripe PWA subscription & webhooks', () => {
     })
     expect((await postStripe(stripeApp, 'tok_mom', 'getEntitlement')).body).toMatchObject({ entitled: false, state: 'expired' })
     expect((await postStripe(stripeApp, 'tok_dad', 'pullChanges', { since: 0 })).status).toBe(402)
+  })
+})
+
+describe('paywallDisabled', () => {
+  it('is true only when DISABLE_PAYWALL=1 outside Vercel production', () => {
+    expect(paywallDisabled({})).toBe(false)
+    expect(paywallDisabled({ DISABLE_PAYWALL: '0' })).toBe(false)
+    expect(paywallDisabled({ DISABLE_PAYWALL: '1' })).toBe(true)
+    expect(paywallDisabled({ DISABLE_PAYWALL: '1', VERCEL_ENV: 'preview' })).toBe(true)
+    expect(paywallDisabled({ DISABLE_PAYWALL: '1', VERCEL_ENV: 'production' })).toBe(false)
   })
 })

@@ -4,7 +4,7 @@ import { gmailImporter } from '../../agent/appointments.js'
 import { createApp, sharedDb } from '../../backend/app.js'
 import { verifyHumanRequest } from '../../backend/botid.js'
 import { userCalendar } from '../../backend/calendar.js'
-import { entitlementsFrom } from '../../backend/entitlement.js'
+import { entitlementsFrom, paywallDisabled } from '../../backend/entitlement.js'
 import { googlePlayClient, playConfigFromEnv } from '../../backend/play.js'
 import { sharedStore } from '../../backend/sharedStore.js'
 import { stripeClient, stripeConfigFromEnv } from '../../backend/stripe.js'
@@ -28,7 +28,7 @@ function handler() {
   const play = playConfig && googlePlayClient(playConfig)
   const stripeConfig = stripeConfigFromEnv()
   const stripe = stripeConfig && stripeClient(stripeConfig)
-  const entitlements = (play || stripe) && entitlementsFrom(sharedStore)
+  const entitlements = !paywallDisabled() && (play || stripe) ? entitlementsFrom(sharedStore) : undefined
   root.route('/api/backend', createApp(sharedDb(), { importer: gmailImporter, calendar: userCalendar, shared: sharedStore, entitlements, play, stripe }))
   return root
 }

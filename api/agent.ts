@@ -3,7 +3,7 @@ import { googleFor } from '../agent/google.js'
 import { authenticate } from '../backend/auth.js'
 import { verifyHumanRequest } from '../backend/botid.js'
 import { sharedDb } from '../backend/app.js'
-import { entitlementsFrom } from '../backend/entitlement.js'
+import { entitlementsFrom, paywallDisabled } from '../backend/entitlement.js'
 import { playConfigFromEnv } from '../backend/play.js'
 import { stripeConfigFromEnv } from '../backend/stripe.js'
 import { sharedStore } from '../backend/sharedStore.js'
@@ -48,7 +48,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   // The assistant is a paid feature. Not gated until Play is configured, nor for a signed-out user (local dev).
-  if (auth.userId && (playConfigFromEnv() || stripeConfigFromEnv())) {
+  if (auth.userId && !paywallDisabled() && (playConfigFromEnv() || stripeConfigFromEnv())) {
     try {
       if (!(await entitlementsFrom(sharedStore).isEntitled(auth.userId))) {
         return Response.json({ error: 'Subscription required' }, { status: 402, headers })

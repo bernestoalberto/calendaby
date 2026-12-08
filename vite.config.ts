@@ -9,7 +9,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { gmailImporter } from './agent/appointments.ts'
 import { createApp, sharedDb } from './backend/app.ts'
 import { userCalendar } from './backend/calendar.ts'
-import { entitlementsFrom } from './backend/entitlement.ts'
+import { entitlementsFrom, paywallDisabled } from './backend/entitlement.ts'
 import { googlePlayClient, playConfigFromEnv } from './backend/play.ts'
 import { sharedStore } from './backend/sharedStore.ts'
 import { stripeClient, stripeConfigFromEnv } from './backend/stripe.ts'
@@ -93,7 +93,7 @@ function vercelApi(): Plugin {
           const play = config && googlePlayClient(config)
           const stripeConfig = stripeConfigFromEnv()
           const stripe = stripeConfig && stripeClient(stripeConfig)
-          const entitlements = (play || stripe) && entitlementsFrom(sharedStore)
+          const entitlements = !paywallDisabled() && (play || stripe) ? entitlementsFrom(sharedStore) : undefined
           return createApp(sharedDb(), {
             importer: gmailImporter,
             calendar: userCalendar,

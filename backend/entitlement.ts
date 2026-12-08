@@ -9,6 +9,11 @@ import { StripePlan, type StripeClient } from './stripe.model.js'
 // Which route belongs to which feature is logic, not a choice; the on-device `features` table decides what the screens show.
 export const PAID_ROUTES = ['/importAppointments', '/listCalendar', '/createInvite', '/pushChanges', '/pullChanges', '/syncSettings', '/syncTrackers']
 
+/** Dev/preview bypass: keeps paid routes open when DISABLE_PAYWALL=1 outside Vercel production. */
+export function paywallDisabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.DISABLE_PAYWALL === '1' && env.VERCEL_ENV !== 'production'
+}
+
 export function entitlementsFrom(provider: SharedProvider, now: () => number = Date.now): Entitlements {
   return {
     async isEntitled(userId) {
