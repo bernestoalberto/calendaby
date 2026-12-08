@@ -358,6 +358,14 @@ export const SEEDS: Seed[] = [
     ],
   },
   {
+    id: 'whatsNew-v3',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('tracker-timer-alerts', 'Custom timer alerts, vibration & haptics', 'Set a minute alert (like 5 min), repeat interval, custom message, vibration, and haptic pattern for any activity or custom tracker. Tap Start on a tracker to arm it.', 'profile', 'timer-alerts', 'Profile > Dashboard cards > Timer alerts & vibration (or Activity > Manage trackers)', 50)`,
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('android-family-sharing', 'Family sharing on Android', 'Invite your co-parent or join a family with a code right from Profile > Family on Android, with no sign-in required.', 'profile', 'family-sharing', 'Profile > Family', 60)`,
+    ],
+  },
+  {
     id: 'trackers-v1',
     since: Infinity,
     statements: [

@@ -173,7 +173,7 @@ export function Profile(p: Readonly<Props>) {
       ) : null}
 
       {showFamily ? (
-        <ProfileSection id="family" title="Family" open={isOpen('family')} onToggle={toggleSection}>
+        <ProfileSection id="family" title="Family" open={isOpen('family')} onToggle={toggleSection} dataTour="family-sharing">
           <Family caregiver={p.caregiver} status={p.syncStatus} onSyncNow={p.onSyncNow} onMembership={p.onMembership} joinCode={p.joinCode} />
         </ProfileSection>
       ) : null}
@@ -220,7 +220,7 @@ export function Profile(p: Readonly<Props>) {
       <RemindersSection profile={p} open={isOpen('reminders')} onToggle={toggleSection} />
 
       {p.dashboardCards && (
-        <ProfileSection id="dashboard" title="Dashboard cards" open={isOpen('dashboard')} onToggle={toggleSection}>
+        <ProfileSection id="dashboard" title="Dashboard cards" open={isOpen('dashboard')} onToggle={toggleSection} dataTour="timer-alerts">
           <DashboardCardsConfig {...p.dashboardCards} />
         </ProfileSection>
       )}
