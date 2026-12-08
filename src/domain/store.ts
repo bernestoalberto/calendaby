@@ -24,6 +24,10 @@ import { CREATE_WHATS_NEW_SQL, MIGRATE_WHATS_NEW_23_SQL, listWhatsNew, markWhats
 import type { WhatsNewItem } from './whatsNew.model'
 import {
   MIGRATE_TRACKERS_24_SQL,
+  MIGRATE_TRACKERS_29_SQL,
+  MIGRATE_TRACKERS_30_SQL,
+  MIGRATE_TRACKERS_31_SQL,
+  MIGRATE_TRACKERS_32_SQL,
   applyRemoteTrackerFields,
   createTracker as createTrackerRow,
   listMeasureTypes,
@@ -82,7 +86,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 28
+const SCHEMA_VERSION = 32
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -362,6 +366,10 @@ const MIGRATIONS: Record<number, string[]> = {
       feeds_per_day REAL NOT NULL
     )`,
   ],
+  29: MIGRATE_TRACKERS_29_SQL,
+  30: MIGRATE_TRACKERS_30_SQL,
+  31: MIGRATE_TRACKERS_31_SQL,
+  32: MIGRATE_TRACKERS_32_SQL,
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'

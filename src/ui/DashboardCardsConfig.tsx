@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { CardId } from '../domain/cardOrder'
 import {
   DASHBOARD_CARD_IDS,
@@ -6,13 +7,97 @@ import {
   selectedDashboardCards,
 } from '../domain/dashboardCards'
 import type { TodayCardRow } from '../domain/todayCards.model'
+import type { TrackerDef } from '../domain/trackerStore.model'
+import type { TrackerField } from '../domain/trackerSync.model'
 import type { DashboardCardsConfigProps } from './dashboardCardsConfig.model'
 import { ChevronDownIcon, ChevronUpIcon } from './icons'
+import { alertDraftDirty, alertSummary, collectAlertUpdates, initialAlertDraft } from './trackerAlerts'
+import { TrackerAlertFields } from './Trackers'
 
 function rowHint(row: TodayCardRow | undefined, featureOn: (f: string) => boolean): string | undefined {
   if (!row || row.features.length === 0) return undefined
   if (row.features.some(featureOn)) return undefined
   return `Requires ${row.features.join(' or ')} in Features`
+}
+
+function DashboardTrackerAlertRow({
+  t,
+  onUpdate,
+}: Readonly<{ t: TrackerDef; onUpdate: (trackerId: string, field: TrackerField, value: string) => Promise<void> }>) {
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState(() => initialAlertDraft(t))
+  const [error, setError] = useState<string>()
+  const [saved, setSaved] = useState(false)
+
+  const dirty = alertDraftDirty(t, draft)
+
+  async function save() {
+    setError(undefined)
+    setSaved(false)
+    const checked = collectAlertUpdates(t, draft)
+    if (!checked.ok) {
+      setError(checked.error)
+      return
+    }
+    await checked.updates.reduce<Promise<void>>((done, [field, value]) => done.then(() => onUpdate(t.id, field, value)), Promise.resolve())
+    setSaved(true)
+  }
+
+  return (
+    <li className="stack">
+      <div className="dashboard-card-row">
+        <span className="dashboard-card-label">
+          <b>{t.label}</b>
+          <small className="muted">{alertSummary(t)}</small>
+        </span>
+        <button type="button" className="chip-button" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {open ? 'Done' : 'Edit'}
+        </button>
+      </div>
+      {open && (
+        <div className="stack">
+          <TrackerAlertFields
+            alertMin={draft.alertMin}
+            alertRepeat={draft.alertRepeat}
+            alertVibrate={draft.alertVibrate}
+            alertHaptic={draft.alertHaptic}
+            alertHapticPattern={draft.alertHapticPattern}
+            alertMessage={draft.alertMessage}
+            onMin={(v) => {
+              setDraft((d) => ({ ...d, alertMin: v }))
+              setSaved(false)
+            }}
+            onRepeat={(v) => {
+              setDraft((d) => ({ ...d, alertRepeat: v }))
+              setSaved(false)
+            }}
+            onVibrate={(v) => {
+              setDraft((d) => ({ ...d, alertVibrate: v }))
+              setSaved(false)
+            }}
+            onHaptic={(v) => {
+              setDraft((d) => ({ ...d, alertHaptic: v }))
+              setSaved(false)
+            }}
+            onHapticPattern={(v) => {
+              setDraft((d) => ({ ...d, alertHapticPattern: v }))
+              setSaved(false)
+            }}
+            onMessage={(v) => {
+              setDraft((d) => ({ ...d, alertMessage: v }))
+              setSaved(false)
+            }}
+          />
+          {error && <p className="field-error">{error}</p>}
+          <div className="card-foot">
+            <button type="button" className={dirty ? 'pill primary' : 'chip-button'} disabled={!dirty} onClick={() => void save()}>
+              {saved && !dirty ? 'Saved' : 'Save alert'}
+            </button>
+          </div>
+        </div>
+      )}
+    </li>
+  )
 }
 
 export function DashboardCardsConfig({
@@ -22,7 +107,10 @@ export function DashboardCardsConfig({
   onSave,
   onReset,
   onManageTrackers,
+  trackers,
+  onUpdateTracker,
 }: Readonly<DashboardCardsConfigProps>) {
+  const activeTrackers = (trackers ?? []).filter((t) => t.state === 'active')
   const byId = new Map(cards.map((c) => [c.id, c]))
   const selected = selectedDashboardCards(cards, order)
   const atLimit = selected.length >= MAX_DASHBOARD_CARDS
@@ -100,6 +188,21 @@ export function DashboardCardsConfig({
           Reset to defaults
         </button>
       </div>
+      {onUpdateTracker && activeTrackers.length > 0 && (
+        <div className="stack">
+          <h4>Timer alerts &amp; vibration</h4>
+          <p className="muted small">Alert and vibrate your phone when an activity or custom tracker timer reaches your target.</p>
+          <ul className="dashboard-cards-list">
+            {activeTrackers.map((t) => (
+              <DashboardTrackerAlertRow
+                key={`${t.id}:${t.alertMin ?? ''}:${t.alertRepeat ? 1 : 0}:${t.alertVibrate}:${t.alertHaptic}:${t.alertHapticPattern}:${t.alertMessage}`}
+                t={t}
+                onUpdate={onUpdateTracker}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }

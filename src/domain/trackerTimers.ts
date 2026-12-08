@@ -1,11 +1,15 @@
 import { z } from 'zod'
 import type { DraftEvent } from './events'
+import type { NapAlert } from './notifications.model'
 import type { TrackerDef } from './trackerStore.model'
+import type { AlertHaptic, AlertVibration } from './trackerSync.model'
 import type { TrackerTimerEntry, TrackerTimerMap } from './trackerTimers.model'
 
 const MAX_TIMER_MINUTES = 1440
+export const TRACKER_TIMER_ID_BASE = 400_000
+export const TRACKER_TIMER_ID_COUNT = 50_000
 
-const EntrySchema = z.object({ startedAt: z.number().int().positive() })
+const EntrySchema = z.object({ startedAt: z.int().positive() })
 const MapSchema = z.record(z.string(), EntrySchema)
 
 export function trackerTimerKey(childId: string, trackerId: string): string {
@@ -77,4 +81,68 @@ export function formatTimerClock(ms: number): string {
   const seconds = totalSec % 60
   const pad = (n: number) => String(n).padStart(2, '0')
   return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`
+}
+
+function trackerTimerAlertId(key: string): number {
+  let hash = 2166136261
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.codePointAt(i) || 0
+    hash = Math.imul(hash, 16777619)
+  }
+  return TRACKER_TIMER_ID_BASE + ((hash >>> 0) % TRACKER_TIMER_ID_COUNT)
+}
+
+function trackerIdFromKey(key: string): string {
+  const idx = key.indexOf(':')
+  return idx >= 0 ? key.slice(idx + 1) : key
+}
+
+/** Builds one-off alerts for running tracker timers that have an `alertMin` target (repeating every N min if enabled). */
+export function trackerTimerAlerts(timers: TrackerTimerMap, trackers: readonly TrackerDef[], now: number): NapAlert[] {
+  const byId = new Map(trackers.map((t) => [t.id, t]))
+  const out: NapAlert[] = []
+  for (const [key, entry] of Object.entries(timers)) {
+    const tracker = byId.get(trackerIdFromKey(key))
+    if (!tracker?.alertMin) continue
+    const stepMs = tracker.alertMin * 60_000
+    const step = tracker.alertRepeat ? Math.floor(Math.max(0, now - entry.startedAt) / stepMs) + 1 : 1
+    const at = entry.startedAt + step * stepMs
+    if (at <= now) continue
+    const totalMin = step * tracker.alertMin
+    const body = tracker.alertMessage.trim() || `${tracker.label} timer reached ${totalMin} minutes.`
+    out.push({
+      id: trackerTimerAlertId(key),
+      at,
+      title: `${tracker.label} (${totalMin} min)`,
+      body,
+      kind: 'tracker-timer',
+    })
+  }
+  return out
+}
+
+/** Due timer milestones by `now` (one entry per `(key, step)` with its configured vibration and haptic pattern). */
+export function dueTrackerTimers(
+  timers: TrackerTimerMap,
+  trackers: readonly TrackerDef[],
+  now: number,
+): { id: string; key: string; vibrate: AlertVibration; haptic: AlertHaptic; hapticPattern: string }[] {
+  const byId = new Map(trackers.map((t) => [t.id, t]))
+  const due: { id: string; key: string; vibrate: AlertVibration; haptic: AlertHaptic; hapticPattern: string }[] = []
+  for (const [key, entry] of Object.entries(timers)) {
+    const tracker = byId.get(trackerIdFromKey(key))
+    if (!tracker?.alertMin) continue
+    const stepMs = tracker.alertMin * 60_000
+    const elapsed = now - entry.startedAt
+    if (elapsed < stepMs) continue
+    const step = tracker.alertRepeat ? Math.floor(elapsed / stepMs) : 1
+    due.push({
+      id: `${key}:${step}`,
+      key,
+      vibrate: tracker.alertVibrate,
+      haptic: tracker.alertHaptic,
+      hapticPattern: tracker.alertHapticPattern,
+    })
+  }
+  return due
 }

@@ -48,6 +48,7 @@ import { EMPTY_TIMER, type NursingTimer } from './domain/nursing'
 import {
   cancelTrackerTimer,
   clearTrackerTimersForTracker,
+  dueTrackerTimers,
   hasRunningTrackerTimer,
   parseTrackerTimers,
   startTrackerTimer,
@@ -73,6 +74,8 @@ import {
   sendTestNotification,
   rescheduleForLockScreen,
   cancelReminderIds,
+  triggerHaptic,
+  vibratePhone,
 } from './notifications'
 import { createReminderActions } from './state/reminders'
 import { bindNotificationPrivacy, shownLockScreenChoices } from './notificationPrivacy'
@@ -482,7 +485,24 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     tonight: view.tonight,
     logGapSetting,
     timing,
+    trackers,
+    trackerTimers,
   })
+
+  const vibratedTimers = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    const due = dueTrackerTimers(trackerTimers, trackers, now)
+    for (const id of vibratedTimers.current) {
+      const key = id.slice(0, id.lastIndexOf(':'))
+      if (!trackerTimers[key]) vibratedTimers.current.delete(id)
+    }
+    const fresh = due.filter((item) => !vibratedTimers.current.has(item.id))
+    if (fresh.length === 0) return
+    for (const item of fresh) vibratedTimers.current.add(item.id)
+    const first = fresh[0]
+    vibratePhone(first.vibrate, first.haptic === 'custom' ? first.hapticPattern : undefined)
+    void triggerHaptic(first.haptic, first.hapticPattern)
+  }, [trackerTimers, trackers, now])
 
   useEffect(() => {
     const next = sleepAnnouncement({
@@ -1546,6 +1566,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
               onSave: saveDashboardCards,
               onReset: resetDashboardCards,
               onManageTrackers: on('activities') ? () => setSheet('trackers') : undefined,
+              trackers,
+              onUpdateTracker: updateTracker,
             }}
             reminderSource={reminderSource}
             handoffOn={on('handoff')}

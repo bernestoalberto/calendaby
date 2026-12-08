@@ -2,7 +2,19 @@ import type { SqlDriver } from '../db/driver.js'
 import { activityId } from './activities.js'
 import type { MeasureTypeOption, NewTrackerInput, TrackerColor, TrackerDbRow, TrackerDef, TrackerIcon } from './trackerStore.model.js'
 import { TrackerFieldChange } from './trackerSync.js'
-import { MEASURE_TYPES, TRACKER_FIELDS, TRACKER_STATES, type MeasureType, type TrackerField, type TrackerFieldRow, type TrackerState } from './trackerSync.model.js'
+import {
+  ALERT_HAPTICS,
+  ALERT_VIBRATIONS,
+  MEASURE_TYPES,
+  TRACKER_FIELDS,
+  TRACKER_STATES,
+  type AlertHaptic,
+  type AlertVibration,
+  type MeasureType,
+  type TrackerField,
+  type TrackerFieldRow,
+  type TrackerState,
+} from './trackerSync.model.js'
 
 export const MIGRATE_TRACKERS_24_SQL = [
   "ALTER TABLE activity_types ADD COLUMN measure TEXT NOT NULL DEFAULT 'minutes'",
@@ -39,15 +51,24 @@ export const MIGRATE_TRACKERS_24_SQL = [
   )`,
 ]
 
+export const MIGRATE_TRACKERS_29_SQL = ["ALTER TABLE activity_types ADD COLUMN alert_min TEXT NOT NULL DEFAULT ''"]
+export const MIGRATE_TRACKERS_30_SQL = [
+  "ALTER TABLE activity_types ADD COLUMN alert_repeat TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE activity_types ADD COLUMN alert_vibrate TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE activity_types ADD COLUMN alert_message TEXT NOT NULL DEFAULT ''",
+]
+export const MIGRATE_TRACKERS_31_SQL = ["ALTER TABLE activity_types ADD COLUMN alert_haptic TEXT NOT NULL DEFAULT ''"]
+export const MIGRATE_TRACKERS_32_SQL = ["ALTER TABLE activity_types ADD COLUMN alert_haptic_pattern TEXT NOT NULL DEFAULT ''"]
+
 const LIST_TRACKERS_SQL =
-  'SELECT id, label, measure, unit, icon, color, quick, goal, state, pinned, sort FROM activity_types ORDER BY sort, label'
+  'SELECT id, label, measure, unit, icon, color, quick, goal, alert_min AS alertMin, alert_repeat AS alertRepeat, alert_vibrate AS alertVibrate, alert_haptic AS alertHaptic, alert_haptic_pattern AS alertHapticPattern, alert_message AS alertMessage, state, pinned, sort FROM activity_types ORDER BY sort, label'
 const GET_TRACKER_SQL =
-  'SELECT id, label, measure, unit, icon, color, quick, goal, state, pinned, sort FROM activity_types WHERE id = ?'
+  'SELECT id, label, measure, unit, icon, color, quick, goal, alert_min AS alertMin, alert_repeat AS alertRepeat, alert_vibrate AS alertVibrate, alert_haptic AS alertHaptic, alert_haptic_pattern AS alertHapticPattern, alert_message AS alertMessage, state, pinned, sort FROM activity_types WHERE id = ?'
 const LIST_ICONS_SQL = 'SELECT id, label FROM tracker_icon ORDER BY sort, id'
 const LIST_COLORS_SQL = 'SELECT id, label, hex FROM tracker_color ORDER BY sort, id'
 const LIST_MEASURES_SQL = 'SELECT id, label, hint FROM measure_type ORDER BY sort, id'
-const INSERT_TRACKER_SQL = `INSERT INTO activity_types (id, label, measure, unit, icon, color, quick, goal, state, pinned, sort)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, (SELECT COALESCE(MAX(sort), -1) + 1 FROM activity_types))`
+const INSERT_TRACKER_SQL = `INSERT INTO activity_types (id, label, measure, unit, icon, color, quick, goal, alert_min, alert_repeat, alert_vibrate, alert_haptic, alert_haptic_pattern, alert_message, state, pinned, sort)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, (SELECT COALESCE(MAX(sort), -1) + 1 FROM activity_types))`
 const UPSERT_SYNC_SQL = 'INSERT OR REPLACE INTO tracker_sync (tracker_id, field, dirty, fill) VALUES (?, ?, ?, ?)'
 const CLEAR_SYNC_SQL = 'UPDATE tracker_sync SET dirty = 0, fill = 0 WHERE tracker_id = ? AND field = ?'
 const OFFER_EXISTING_TRACKERS_SQL = 'UPDATE tracker_sync SET fill = 1 WHERE dirty = 1'
@@ -64,6 +85,12 @@ const FIELD_COLUMN: Record<TrackerField, string> = {
   color: 'color',
   quick: 'quick',
   goal: 'goal',
+  alertMin: 'alert_min',
+  alertRepeat: 'alert_repeat',
+  alertVibrate: 'alert_vibrate',
+  alertHaptic: 'alert_haptic',
+  alertHapticPattern: 'alert_haptic_pattern',
+  alertMessage: 'alert_message',
   state: 'state',
   sort: 'sort',
 }
@@ -84,10 +111,20 @@ function parseQuick(raw: string): number[] {
   }
 }
 
+function parseOptionalPositive(raw: string): number | null {
+  const num = Number(raw)
+  return raw !== '' && Number.isFinite(num) && num > 0 ? num : null
+}
+
 function toTrackerDef(r: TrackerDbRow): TrackerDef {
   const measure: MeasureType = (MEASURE_TYPES as readonly string[]).includes(r.measure) ? (r.measure as MeasureType) : 'minutes'
   const state: TrackerState = (TRACKER_STATES as readonly string[]).includes(r.state) ? (r.state as TrackerState) : 'active'
-  const goalNum = Number(r.goal)
+  const alertVibrate: AlertVibration = (ALERT_VIBRATIONS as readonly string[]).includes(r.alertVibrate)
+    ? (r.alertVibrate as AlertVibration)
+    : 'pulse'
+  const alertHaptic: AlertHaptic = (ALERT_HAPTICS as readonly string[]).includes(r.alertHaptic)
+    ? (r.alertHaptic as AlertHaptic)
+    : 'success'
   return {
     id: r.id,
     label: r.label,
@@ -96,7 +133,13 @@ function toTrackerDef(r: TrackerDbRow): TrackerDef {
     icon: r.icon || 'face',
     color: r.color || 'sage',
     quick: parseQuick(r.quick),
-    goal: r.goal !== '' && Number.isFinite(goalNum) && goalNum > 0 ? goalNum : null,
+    goal: parseOptionalPositive(r.goal),
+    alertMin: parseOptionalPositive(r.alertMin),
+    alertRepeat: r.alertRepeat === '1',
+    alertVibrate,
+    alertHaptic,
+    alertHapticPattern: r.alertHapticPattern ?? '',
+    alertMessage: r.alertMessage ?? '',
     state,
     pinned: r.pinned === 1,
     sort: r.sort,
@@ -129,11 +172,17 @@ export async function createTracker(db: SqlDriver, input: NewTrackerInput): Prom
 
   const quick = input.quick && input.quick.length > 0 ? JSON.stringify(input.quick) : ''
   const goal = input.goal && input.goal > 0 ? String(Math.round(input.goal)) : ''
+  const alertMin = input.alertMin && input.alertMin > 0 ? String(Math.round(input.alertMin)) : ''
+  const alertRepeat = input.alertRepeat ? '1' : ''
+  const alertVibrate = input.alertVibrate ?? 'pulse'
+  const alertHaptic = input.alertHaptic ?? 'success'
+  const alertHapticPattern = (input.alertHapticPattern ?? '').trim().slice(0, 60)
+  const alertMessage = (input.alertMessage ?? '').trim().slice(0, 120)
   const unit = (input.unit ?? '').trim()
   const icon = input.icon ?? 'face'
   const color = input.color ?? 'sage'
 
-  await db.exec(INSERT_TRACKER_SQL, [id, label, input.measure, unit, icon, color, quick, goal])
+  await db.exec(INSERT_TRACKER_SQL, [id, label, input.measure, unit, icon, color, quick, goal, alertMin, alertRepeat, alertVibrate, alertHaptic, alertHapticPattern, alertMessage])
   const [row] = await db.query<TrackerDbRow>(GET_TRACKER_SQL, [id])
   const created = toTrackerDef(row)
   await inOrder(TRACKER_FIELDS, (field) => db.exec(UPSERT_SYNC_SQL, [id, field, 1, 0]))

@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import type { ChoiceGroup, ChoiceIcon, FeatureOn, TimelineFilter, UiChoice, UiChoiceDbRow, UiChoiceSeedRow } from './choices.model'
-import { DEFAULT_UI_CHOICES, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4 } from './choices.seed'
+import { DEFAULT_UI_CHOICES, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4, UI_CHOICES_V5 } from './choices.seed'
 import { splitFeatures } from './featureList'
+import { ALERT_HAPTICS, ALERT_VIBRATIONS } from './trackerSync.model'
 
 const CHOICE_GROUPS = [
   'timelineFilter',
@@ -15,6 +16,8 @@ const CHOICE_GROUPS = [
   'logTab',
   'bottomNav',
   'themeSection',
+  'alertVibration',
+  'alertHaptic',
 ] as const satisfies readonly ChoiceGroup[]
 const TIMELINE_FILTERS = ['all', 'sleep', 'feed', 'diaper', 'med', 'activity'] as const satisfies readonly TimelineFilter[]
 /** The icon ids the UI maps; any other id in a row is dropped. */
@@ -66,6 +69,8 @@ const VALUE_RULES: Record<ChoiceGroup, (value: string) => boolean> = {
   logTab: oneOf(['feed', 'breast', 'diaper', 'sleep', 'med', 'activity', 'pump', 'growth', 'vaccine', 'note']),
   bottomNav: oneOf(['today', 'timeline', 'activity', 'calendar', 'agent']),
   themeSection: oneOf(['topbar', 'nap', 'composer', 'last', 'totals', 'advice', 'handoff', 'nav']),
+  alertVibration: oneOf(ALERT_VIBRATIONS),
+  alertHaptic: oneOf(ALERT_HAPTICS),
 }
 
 const UiChoiceRowSchema = z
@@ -102,7 +107,7 @@ const fromSeed = (row: UiChoiceSeedRow): UiChoice[] => {
   const choice = parseChoiceRow({ ...row, enabled: ENABLED })
   return choice ? [choice] : []
 }
-const SEED_CHOICES: readonly UiChoice[] = [...DEFAULT_UI_CHOICES, ...UI_CHOICES_V2, ...UI_CHOICES_V3, ...UI_CHOICES_V4].flatMap(fromSeed)
+const SEED_CHOICES: readonly UiChoice[] = [...DEFAULT_UI_CHOICES, ...UI_CHOICES_V2, ...UI_CHOICES_V3, ...UI_CHOICES_V4, ...UI_CHOICES_V5].flatMap(fromSeed)
 
 const isAlwaysShown = (c: UiChoice): boolean => c.group === FILTER_GROUP && c.value === ALL_FILTER
 const featureAllows = (c: UiChoice, on: FeatureOn): boolean => isAlwaysShown(c) || c.features.length === 0 || c.features.some(on)

@@ -4,6 +4,7 @@ import { briefingAlert, logGapAlert, nightBriefingAlert, smartAlerts } from '../
 import { DEFAULT_SETTINGS } from '../domain/options'
 import type { NapAlert } from '../domain/notifications.model'
 import { recentReminderIds, reminderAlerts } from '../domain/reminders'
+import { trackerTimerAlerts } from '../domain/trackerTimers'
 import { filterScheduledAlerts } from './alertPolicy'
 import type { AlertSyncInput, AlertSyncPlan, ScheduledAlertsInput, SyncAlerts, WebRearmOptions } from './alerts.model'
 
@@ -54,6 +55,7 @@ export function buildScheduledAlerts(input: ScheduledAlertsInput): NapAlert[] {
     ...(input.on('alertNoLogs') ? logGapAlert(input.baby, logGap(input.events, input.logGapSetting, input.at, input.schedule), input.at) : []),
     ...appointmentAlerts(input.baby, input.appointments, input.events, input.at, input.schedule, input.timing),
     ...reminderAlerts(input.baby, input.reminderList, input.at),
+    ...trackerTimerAlerts(input.trackerTimers ?? {}, input.trackers ?? [], input.at),
   ]
   return filterScheduledAlerts(raw, input.at, input.schedule)
 }

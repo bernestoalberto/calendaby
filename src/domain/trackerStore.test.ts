@@ -42,4 +42,26 @@ describe('trackerStore (schema v24)', () => {
     expect(after?.label).toBe('Vit D Drops')
     expect(after?.color).toBe('lilac')
   })
+
+  it('persists and syncs timer alertMin on custom trackers and activities', async () => {
+    const db = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(db)
+
+    const created = await store.createTracker({
+      label: 'Play mat',
+      measure: 'minutes',
+      alertMin: 5,
+      alertRepeat: true,
+      alertVibrate: 'long',
+      alertHaptic: 'custom',
+      alertHapticPattern: '150, 80, 300',
+      alertMessage: 'Check baby',
+    })
+    expect(created).toMatchObject({ alertMin: 5, alertRepeat: true, alertVibrate: 'long', alertHaptic: 'custom', alertHapticPattern: '150, 80, 300', alertMessage: 'Check baby' })
+
+    await store.updateTrackerField('tummy', 'alertMin', '5')
+    const tummy = (await store.listTrackers()).find((t) => t.id === 'tummy')
+    expect(tummy?.alertMin).toBe(5)
+    expect((await store.pendingTrackerChanges()).some((c) => c.trackerId === 'tummy' && c.field === 'alertMin' && c.value === '5')).toBe(true)
+  })
 })

@@ -1,9 +1,11 @@
 import { Capacitor } from '@capacitor/core'
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
 import { LocalNotifications, type Schedule } from '@capacitor/local-notifications'
 import { APPT_ID_BASE, APPT_ID_COUNT } from './domain/appointmentAlerts'
 import { ALL_ALERT_IDS } from './domain/notifications'
 import { REMINDER_ID_BASE, REMINDER_ID_MAX } from './domain/reminders'
 import type { AlertRepeat, NapAlert } from './domain/notifications.model'
+import type { AlertHaptic, AlertVibration } from './domain/trackerSync.model'
 import { applyLockScreenPolicy, currentPolicy, samePolicy } from './notificationPrivacy'
 import { isAndroidNative } from './platform'
 import type { BuiltText, LockScreenPolicy, NotificationAccess, SyncRequest, WebAlertWatcher } from './notifications.model'
@@ -46,6 +48,7 @@ async function ensurePublicChannel(): Promise<void> {
       description: 'Predicted naps, feeds, diaper checks, and sleep alerts',
       importance: 4,
       visibility: 1,
+      vibration: true,
     })
     channelReady = true
   } catch {
@@ -66,12 +69,94 @@ function clearWebTimers() {
   }
 }
 
-async function showWebNotification(title: string, body: string): Promise<void> {
+const DEFAULT_CUSTOM_PATTERN = [200, 100, 200]
+const MIN_HAPTIC_MS = 10
+const MAX_HAPTIC_MS = 2000
+
+/** Parses comma-separated millisecond durations (10–2000 ms, up to 10 items) for custom haptics/vibration. */
+export function parseHapticPattern(raw?: string): number[] {
+  if (!raw?.trim()) return DEFAULT_CUSTOM_PATTERN
+  const nums = raw
+    .split(',')
+    .map((s) => Math.round(Number(s.trim())))
+    .filter((n) => Number.isFinite(n) && n >= MIN_HAPTIC_MS && n <= MAX_HAPTIC_MS)
+    .slice(0, 10)
+  return nums.length > 0 ? nums : DEFAULT_CUSTOM_PATTERN
+}
+
+const VIBRATION_PATTERNS: Readonly<Record<AlertVibration, number[]>> = {
+  pulse: [200, 100, 200],
+  short: [150],
+  long: [500, 150, 500],
+  off: [],
+}
+
+/** Vibrates the device when the Vibration API is available (Android WebView / supported mobile browsers). */
+export function vibratePhone(pattern: AlertVibration = 'pulse', customPattern?: string): void {
+  if (pattern === 'off') return
+  const ms = customPattern === undefined ? VIBRATION_PATTERNS[pattern] : parseHapticPattern(customPattern)
+  if (ms.length === 0) return
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(ms)
+  } catch {
+    // Vibration is best-effort and may be blocked before user interaction.
+  }
+}
+
+const pauseMs = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function playCustomHaptic(pattern: number[]): Promise<void> {
+  const pairs: [number, number][] = []
+  for (let i = 0; i < pattern.length; i += 2) {
+    pairs.push([pattern[i], pattern[i + 1] ?? 0])
+  }
+  await pairs.reduce<Promise<void>>(
+    (done, [buzz, wait]) =>
+      done.then(async () => {
+        await Haptics.vibrate({ duration: buzz })
+        if (wait > 0) await pauseMs(wait)
+      }),
+    Promise.resolve(),
+  )
+}
+
+const HAPTIC_ACTIONS: Readonly<Record<Exclude<AlertHaptic, 'off' | 'custom'>, () => Promise<void>>> = {
+  success: () => Haptics.notification({ type: NotificationType.Success }),
+  warning: () => Haptics.notification({ type: NotificationType.Warning }),
+  heavy: () => Haptics.impact({ style: ImpactStyle.Heavy }),
+  medium: () => Haptics.impact({ style: ImpactStyle.Medium }),
+  light: () => Haptics.impact({ style: ImpactStyle.Light }),
+}
+
+/** Triggers native iOS/Android haptic feedback via @capacitor/haptics (no-op when 'off' or unsupported). */
+export async function triggerHaptic(haptic: AlertHaptic = 'success', customPattern = ''): Promise<void> {
+  if (haptic === 'off' || !Capacitor.isNativePlatform()) return
+  try {
+    if (haptic === 'custom') await playCustomHaptic(parseHapticPattern(customPattern))
+    else await HAPTIC_ACTIONS[haptic]()
+  } catch {
+    // Haptics are best-effort on devices without a taptic/haptic engine.
+  }
+}
+
+async function showWebNotification(title: string, body: string, vibrate: number[] = VIBRATION_PATTERNS.pulse): Promise<void> {
+  if (vibrate.length > 0 && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(vibrate)
+    } catch {
+      // Vibration is best-effort.
+    }
+  }
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   try {
     const reg = await navigator.serviceWorker?.getRegistration()
     if (reg?.showNotification) {
-      await reg.showNotification(title, { body, icon: '/icon-192.png', badge: '/icon-192.png' })
+      await reg.showNotification(title, {
+        body,
+        icon: '/icon-192.png',
+        badge: '/icon-192.png',
+        ...(vibrate.length > 0 ? { vibrate } : {}),
+      } as NotificationOptions)
       return
     }
   } catch {
@@ -426,6 +511,7 @@ function scheduleOneOff(id: number, title: string, body: string): Promise<boolea
 
 /** Shows one notification right away, for news that should not wait for a schedule. False when it could not be shown. */
 export async function notifyNow(title: string, body: string): Promise<boolean> {
+  vibratePhone()
   if (Capacitor.isNativePlatform()) {
     try {
       const { display } = await LocalNotifications.checkPermissions()

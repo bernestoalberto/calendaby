@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { MEASURE_TYPES, TRACKER_FIELDS, TRACKER_STATES, type TrackerField } from './trackerSync.model.js'
+import { ALERT_HAPTICS, ALERT_VIBRATIONS, MEASURE_TYPES, TRACKER_FIELDS, TRACKER_STATES, type TrackerField } from './trackerSync.model.js'
 
 export const MAX_HOUSEHOLD_TRACKERS = 30
-export const MAX_TRACKER_CHANGES = 100
+export const MAX_TRACKER_CHANGES = 500
 
 const TrackerId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
-const QuickArray = z.array(z.number().positive().finite()).max(8)
+const QuickArray = z.array(z.number().positive()).max(8)
 
 function validQuick(raw: string): boolean {
   if (raw === '') return true
@@ -16,6 +16,12 @@ function validQuick(raw: string): boolean {
   }
 }
 
+function validHapticPattern(raw: string): boolean {
+  if (raw === '') return true
+  const parts = raw.split(',').map((s) => s.trim())
+  return parts.length <= 10 && parts.every((p) => /^[1-9]\d{1,3}$/.test(p) && Number(p) >= 10 && Number(p) <= 2000)
+}
+
 const VALID_FIELD_VALUE: Record<TrackerField, (v: string) => boolean> = {
   label: (v) => v.trim().length >= 1 && v.trim().length <= 30,
   measure: (v) => (MEASURE_TYPES as readonly string[]).includes(v),
@@ -24,6 +30,12 @@ const VALID_FIELD_VALUE: Record<TrackerField, (v: string) => boolean> = {
   color: (v) => v === '' || /^#[0-9a-fA-F]{6}$/.test(v) || /^[a-z0-9-]{1,24}$/.test(v),
   quick: validQuick,
   goal: (v) => v === '' || (/^[1-9]\d{0,4}$/.test(v) && Number(v) > 0),
+  alertMin: (v) => v === '' || (/^[1-9]\d{0,3}$/.test(v) && Number(v) <= 1440),
+  alertRepeat: (v) => v === '' || v === '1' || v === '0',
+  alertVibrate: (v) => v === '' || (ALERT_VIBRATIONS as readonly string[]).includes(v),
+  alertHaptic: (v) => v === '' || (ALERT_HAPTICS as readonly string[]).includes(v),
+  alertHapticPattern: validHapticPattern,
+  alertMessage: (v) => v.length <= 120,
   state: (v) => (TRACKER_STATES as readonly string[]).includes(v),
   sort: (v) => /^\d{1,4}$/.test(v),
 }

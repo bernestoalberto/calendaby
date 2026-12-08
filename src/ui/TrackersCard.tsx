@@ -107,7 +107,10 @@ function PinnedTrackerRow({
   return (
     <div className="pinned-tracker">
       <div className="pinned-tracker-head">
-        <span className="pinned-tracker-name">{t.label}</span>
+        <span className="pinned-tracker-name">
+          {t.label}
+          {t.alertMin ? <small className="muted"> · {t.alertMin}m alert</small> : null}
+        </span>
         <span className={toneClass ? `pinned-tracker-val ${toneClass}` : 'pinned-tracker-val muted'}>{summary}</span>
         {timerMs !== undefined && <Badge tone="sage">{formatTimerClock(timerMs)}</Badge>}
       </div>

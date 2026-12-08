@@ -70,3 +70,18 @@ export const UI_CHOICES_V4: readonly UiChoiceSeedRow[] = [
   { grp: 'themeSection', value: 'handoff', label: 'Handoff card', hint: 'Share with the next caregiver', icon: '', features: '', sort: 70 },
   { grp: 'themeSection', value: 'nav', label: 'Bottom bar', hint: 'The main tabs', icon: '', features: '', sort: 80 },
 ]
+
+/** Batch 5 (`uiChoices-v5` seed): Custom tracker timer vibration and haptic options. */
+export const UI_CHOICES_V5: readonly UiChoiceSeedRow[] = [
+  { grp: 'alertVibration', value: 'pulse', label: 'Pulse (default)', hint: '', icon: '', features: '', sort: 10 },
+  { grp: 'alertVibration', value: 'short', label: 'Short buzz', hint: '', icon: '', features: '', sort: 20 },
+  { grp: 'alertVibration', value: 'long', label: 'Long buzz', hint: '', icon: '', features: '', sort: 30 },
+  { grp: 'alertVibration', value: 'off', label: 'Off', hint: '', icon: '', features: '', sort: 40 },
+  { grp: 'alertHaptic', value: 'success', label: 'Success tap (default)', hint: '', icon: '', features: '', sort: 10 },
+  { grp: 'alertHaptic', value: 'warning', label: 'Warning tap', hint: '', icon: '', features: '', sort: 20 },
+  { grp: 'alertHaptic', value: 'heavy', label: 'Heavy impact', hint: '', icon: '', features: '', sort: 30 },
+  { grp: 'alertHaptic', value: 'medium', label: 'Medium impact', hint: '', icon: '', features: '', sort: 40 },
+  { grp: 'alertHaptic', value: 'light', label: 'Light impact', hint: '', icon: '', features: '', sort: 50 },
+  { grp: 'alertHaptic', value: 'custom', label: 'Custom pattern (ms)', hint: '', icon: '', features: '', sort: 60 },
+  { grp: 'alertHaptic', value: 'off', label: 'Off', hint: '', icon: '', features: '', sort: 70 },
+]

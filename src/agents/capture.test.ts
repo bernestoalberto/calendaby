@@ -76,12 +76,12 @@ describe('parseLog', () => {
 
   it('matches active custom trackers only when no built-in rule matched', () => {
     const trackers = [
-      { id: 'music', label: 'Music time', measure: 'minutes' as const, unit: '', icon: 'face', color: 'sage', quick: [], goal: null, state: 'active' as const, pinned: false, sort: 10 },
-      { id: 'books', label: 'Books', measure: 'count' as const, unit: '', icon: 'spark', color: 'lilac', quick: [], goal: null, state: 'active' as const, pinned: false, sort: 20 },
-      { id: 'probiotic', label: 'Probiotic drops', measure: 'done' as const, unit: '', icon: 'pill', color: 'oat', quick: [], goal: null, state: 'active' as const, pinned: false, sort: 30 },
-      { id: 'temp', label: 'Temp', measure: 'number' as const, unit: '°F', icon: 'ruler', color: 'sage', quick: [], goal: null, state: 'active' as const, pinned: false, sort: 40 },
-      { id: 'hidden-one', label: 'Secret', measure: 'done' as const, unit: '', icon: 'face', color: 'sage', quick: [], goal: null, state: 'hidden' as const, pinned: false, sort: 50 },
-      { id: 'feed-shadow', label: 'Bottle', measure: 'count' as const, unit: '', icon: 'bottle', color: 'feed', quick: [], goal: null, state: 'active' as const, pinned: false, sort: 60 },
+      { id: 'music', label: 'Music time', measure: 'minutes' as const, unit: '', icon: 'face', color: 'sage', quick: [], goal: null, alertMin: null, alertRepeat: false, alertVibrate: 'pulse' as const, alertHaptic: 'success' as const, alertHapticPattern: '', alertMessage: '', state: 'active' as const, pinned: false, sort: 10 },
+      { id: 'books', label: 'Books', measure: 'count' as const, unit: '', icon: 'spark', color: 'lilac', quick: [], goal: null, alertMin: null, alertRepeat: false, alertVibrate: 'pulse' as const, alertHaptic: 'success' as const, alertHapticPattern: '', alertMessage: '', state: 'active' as const, pinned: false, sort: 20 },
+      { id: 'probiotic', label: 'Probiotic drops', measure: 'done' as const, unit: '', icon: 'pill', color: 'oat', quick: [], goal: null, alertMin: null, alertRepeat: false, alertVibrate: 'pulse' as const, alertHaptic: 'success' as const, alertHapticPattern: '', alertMessage: '', state: 'active' as const, pinned: false, sort: 30 },
+      { id: 'temp', label: 'Temp', measure: 'number' as const, unit: '°F', icon: 'ruler', color: 'sage', quick: [], goal: null, alertMin: null, alertRepeat: false, alertVibrate: 'pulse' as const, alertHaptic: 'success' as const, alertHapticPattern: '', alertMessage: '', state: 'active' as const, pinned: false, sort: 40 },
+      { id: 'hidden-one', label: 'Secret', measure: 'done' as const, unit: '', icon: 'face', color: 'sage', quick: [], goal: null, alertMin: null, alertRepeat: false, alertVibrate: 'pulse' as const, alertHaptic: 'success' as const, alertHapticPattern: '', alertMessage: '', state: 'hidden' as const, pinned: false, sort: 50 },
+      { id: 'feed-shadow', label: 'Bottle', measure: 'count' as const, unit: '', icon: 'bottle', color: 'feed', quick: [], goal: null, alertMin: null, alertRepeat: false, alertVibrate: 'pulse' as const, alertHaptic: 'success' as const, alertHapticPattern: '', alertMessage: '', state: 'active' as const, pinned: false, sort: 60 },
     ]
     expect(parseLog('music time 15 min', now, trackers).drafts).toEqual([{ kind: 'activity', at: now.getTime(), type: 'music', durationMin: 15 }])
     expect(parseLog('read 2 books', now, trackers).drafts).toEqual([{ kind: 'track', at: now.getTime(), trackerId: 'books', label: 'Books', measure: 'count', value: 2 }])

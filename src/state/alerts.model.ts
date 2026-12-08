@@ -7,6 +7,8 @@ import type { Reminder } from '../domain/reminders.model'
 import type { Schedule } from '../domain/schedule'
 import type { DaySummary } from '../domain/summary'
 import type { TimingConfig } from '../domain/timingConfig.model'
+import type { TrackerDef } from '../domain/trackerStore.model'
+import type { TrackerTimerMap } from '../domain/trackerTimers.model'
 import type { NotificationAccess, WebAlertWatcher } from '../notifications.model'
 import type { AppStateStore } from './appState.model'
 
@@ -34,6 +36,8 @@ export type ScheduledAlertsInput = {
   readonly tonight: Parameters<typeof briefingAlert>[2]
   readonly logGapSetting: LogGapSetting
   readonly timing?: TimingConfig
+  readonly trackers?: readonly TrackerDef[]
+  readonly trackerTimers?: TrackerTimerMap
 }
 
 export type AlertSyncInput = ScheduledAlertsInput & {

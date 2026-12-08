@@ -1,5 +1,11 @@
-export const TRACKER_FIELDS = ['label', 'measure', 'unit', 'icon', 'color', 'quick', 'goal', 'state', 'sort'] as const
+export const TRACKER_FIELDS = ['label', 'measure', 'unit', 'icon', 'color', 'quick', 'goal', 'alertMin', 'alertRepeat', 'alertVibrate', 'alertHaptic', 'alertHapticPattern', 'alertMessage', 'state', 'sort'] as const
 export type TrackerField = (typeof TRACKER_FIELDS)[number]
+
+export const ALERT_VIBRATIONS = ['pulse', 'short', 'long', 'off'] as const
+export type AlertVibration = (typeof ALERT_VIBRATIONS)[number]
+
+export const ALERT_HAPTICS = ['success', 'warning', 'heavy', 'medium', 'light', 'custom', 'off'] as const
+export type AlertHaptic = (typeof ALERT_HAPTICS)[number]
 
 export const MEASURE_TYPES = ['minutes', 'count', 'number', 'done'] as const
 export type MeasureType = (typeof MEASURE_TYPES)[number]

@@ -18,7 +18,7 @@ import { DASHBOARD_CARD_IDS, MAX_DASHBOARD_CARDS } from './dashboardCards'
 import type { TodayCardSeedRow } from './todayCards.model'
 import { DEFAULT_TODAY_CARDS } from './todayCards.seed'
 import type { UiChoiceSeedRow } from './choices.model'
-import { DEFAULT_UI_CHOICES, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4 } from './choices.seed'
+import { DEFAULT_UI_CHOICES, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4, UI_CHOICES_V5 } from './choices.seed'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings'
 
 /**
@@ -402,6 +402,11 @@ export const SEEDS: Seed[] = [
     id: 'uiChoices-v4',
     since: Infinity,
     statements: UI_CHOICES_V4.map(insertUiChoiceSql),
+  },
+  {
+    id: 'uiChoices-v5',
+    since: Infinity,
+    statements: UI_CHOICES_V5.map(insertUiChoiceSql),
   },
   // A per-phone choice, kept in settings only (never shared_setting).
   {

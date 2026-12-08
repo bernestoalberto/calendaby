@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 
 const CODE_EXT = /\.(ts|tsx|mts|cts)$/
 const TEST_OR_E2E = /(^e2e\/|\.test\.(ts|tsx)$|\.test-util\.ts$)/
-const INLINE_EXPORTED_TYPE = /^export\s+(?:interface|type)\s+[A-Z]\w*/m
+const INLINE_TYPE_DECL = /^(?:export\s+)?(?:interface|type)\s+[A-Z]\w*/m
 
 const GIT_PATHS =
   process.platform === 'win32'
@@ -77,10 +77,10 @@ if (files.length > 0) {
       .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
       .map((l) => l.slice(1))
       .join('\n')
-    return INLINE_EXPORTED_TYPE.test(added || readFileSync(f, 'utf8'))
+    return INLINE_TYPE_DECL.test(added || readFileSync(f, 'utf8'))
   })
   if (modelViolations.length > 0) {
-    console.error('Rule 8 violation: move exported interface/type into a *.model.ts file:\n' + modelViolations.map((f) => `  - ${f}`).join('\n'))
+    console.error('Rule 8 violation: move interface/type declarations into a *.model.ts file:\n' + modelViolations.map((f) => `  - ${f}`).join('\n'))
     process.exit(1)
   }
 

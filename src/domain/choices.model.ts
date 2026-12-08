@@ -11,6 +11,8 @@ export type ChoiceGroup =
   | 'logTab'
   | 'bottomNav'
   | 'themeSection'
+  | 'alertVibration'
+  | 'alertHaptic'
 
 /** The Timeline's filter pills. Lives in domain so the store can validate stored rows against it. */
 export type TimelineFilter = 'all' | 'sleep' | 'feed' | 'diaper' | 'med' | 'activity'

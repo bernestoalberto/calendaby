@@ -4,8 +4,8 @@ import type { MeasureTypeOption, TrackerColor, TrackerDef, TrackerIcon } from '.
 import { TrackersSheet } from './Trackers'
 
 const TRACKERS: TrackerDef[] = [
-  { id: 'tummy', label: 'Tummy time', measure: 'minutes', unit: 'min', icon: 'face', color: 'sage', quick: [3, 5, 10], goal: 30, state: 'active', pinned: true, sort: 0 },
-  { id: 'vitd', label: 'Vitamin D', measure: 'done', unit: '', icon: 'pill', color: 'lilac', quick: [], goal: null, state: 'hidden', pinned: false, sort: 1 },
+  { id: 'tummy', label: 'Tummy time', measure: 'minutes', unit: 'min', icon: 'face', color: 'sage', quick: [3, 5, 10], goal: 30, alertMin: null, alertRepeat: false, alertVibrate: 'pulse', alertHaptic: 'success', alertHapticPattern: '', alertMessage: '', state: 'active', pinned: true, sort: 0 },
+  { id: 'vitd', label: 'Vitamin D', measure: 'done', unit: '', icon: 'pill', color: 'lilac', quick: [], goal: null, alertMin: null, alertRepeat: false, alertVibrate: 'pulse', alertHaptic: 'success', alertHapticPattern: '', alertMessage: '', state: 'hidden', pinned: false, sort: 1 },
 ]
 const ICONS: TrackerIcon[] = [{ id: 'face', label: 'Play' }, { id: 'pill', label: 'Health' }]
 const COLORS: TrackerColor[] = [{ id: 'sage', label: 'Sage', hex: '#4d8b6f' }, { id: 'lilac', label: 'Lilac', hex: '#7c5cbf' }]

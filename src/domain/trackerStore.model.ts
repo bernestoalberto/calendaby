@@ -1,4 +1,4 @@
-import type { MeasureType, TrackerState } from './trackerSync.model.js'
+import type { AlertHaptic, AlertVibration, MeasureType, TrackerState } from './trackerSync.model.js'
 
 export interface TrackerDef {
   readonly id: string
@@ -9,6 +9,12 @@ export interface TrackerDef {
   readonly color: string
   readonly quick: readonly number[]
   readonly goal: number | null
+  readonly alertMin: number | null
+  readonly alertRepeat: boolean
+  readonly alertVibrate: AlertVibration
+  readonly alertHaptic: AlertHaptic
+  readonly alertHapticPattern: string
+  readonly alertMessage: string
   readonly state: TrackerState
   readonly pinned: boolean
   readonly sort: number
@@ -23,6 +29,12 @@ export type TrackerDbRow = {
   readonly color: string
   readonly quick: string
   readonly goal: string
+  readonly alertMin: string
+  readonly alertRepeat: string
+  readonly alertVibrate: string
+  readonly alertHaptic: string
+  readonly alertHapticPattern: string
+  readonly alertMessage: string
   readonly state: string
   readonly pinned: number
   readonly sort: number
@@ -53,4 +65,10 @@ export interface NewTrackerInput {
   readonly color?: string
   readonly quick?: readonly number[]
   readonly goal?: number | null
+  readonly alertMin?: number | null
+  readonly alertRepeat?: boolean
+  readonly alertVibrate?: AlertVibration
+  readonly alertHaptic?: AlertHaptic
+  readonly alertHapticPattern?: string
+  readonly alertMessage?: string
 }
