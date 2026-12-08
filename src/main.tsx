@@ -5,14 +5,19 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { setAgentTokenSource } from './agents/remote.ts'
 import { analyticsAvailable } from './analytics.ts'
-import { clerkPublishableKey } from './ui/accountContext.ts'
+import { getOrCreateDeviceToken } from './deviceToken.ts'
+import { isAndroidNative } from './platform.ts'
+import { AccountContext, clerkPublishableKey } from './ui/accountContext.ts'
 import { AuthGate } from './ui/AuthGate.tsx'
 import { capturePendingJoin } from './pendingJoin.ts'
 import { setUpServiceWorker } from './pwa.ts'
 
-// With a Clerk key (on web) the app requires sign-in; on Android or without a key it runs signed out.
+// With a Clerk key (on web) the app requires sign-in; on Android it uses a per-install device token for household sync.
 const clerkKey = clerkPublishableKey()
+const androidDeviceAuth = !clerkKey && isAndroidNative()
+if (androidDeviceAuth) setAgentTokenSource(() => Promise.resolve(getOrCreateDeviceToken()))
 
 capturePendingJoin()
 void setUpServiceWorker()
@@ -23,17 +28,29 @@ initBotId({
   ],
 })
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    {clerkKey ? (
+function renderRoot() {
+  if (clerkKey) {
+    return (
       <ClerkProvider publishableKey={clerkKey} afterSignOutUrl="/">
         <AuthGate>
           <App />
         </AuthGate>
       </ClerkProvider>
-    ) : (
-      <App />
-    )}
+    )
+  }
+  if (androidDeviceAuth) {
+    return (
+      <AccountContext value={{ householdReady: true }}>
+        <App />
+      </AccountContext>
+    )
+  }
+  return <App />
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    {renderRoot()}
     {analyticsAvailable && <Analytics />}
   </StrictMode>,
 )

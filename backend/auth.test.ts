@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp } from './app'
-import { authorize } from './auth'
+import { authenticate, authorize } from './auth'
 import { openDb } from './db'
 
 const verify = async (token: string) => (token === 'good' ? 'user_1' : null)
@@ -28,5 +28,18 @@ describe('authorize', () => {
       app.request('/listAppointments', { method: 'POST', headers, body: '{}' })
     expect((await post({})).status).toBe(401)
     expect((await post({ authorization: 'Bearer good' })).status).toBe(200)
+  })
+
+  it('accepts a 256-bit dev_ device token without Clerk and hashes it to a stable userId', async () => {
+    const devToken = `dev_${'a'.repeat(64)}`
+    const first = await authenticate(req(`Bearer ${devToken}`), verify)
+    const second = await authenticate(req(`Bearer ${devToken}`))
+    expect(first).toEqual(second)
+    expect(first).not.toBeInstanceOf(Response)
+    if (!(first instanceof Response)) {
+      expect(first.userId).toMatch(/^dev_[0-9a-f]{64}$/)
+      expect(first.userId).not.toBe(devToken)
+    }
+    expect((await authorize(req('Bearer dev_short'), verify))?.status).toBe(401)
   })
 })

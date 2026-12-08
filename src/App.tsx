@@ -332,7 +332,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setLists(store.allOptions())
   }, [store])
 
-  const sync = useSync(store, canSync({ deleting }, account.signedIn), onSynced)
+  const canShare = Boolean(account.householdReady || account.signedIn)
+  const sync = useSync(store, canSync({ deleting }, canShare), onSynced)
   const widgetOffer = useWidgetPrompt(store)
   const speech = useSpeech(
     (heard) => setText((t) => (t ? `${t}, ${heard}` : heard)),
@@ -1163,7 +1164,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   async function deleteAll() {
     appState.beginDelete()
     try {
-      await deleteMyData(store, account.signedIn === true)
+      await deleteMyData(store, canShare)
     } catch (err) {
       appState.endDelete()
       throw err

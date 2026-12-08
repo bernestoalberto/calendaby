@@ -12,7 +12,7 @@ import { LockScreenChoice } from './LockScreenChoice'
 import { Reminders } from './Reminders'
 import type { ReminderSource } from './reminderDrafts.model'
 import { Account } from './Account'
-import { clerkPublishableKey } from './accountContext'
+import { clerkPublishableKey, useAccount } from './accountContext'
 import { AddWidgetSection } from './AddWidgetSection'
 import { Appearance } from './Appearance'
 import { Customize } from './Customize'
@@ -111,11 +111,11 @@ function reminderStatusLabel(reminders: boolean, access: NotificationAccess): st
 const PRIVACY_URL = Capacitor.isNativePlatform() ? 'https://calendaby.vercel.app/privacy.html' : '/privacy.html'
 const TERMS_URL = Capacitor.isNativePlatform() ? 'https://calendaby.vercel.app/terms.html' : '/terms.html'
 
-function visibleSectionIds(showAccount: boolean, hasDashboard: boolean, hasWhatsNew: boolean): string[] {
+function visibleSectionIds(showAccount: boolean, showFamily: boolean, hasDashboard: boolean, hasWhatsNew: boolean): string[] {
   return [
     'baby',
     ...(showAccount ? ['account'] : []),
-    'family',
+    ...(showFamily ? ['family'] : []),
     'caregiver',
     ...(analyticsAvailable ? ['analytics'] : []),
     'reminders',
@@ -131,9 +131,11 @@ function visibleSectionIds(showAccount: boolean, hasDashboard: boolean, hasWhats
 }
 
 export function Profile(p: Readonly<Props>) {
+  const { signedIn, householdReady } = useAccount()
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({ baby: true, family: true })
   const showAccount = Boolean(clerkPublishableKey())
-  const sectionIds = visibleSectionIds(showAccount, Boolean(p.dashboardCards), Boolean(p.onOpenWhatsNew))
+  const showFamily = Boolean(householdReady || signedIn)
+  const sectionIds = visibleSectionIds(showAccount, showFamily, Boolean(p.dashboardCards), Boolean(p.onOpenWhatsNew))
   const allOpen = sectionIds.every((id) => Boolean(openSections[id]))
   const isOpen = (id: string) => Boolean(openSections[id])
   const toggleSection = (id: string, open: boolean) => setOpenSections((prev) => ({ ...prev, [id]: open }))
@@ -142,7 +144,6 @@ export function Profile(p: Readonly<Props>) {
     setOpenSections(Object.fromEntries(sectionIds.map((id) => [id, nextOpen])))
   }
   const age = p.birth ? babyAge(p.birth, p.now) : undefined
-  const alerts = p.features.filter((f) => f.group === 'Notifications')
   const screens = p.features.filter((f) => f.group !== 'Notifications')
 
   return (
@@ -171,9 +172,11 @@ export function Profile(p: Readonly<Props>) {
         </ProfileSection>
       ) : null}
 
-      <ProfileSection id="family" title="Family" open={isOpen('family')} onToggle={toggleSection}>
-        <Family caregiver={p.caregiver} status={p.syncStatus} onSyncNow={p.onSyncNow} onMembership={p.onMembership} joinCode={p.joinCode} />
-      </ProfileSection>
+      {showFamily ? (
+        <ProfileSection id="family" title="Family" open={isOpen('family')} onToggle={toggleSection}>
+          <Family caregiver={p.caregiver} status={p.syncStatus} onSyncNow={p.onSyncNow} onMembership={p.onMembership} joinCode={p.joinCode} />
+        </ProfileSection>
+      ) : null}
 
       <ProfileSection id="caregiver" title="Caregiver on this phone" open={isOpen('caregiver')} onToggle={toggleSection}>
         <PhotoPicker
@@ -214,60 +217,7 @@ export function Profile(p: Readonly<Props>) {
         </ProfileSection>
       )}
 
-      <ProfileSection
-        id="reminders"
-        title="Smart Reminders"
-        icon={<MoonIcon width={18} height={18} />}
-        badge={
-          <Badge tone={p.reminders && p.notifAccess === 'granted' ? 'sage' : 'oat'}>
-            {reminderStatusLabel(p.reminders, p.notifAccess)}
-          </Badge>
-        }
-        open={isOpen('reminders')}
-        onToggle={toggleSection}
-        dataTour="smart-reminders"
-      >
-        <p className="muted">
-          A wind-down note before {p.baby}'s nap and one morning briefing. Add more below if you want them.
-          {p.notifAccess === 'denied' ? ' Allow notifications in your device or browser settings to turn this on.' : ''}
-        </p>
-        <div className="card-foot">
-          <button
-            type="button"
-            className={p.reminders ? 'pill quiet' : 'pill primary'}
-            disabled={p.notifAccess === 'unsupported'}
-            onClick={p.onToggleReminders}
-          >
-            {p.reminders ? 'Turn off reminders' : 'Enable smart reminders'}
-          </button>
-          {p.reminders && p.notifAccess === 'granted' && (
-            <button type="button" className="link strong" onClick={p.onTestReminder}>
-              Test alert
-            </button>
-          )}
-        </div>
-        {p.reminderSource && (
-          <Reminders {...p.reminderSource} now={p.now} masterOn={p.reminders} accessDenied={p.notifAccess === 'denied'} />
-        )}
-        <LockScreenChoice {...p.lockScreen} />
-        {p.reminders && (
-          <>
-            <FeatureGroup rows={alerts} onToggle={p.onToggleFeature} />
-            <label className="field">
-              <span className="field-label">Morning briefing at</span>
-              <input type="time" defaultValue={p.briefingTime} onChange={(e) => e.target.value && p.onSetting('briefingTime', e.target.value)} />
-            </label>
-            <label className="field">
-              <span className="field-label">Night briefing at</span>
-              <input
-                type="time"
-                defaultValue={p.nightBriefingTime ?? DEFAULT_SETTINGS.nightBriefingTime}
-                onChange={(e) => e.target.value && p.onSetting('nightBriefingTime', e.target.value)}
-              />
-            </label>
-          </>
-        )}
-      </ProfileSection>
+      <RemindersSection profile={p} open={isOpen('reminders')} onToggle={toggleSection} />
 
       {p.dashboardCards && (
         <ProfileSection id="dashboard" title="Dashboard cards" open={isOpen('dashboard')} onToggle={toggleSection}>
@@ -358,6 +308,70 @@ export function Profile(p: Readonly<Props>) {
         <DeleteData onDelete={p.onDeleteAll} />
       </ProfileSection>
     </div>
+  )
+}
+
+function RemindersSection({
+  profile: p,
+  open,
+  onToggle,
+}: Readonly<{ profile: Props; open: boolean; onToggle: (id: string, open: boolean) => void }>) {
+  const alerts = p.features.filter((f) => f.group === 'Notifications')
+  return (
+    <ProfileSection
+      id="reminders"
+      title="Smart Reminders"
+      icon={<MoonIcon width={18} height={18} />}
+      badge={
+        <Badge tone={p.reminders && p.notifAccess === 'granted' ? 'sage' : 'oat'}>
+          {reminderStatusLabel(p.reminders, p.notifAccess)}
+        </Badge>
+      }
+      open={open}
+      onToggle={onToggle}
+      dataTour="smart-reminders"
+    >
+      <p className="muted">
+        A wind-down note before {p.baby}'s nap and one morning briefing. Add more below if you want them.
+        {p.notifAccess === 'denied' ? ' Allow notifications in your device or browser settings to turn this on.' : ''}
+      </p>
+      <div className="card-foot">
+        <button
+          type="button"
+          className={p.reminders ? 'pill quiet' : 'pill primary'}
+          disabled={p.notifAccess === 'unsupported'}
+          onClick={p.onToggleReminders}
+        >
+          {p.reminders ? 'Turn off reminders' : 'Enable smart reminders'}
+        </button>
+        {p.reminders && p.notifAccess === 'granted' && (
+          <button type="button" className="link strong" onClick={p.onTestReminder}>
+            Test alert
+          </button>
+        )}
+      </div>
+      {p.reminderSource && (
+        <Reminders {...p.reminderSource} now={p.now} masterOn={p.reminders} accessDenied={p.notifAccess === 'denied'} />
+      )}
+      <LockScreenChoice {...p.lockScreen} />
+      {p.reminders && (
+        <>
+          <FeatureGroup rows={alerts} onToggle={p.onToggleFeature} />
+          <label className="field">
+            <span className="field-label">Morning briefing at</span>
+            <input type="time" defaultValue={p.briefingTime} onChange={(e) => e.target.value && p.onSetting('briefingTime', e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="field-label">Night briefing at</span>
+            <input
+              type="time"
+              defaultValue={p.nightBriefingTime ?? DEFAULT_SETTINGS.nightBriefingTime}
+              onChange={(e) => e.target.value && p.onSetting('nightBriefingTime', e.target.value)}
+            />
+          </label>
+        </>
+      )}
+    </ProfileSection>
   )
 }
 

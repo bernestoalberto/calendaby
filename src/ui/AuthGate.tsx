@@ -47,7 +47,7 @@ export function AuthGate({ children }: Readonly<{ children: ReactNode }>) {
         </main>
       </Show>
       <Show when="signed-in">
-        <AccountContext value={{ signedIn: true, name: user?.firstName ?? undefined, email: user?.primaryEmailAddress?.emailAddress }}>{children}</AccountContext>
+        <AccountContext value={{ signedIn: true, householdReady: true, name: user?.firstName ?? undefined, email: user?.primaryEmailAddress?.emailAddress }}>{children}</AccountContext>
       </Show>
     </>
   )

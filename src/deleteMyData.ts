@@ -1,4 +1,5 @@
 import { callBackend } from './agents/remote'
+import { clearDeviceToken } from './deviceToken'
 import { LEGACY_KEY, type SqliteEventStore } from './domain/store'
 import { cancelAllNotifications } from './notifications'
 import { forgetPendingJoin } from './pendingJoin'
@@ -13,6 +14,7 @@ export async function deleteMyData(store: SqliteEventStore, signedIn: boolean, c
   await cancelAllNotifications()
   await clearWidget()
   await store.wipe()
+  clearDeviceToken()
   localStorage.removeItem(LEGACY_KEY)
   localStorage.removeItem(`${LEGACY_KEY}.migrated`)
   forgetPendingJoin()

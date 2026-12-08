@@ -38,9 +38,10 @@ function statusText(s: SyncStatus): string {
   return 'Waiting to sync'
 }
 
-/** Only shown when signed in: the household is tied to the account. */
+/** Shown when signed in or on Android (device-token household), where the household is available. */
 export function Family({ caregiver, status, onSyncNow, onMembership, joinCode }: Readonly<Props>) {
-  const { signedIn } = useAccount()
+  const { signedIn, householdReady } = useAccount()
+  const canShare = Boolean(householdReady || signedIn)
   const [info, setInfo] = useState<z.infer<typeof Info>>()
   const [invite, setInvite] = useState<z.infer<typeof Invite>>()
   const [typed, setTyped] = useState(joinCode ?? '')
@@ -58,7 +59,7 @@ export function Family({ caregiver, status, onSyncNow, onMembership, joinCode }:
   const named = caregiver.trim().length > 0
 
   useEffect(() => {
-    if (!signedIn) return
+    if (!canShare) return
     let current = true
     callBackend('householdInfo', named ? { name: asName } : {}).then(
       (raw) => {
@@ -71,9 +72,9 @@ export function Family({ caregiver, status, onSyncNow, onMembership, joinCode }:
     return () => {
       current = false
     }
-  }, [signedIn, asName, named, fresh])
+  }, [canShare, asName, named, fresh])
 
-  if (!signedIn) return null
+  if (!canShare) return null
 
   /** Runs one action, shows the server's own message when it says no, and refreshes the card. */
   async function act(work: () => Promise<void>) {

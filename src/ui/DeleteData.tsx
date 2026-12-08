@@ -3,7 +3,8 @@ import { useAccount } from './accountContext'
 
 /** Two taps on purpose: the first only explains what goes, the second erases it. */
 export function DeleteData({ onDelete }: Readonly<{ onDelete: () => Promise<void> }>) {
-  const { signedIn } = useAccount()
+  const { signedIn, householdReady } = useAccount()
+  const hasServerCopy = Boolean(householdReady || signedIn)
   const [step, setStep] = useState<'idle' | 'confirm' | 'deleting'>('idle')
   const [error, setError] = useState<string>()
 
@@ -29,7 +30,7 @@ export function DeleteData({ onDelete }: Readonly<{ onDelete: () => Promise<void
     <div className="delete-confirm" role="alert">
       <p>
         <b>This cannot be undone.</b> Every log, setting, reminder and quick pick on this phone is erased
-        {signedIn ? ', and so is your copy on the server. If you share a family, its log stays with the others and you leave it' : ''}.
+        {hasServerCopy ? ', and so is your copy on the server. If you share a family, its log stays with the others and you leave it' : ''}.
         The app then starts over as if newly installed.
       </p>
       {error && <p className="field-error">{error}</p>}

@@ -157,4 +157,17 @@ describe('two accounts in one household', () => {
     const { body } = await call<{ code: string }>('tok_mom', 'createInvite')
     expect((await call('tok_dad', 'previewInvite', { code: body.code })).body).toEqual({ ownerName: 'Mom' })
   })
+
+  it('allows an Android device token to use household routes and join a Clerk user household', async () => {
+    const devToken = `dev_${'f'.repeat(64)}`
+    const own = await call<{ role: string; members: { name: string; you: boolean }[] }>(devToken, 'householdInfo', { name: 'Android' })
+    expect(own.status).toBe(200)
+    expect(own.body.role).toBe('owner')
+    expect(own.body.members).toEqual([{ userId: expect.stringMatching(/^dev_[0-9a-f]{64}$/), name: 'Android', role: 'owner', you: true }])
+
+    await call('tok_mom', 'householdInfo', { name: 'Mom' })
+    expect((await join('tok_mom', devToken, 'Android')).status).toBe(200)
+    await call('tok_mom', 'pushChanges', { events: [feed('e1', 10)], deleted: [] })
+    expect((await pull(devToken)).body.changes.map((c) => c.event.id)).toEqual(['e1'])
+  })
 })

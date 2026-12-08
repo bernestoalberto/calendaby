@@ -3,6 +3,8 @@ import { createContext, useContext } from 'react'
 
 interface AccountInfo {
   signedIn?: boolean
+  /** True when the device can use household sharing/sync (Clerk sign-in, or Android device token). */
+  householdReady?: boolean
   /** First name from the signed-in account; undefined when signed out or sign-in is not configured. */
   name?: string
   email?: string
