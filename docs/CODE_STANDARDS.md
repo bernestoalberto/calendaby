@@ -42,6 +42,7 @@ For the agent and the owner. Each rule has a concrete check in this repo.
 ## Reminders
 
 - Before handing work over: `npm run check`, then say what was and was not verified.
+- Every new user-facing feature must be added to the rollout highlights (`whatsNew-vN` seed in `src/domain/seeds.ts` with a `data-tour` target where it is configured).
 - After fixing any SonarQube or Fallow finding, automatically record it as a `lesson` in shared RAG memory (`node tools/orchestration/cli.ts memory remember --agent master --goal <YYYYMMDD-slug> --kind lesson --task <slug>`).
 - Never run `git commit` or `git push`; give the owner the commands. He tests locally first.
 - Never commit `.env.local` or keys; Clerk `CLERK_SECRET_KEY` stays server-side.
