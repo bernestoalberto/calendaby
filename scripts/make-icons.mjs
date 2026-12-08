@@ -72,7 +72,7 @@ function logoBox(side, crop, radius = '0', extra = '') {
   return `<div style="width:${side}px;height:${side}px;border-radius:${radius};background:url('${logoUrl}') no-repeat;background-size:${LOGO_SOURCE_SIZE * scale}px;background-position:${-crop.x * scale}px ${-crop.y * scale}px;${extra}"></div>`
 }
 
-const logo = (out, side, crop, radius) => shoot(logoBox(side, crop, radius), out, side, side)
+const logo = (out, side, crop, radius, bg = 'transparent') => shoot(logoBox(side, crop, radius), out, side, side, bg)
 const svg = (out, source, side) =>
   shoot(`<img style="width:${side}px;height:${side}px" src="data:image/svg+xml;base64,${readFileSync(join('assets', source)).toString('base64')}">`, out, side, side)
 
@@ -86,7 +86,7 @@ function splash(out, w, h, bg, badge) {
 logo('public/icon-192.png', 192, CROP_TIGHT)
 logo('public/icon-512.png', 512, CROP_TIGHT)
 logo('public/icon-maskable-512.png', 512, CROP_SAFE)
-logo('public/apple-touch-icon.png', 180, CROP_TIGHT)
+logo('public/apple-touch-icon.png', 512, CROP_SAFE)
 logo('public/favicon.png', 64, CROP_TIGHT)
 logo('public/logo-96.png', 96, CROP_TIGHT)
 
