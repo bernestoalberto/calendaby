@@ -13,6 +13,8 @@ interface Props {
   prep: Record<string, VisitPrep>
   busy: boolean
   error?: string
+  googleConnected?: boolean
+  onConnectGoogle?: () => void
   onSync: () => void
   onDecide: (id: string, status: 'confirmed' | 'dismissed') => void
 }
@@ -58,15 +60,40 @@ export function Calendar(p: Readonly<Props>) {
       </div>
     )
   }
+  const needsGoogle = p.onConnectGoogle !== undefined && !p.googleConnected
   return (
     <div className="stack">
       <div className="card-head">
         <h2 className="page-title">Calendar</h2>
-        <button type="button" className="pill quiet" disabled={p.busy} onClick={p.onSync}>
-          {p.busy ? 'Syncing…' : 'Sync Gmail'}
-        </button>
+        {!needsGoogle && (
+          <button type="button" className="pill quiet" disabled={p.busy} onClick={p.onSync}>
+            {p.busy ? 'Syncing…' : 'Sync Gmail'}
+          </button>
+        )}
       </div>
-      {p.error && <p className="warning">{p.error}</p>}
+      {needsGoogle && (
+        <section className="card">
+          <div className="card-head">
+            <h3>Connect Gmail &amp; Calendar</h3>
+          </div>
+          <p className="muted">
+            Allow read-only access to Gmail and Google Calendar so Calendaby can find doctor appointments and show your schedule.
+          </p>
+          <button type="button" className="pill" disabled={p.busy} onClick={p.onConnectGoogle}>
+            {p.busy ? 'Connecting…' : 'Connect Gmail'}
+          </button>
+        </section>
+      )}
+      {p.error && (
+        <div className="card-foot">
+          <p className="warning">{p.error}</p>
+          {!needsGoogle && p.onConnectGoogle && (
+            <button type="button" className="pill quiet" disabled={p.busy} onClick={p.onConnectGoogle}>
+              Reconnect Gmail
+            </button>
+          )}
+        </div>
+      )}
 
       {p.pending.length > 0 && (
         <section className="card">

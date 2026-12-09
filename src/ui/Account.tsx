@@ -4,7 +4,7 @@ import { useAccount } from './accountContext'
 
 /** Only rendered when Clerk is configured, so it always sits inside ClerkProvider. */
 export function Account() {
-  const { name, email } = useAccount()
+  const { name, email, hasGmail, connectGoogle } = useAccount()
   return (
     <section className="card">
       <div className="card-head">
@@ -15,7 +15,14 @@ export function Account() {
         {name ? `Signed in as ${name}` : 'Signed in'}
         {email ? ` (${email})` : ''}. Gmail appointments, calendar and the assistant use this Google account.
       </p>
-      <UserButton />
+      <div className="card-foot">
+        <UserButton />
+        {!hasGmail && connectGoogle && (
+          <button type="button" className="pill quiet" onClick={() => void connectGoogle()}>
+            Connect Gmail
+          </button>
+        )}
+      </div>
     </section>
   )
 }

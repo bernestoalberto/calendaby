@@ -4,7 +4,14 @@ import { type AlertHaptic, type AlertVibration, type MeasureType, type TrackerFi
 import { triggerHaptic, vibratePhone } from '../notifications'
 import { useChoices } from './choicesContext'
 import { Badge, Sheet } from './controls'
-import { alertDraftDirty, collectAlertUpdates, initialAlertDraft, parseAlertMinutes, parseHapticPatternInput } from './trackerAlerts'
+import {
+  alertDraftDirty,
+  applyTrackerUpdates,
+  collectAlertUpdates,
+  initialAlertDraft,
+  parseAlertMinutes,
+  parseHapticPatternInput,
+} from './trackerAlerts'
 
 export function TrackerAlertFields({
   alertMin,
@@ -187,10 +194,7 @@ function TrackerRow({
     if (checked.goal !== initialGoal) updates.push(['goal', checked.goal])
     const nextQuick = parseQuickInput(quick)
     if (nextQuick !== (t.quick.length ? JSON.stringify(t.quick) : '')) updates.push(['quick', nextQuick])
-    await updates.reduce<Promise<void>>(
-      (done, [field, value]) => done.then(() => onUpdate(t.id, field, value)),
-      Promise.resolve(),
-    )
+    await applyTrackerUpdates(t.id, updates, onUpdate)
     setSaved(true)
   }
 

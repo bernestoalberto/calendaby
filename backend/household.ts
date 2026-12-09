@@ -108,6 +108,12 @@ export interface SharedStore {
   upsertStripeCustomer(userId: string, customerId: string | null, trialUsed: boolean, updatedAt: number): Promise<void>
   /** Looks up the Calendaby user id for a Stripe customer id. */
   userByStripeCustomer(customerId: string): Promise<string | undefined>
+  /** Saves a user's Google OAuth refresh token for Gmail/Calendar access (e.g. from native PKCE). */
+  saveGoogleToken(userId: string, token: { refreshToken: string; scopes: string; email: string }): Promise<void>
+  /** Returns the stored Google OAuth refresh token for a user, if any. */
+  getGoogleToken(userId: string): Promise<{ refreshToken: string; scopes: string; email: string } | undefined>
+  /** Deletes any stored Google OAuth refresh token for a user. */
+  deleteGoogleToken(userId: string): Promise<void>
 }
 
 const INVITE_TTL_MS = 48 * 3_600_000
@@ -163,11 +169,18 @@ const UPSERT_STRIPE_CUSTOMER_SQL = `INSERT INTO stripe_customer (user_id, custom
   ON CONFLICT (user_id) DO UPDATE SET customer_id = COALESCE(excluded.customer_id, stripe_customer.customer_id),
     trial_used = MAX(stripe_customer.trial_used, excluded.trial_used), updated_at = excluded.updated_at`
 const USER_BY_STRIPE_CUSTOMER_SQL = 'SELECT user_id FROM stripe_customer WHERE customer_id = ?'
+const UPSERT_GOOGLE_TOKEN_SQL = `INSERT INTO google_token (user_id, refresh_token, scopes, email, updated_at)
+  VALUES (?, ?, ?, ?, ?)
+  ON CONFLICT (user_id) DO UPDATE SET refresh_token = excluded.refresh_token, scopes = excluded.scopes,
+    email = excluded.email, updated_at = excluded.updated_at`
+const GET_GOOGLE_TOKEN_SQL = 'SELECT refresh_token, scopes, email FROM google_token WHERE user_id = ?'
+const DELETE_GOOGLE_TOKEN_SQL = 'DELETE FROM google_token WHERE user_id = ?'
 
 const FORGET_USER_SQL = [
   'DELETE FROM member WHERE user_id = ?',
   'DELETE FROM entitlement WHERE user_id = ?',
   'DELETE FROM stripe_customer WHERE user_id = ?',
+  'DELETE FROM google_token WHERE user_id = ?',
   'DELETE FROM invite WHERE created_by = ?',
   'DELETE FROM failed_try WHERE user_id = ?',
 ]
@@ -263,6 +276,16 @@ const MIGRATIONS: string[][] = [
       user_id TEXT PRIMARY KEY,
       customer_id TEXT UNIQUE,
       trial_used INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    )`,
+  ],
+  [
+    // Per-user Google OAuth refresh token for native (Android/iOS) Gmail and Calendar access.
+    `CREATE TABLE google_token (
+      user_id TEXT PRIMARY KEY,
+      refresh_token TEXT NOT NULL,
+      scopes TEXT NOT NULL,
+      email TEXT NOT NULL DEFAULT '',
       updated_at INTEGER NOT NULL
     )`,
   ],
@@ -617,6 +640,27 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
     async userByStripeCustomer(customerId) {
       const row = (await db.execute({ sql: USER_BY_STRIPE_CUSTOMER_SQL, args: [customerId] })).rows[0]
       return row ? text(row.user_id) : undefined
+    },
+
+    async saveGoogleToken(userId, token) {
+      await db.execute({
+        sql: UPSERT_GOOGLE_TOKEN_SQL,
+        args: [userId, token.refreshToken, token.scopes, token.email, now()],
+      })
+    },
+
+    async getGoogleToken(userId) {
+      const row = (await db.execute({ sql: GET_GOOGLE_TOKEN_SQL, args: [userId] })).rows[0]
+      if (!row) return undefined
+      return {
+        refreshToken: text(row.refresh_token),
+        scopes: text(row.scopes),
+        email: text(row.email),
+      }
+    },
+
+    async deleteGoogleToken(userId) {
+      await db.execute({ sql: DELETE_GOOGLE_TOKEN_SQL, args: [userId] })
     },
   }
 }

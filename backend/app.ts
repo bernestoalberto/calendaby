@@ -8,7 +8,14 @@ import type { Entitlements } from './entitlementTypes.js'
 import type { PlayClient } from './playTypes.js'
 import type { StripeClient } from './stripe.model.js'
 import { openDb, type Db } from './db.js'
-import { GoogleError } from './gmail.js'
+import { googleConnectionStatus, GoogleError } from './gmail.js'
+import {
+  exchangeGoogleAuthCode,
+  GOOGLE_SCOPES,
+  googleOAuthConfigFromEnv,
+  isAllowedRedirectUri,
+} from './googleOAuth.js'
+import type { GoogleOAuthConfig } from './googleOAuth.model.js'
 import { userOperations } from './operations.js'
 import { mountSharing, type Env, type SharedProvider } from './sharing.js'
 
@@ -26,12 +33,24 @@ interface AppOptions {
   stripe?: StripeClient
   /** The clock the subscription routes read. Tests pin it so their expiry dates never go stale. */
   now?: () => number
+  /** Direct Google OAuth config for native PKCE flow. Tests inject this to avoid reading env. */
+  googleOAuth?: GoogleOAuthConfig
+  /** Custom fetch for Google OAuth code exchange in tests. */
+  oauthFetch?: typeof fetch
 }
 
 const ImportInput = z.strictObject({ now: z.string().min(1) })
 const CalendarInput = z.strictObject({ from: z.number().int().nonnegative(), to: z.number().int().positive() })
+const ExchangeGoogleInput = z.strictObject({
+  code: z.string().min(1).max(2048),
+  codeVerifier: z.string().min(43).max(128),
+  redirectUri: z.string().min(1).max(256),
+})
 
-export function createApp(db: Db, { verify, importer, calendar, shared, entitlements, play, stripe, now }: AppOptions = {}) {
+export function createApp(
+  db: Db,
+  { verify, importer, calendar, shared, entitlements, play, stripe, now, googleOAuth, oauthFetch }: AppOptions = {},
+) {
   const app = new Hono<Env>()
   app.use('*', async (c, next) => {
     const auth = await authenticate(c.req.raw, verify)
@@ -75,6 +94,55 @@ export function createApp(db: Db, { verify, importer, calendar, shared, entitlem
       console.error('calendar failed', err)
       return c.json({ error: err instanceof GoogleError ? err.message : 'Could not read Google Calendar' }, 502)
     }
+  })
+  app.post('/googleOAuthConfig', (c) => {
+    const config = googleOAuth ?? googleOAuthConfigFromEnv()
+    return c.json({
+      enabled: Boolean(config),
+      ...(config ? { clientId: config.clientId } : {}),
+      scopes: [...GOOGLE_SCOPES],
+    })
+  })
+  app.post('/googleStatus', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return c.json({ error: 'Sign in required' }, 401)
+    return c.json(await googleConnectionStatus(userId, { shared }))
+  })
+  app.post('/exchangeGoogleCode', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return c.json({ error: 'Sign in required' }, 401)
+    if (!shared) return c.json({ error: 'Sharing is not configured' }, 503)
+    const config = googleOAuth ?? googleOAuthConfigFromEnv()
+    if (!config) return c.json({ error: 'Google OAuth is not configured on the server' }, 503)
+    const input = ExchangeGoogleInput.safeParse(await c.req.json().catch(() => null))
+    if (!input.success || !isAllowedRedirectUri(input.data.redirectUri)) {
+      return c.json({ error: 'Invalid Google OAuth callback' }, 400)
+    }
+    try {
+      const token = await exchangeGoogleAuthCode(config, input.data, oauthFetch)
+      const store = await shared()
+      await store.saveGoogleToken(userId, {
+        refreshToken: token.refreshToken,
+        scopes: token.scopes,
+        email: token.email,
+      })
+      return c.json({
+        connected: true,
+        ...(token.email ? { email: token.email } : {}),
+        scopes: token.scopes.split(/\s+/).filter(Boolean),
+      })
+    } catch (err) {
+      return c.json({ error: err instanceof GoogleError ? err.message : 'Could not connect Google' }, 502)
+    }
+  })
+  app.post('/disconnectGoogle', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return c.json({ error: 'Sign in required' }, 401)
+    if (shared) {
+      const store = await shared()
+      await store.deleteGoogleToken(userId)
+    }
+    return c.json({ disconnected: true })
   })
   if (shared) {
     mountSharing(app, shared, (userId) => db.forgetAppointments(userId))

@@ -70,5 +70,16 @@
 	<string>Calendaby uses the microphone so you can log feeds, sleep and diapers by voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Calendaby transcribes what you say into baby care logs.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.eabonet.calendaby</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.eabonet.calendaby</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

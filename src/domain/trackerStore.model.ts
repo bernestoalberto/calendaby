@@ -57,18 +57,9 @@ export type MeasureTypeOption = {
   readonly hint: string
 }
 
-export interface NewTrackerInput {
-  readonly label: string
-  readonly measure: MeasureType
-  readonly unit?: string
-  readonly icon?: string
-  readonly color?: string
-  readonly quick?: readonly number[]
-  readonly goal?: number | null
-  readonly alertMin?: number | null
-  readonly alertRepeat?: boolean
-  readonly alertVibrate?: AlertVibration
-  readonly alertHaptic?: AlertHaptic
-  readonly alertHapticPattern?: string
-  readonly alertMessage?: string
-}
+type TrackerOptionalInputs = Pick<
+  TrackerDef,
+  'unit' | 'icon' | 'color' | 'quick' | 'goal' | 'alertMin' | 'alertRepeat' | 'alertVibrate' | 'alertHaptic' | 'alertHapticPattern' | 'alertMessage'
+>
+
+export type NewTrackerInput = Pick<TrackerDef, 'label' | 'measure'> & Partial<TrackerOptionalInputs>

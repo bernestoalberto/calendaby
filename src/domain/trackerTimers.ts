@@ -97,16 +97,28 @@ function trackerIdFromKey(key: string): string {
   return idx >= 0 ? key.slice(idx + 1) : key
 }
 
-/** Builds one-off alerts for running tracker timers that have an `alertMin` target (repeating every N min if enabled). */
-export function trackerTimerAlerts(timers: TrackerTimerMap, trackers: readonly TrackerDef[], now: number): NapAlert[] {
+function activeAlertTrackers(timers: TrackerTimerMap, trackers: readonly TrackerDef[]) {
   const byId = new Map(trackers.map((t) => [t.id, t]))
-  const out: NapAlert[] = []
+  const active: { key: string; startedAt: number; tracker: TrackerDef & { alertMin: number }; stepMs: number }[] = []
   for (const [key, entry] of Object.entries(timers)) {
     const tracker = byId.get(trackerIdFromKey(key))
     if (!tracker?.alertMin) continue
-    const stepMs = tracker.alertMin * 60_000
-    const step = tracker.alertRepeat ? Math.floor(Math.max(0, now - entry.startedAt) / stepMs) + 1 : 1
-    const at = entry.startedAt + step * stepMs
+    active.push({
+      key,
+      startedAt: entry.startedAt,
+      tracker: tracker as TrackerDef & { alertMin: number },
+      stepMs: tracker.alertMin * 60_000,
+    })
+  }
+  return active
+}
+
+/** Builds one-off alerts for running tracker timers that have an `alertMin` target (repeating every N min if enabled). */
+export function trackerTimerAlerts(timers: TrackerTimerMap, trackers: readonly TrackerDef[], now: number): NapAlert[] {
+  const out: NapAlert[] = []
+  for (const { key, startedAt, tracker, stepMs } of activeAlertTrackers(timers, trackers)) {
+    const step = tracker.alertRepeat ? Math.floor(Math.max(0, now - startedAt) / stepMs) + 1 : 1
+    const at = startedAt + step * stepMs
     if (at <= now) continue
     const totalMin = step * tracker.alertMin
     const body = tracker.alertMessage.trim() || `${tracker.label} timer reached ${totalMin} minutes.`
@@ -127,13 +139,9 @@ export function dueTrackerTimers(
   trackers: readonly TrackerDef[],
   now: number,
 ): { id: string; key: string; vibrate: AlertVibration; haptic: AlertHaptic; hapticPattern: string }[] {
-  const byId = new Map(trackers.map((t) => [t.id, t]))
   const due: { id: string; key: string; vibrate: AlertVibration; haptic: AlertHaptic; hapticPattern: string }[] = []
-  for (const [key, entry] of Object.entries(timers)) {
-    const tracker = byId.get(trackerIdFromKey(key))
-    if (!tracker?.alertMin) continue
-    const stepMs = tracker.alertMin * 60_000
-    const elapsed = now - entry.startedAt
+  for (const { key, startedAt, tracker, stepMs } of activeAlertTrackers(timers, trackers)) {
+    const elapsed = now - startedAt
     if (elapsed < stepMs) continue
     const step = tracker.alertRepeat ? Math.floor(elapsed / stepMs) : 1
     due.push({

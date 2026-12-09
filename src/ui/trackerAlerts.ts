@@ -70,3 +70,11 @@ export function collectAlertUpdates(
   if (cleanMsg !== t.alertMessage) updates.push(['alertMessage', cleanMsg])
   return { ok: true, updates }
 }
+
+export function applyTrackerUpdates(
+  trackerId: string,
+  updates: readonly [TrackerField, string][],
+  onUpdate: (trackerId: string, field: TrackerField, value: string) => Promise<void>,
+): Promise<void> {
+  return updates.reduce<Promise<void>>((done, [field, value]) => done.then(() => onUpdate(trackerId, field, value)), Promise.resolve())
+}

@@ -11,7 +11,7 @@ import type { TrackerDef } from '../domain/trackerStore.model'
 import type { TrackerField } from '../domain/trackerSync.model'
 import type { DashboardCardsConfigProps } from './dashboardCardsConfig.model'
 import { ChevronDownIcon, ChevronUpIcon } from './icons'
-import { alertDraftDirty, alertSummary, collectAlertUpdates, initialAlertDraft } from './trackerAlerts'
+import { alertDraftDirty, alertSummary, applyTrackerUpdates, collectAlertUpdates, initialAlertDraft } from './trackerAlerts'
 import { TrackerAlertFields } from './Trackers'
 
 function rowHint(row: TodayCardRow | undefined, featureOn: (f: string) => boolean): string | undefined {
@@ -39,7 +39,7 @@ function DashboardTrackerAlertRow({
       setError(checked.error)
       return
     }
-    await checked.updates.reduce<Promise<void>>((done, [field, value]) => done.then(() => onUpdate(t.id, field, value)), Promise.resolve())
+    await applyTrackerUpdates(t.id, checked.updates, onUpdate)
     setSaved(true)
   }
 

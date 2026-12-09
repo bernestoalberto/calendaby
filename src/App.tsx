@@ -7,6 +7,7 @@ import { routeOfflineAgent } from './agents/semanticRouter'
 import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset, toAgentTrackers } from './agents/remote'
 import { openDriver } from './db/open'
 import { deleteMyData } from './deleteMyData'
+import { watchNativeGoogleOAuth } from './googleConnect'
 import { exportBackupFile, parseBackupJson } from './domain/backup'
 import type { BackupImportResult } from './domain/backup.model'
 import type { Appointment } from './domain/appointments'
@@ -295,6 +296,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [calEvents, setCalEvents] = useState<CalendarEvent[]>([])
   const [calBusy, setCalBusy] = useState(false)
   const [calError, setCalError] = useState<string>()
+  const [googleConnected, setGoogleConnected] = useState(false)
+  const isGoogleConnected = Boolean(account.hasGmail || googleConnected)
+  const canUseCalendar = Boolean(account.signedIn || account.householdReady)
   /** Appointment ids this phone has already shown, so only new email finds trigger a notification. */
   const seenAppointments = useRef<Set<string>>(undefined)
   const lastGmailCheck = useRef(0)
@@ -576,20 +580,56 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     }
   }
 
+  async function connectGmail() {
+    if (!account.connectGoogle) return
+    setCalBusy(true)
+    setCalError(undefined)
+    try {
+      await account.connectGoogle()
+    } catch (err) {
+      setCalError(err instanceof Error ? err.message : 'Could not connect Gmail.')
+    } finally {
+      setCalBusy(false)
+    }
+  }
+
   async function decide(id: string, status: 'confirmed' | 'dismissed') {
     await callBackend('setAppointmentStatus', { id, status }).catch(() => undefined)
     await loadCalendar()
   }
 
   useEffect(() => {
-    if (!alertSettingsLoaded) return
-    if (account.signedIn && tab === 'calendar') void loadCalendar()
-    else if (account.signedIn) void callBackend<Appointment[]>('listAppointments', {}).then(
+    if (!canUseCalendar) return
+    void callBackend<{ connected: boolean }>('googleStatus', {})
+      .then((res) => {
+        if (res.connected) setGoogleConnected(true)
+      })
+      .catch(() => undefined)
+  }, [canUseCalendar])
+
+  useEffect(() => {
+    return watchNativeGoogleOAuth(
+      (res) => {
+        setGoogleConnected(res.connected)
+        setCalError(undefined)
+        if (res.connected) void syncGmail()
+      },
+      (err) => {
+        setCalError(err instanceof Error ? err.message : 'Could not connect Gmail.')
+      },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!alertSettingsLoaded || !canUseCalendar) return
+    if (isGoogleConnected && tab === 'calendar') void loadCalendar()
+    else void callBackend<Appointment[]>('listAppointments', {}).then(
       (list) => receiveAppointments(list, true),
       () => undefined,
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account.signedIn, tab, alertSettingsLoaded])
+  }, [canUseCalendar, isGoogleConnected, tab, alertSettingsLoaded])
 
   /** Reads Gmail without a tap: when the app opens or returns to the front, at most every 30 minutes. */
   async function checkGmailQuietly() {
@@ -609,13 +649,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   })
 
   useEffect(() => {
-    if (!alertSettingsLoaded || !account.signedIn || !on('calendar')) return
+    if (!alertSettingsLoaded || !canUseCalendar || !isGoogleConnected || !on('calendar')) return
     const go = () => void quietCheck.current()
     go()
     const onVisible = () => document.visibilityState === 'visible' && go()
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [alertSettingsLoaded, account.signedIn, on])
+  }, [alertSettingsLoaded, canUseCalendar, isGoogleConnected, on])
 
   /**
    * Asks the assistant for new insight cards when something about the baby changed (a measurement, a milestone answer, a
@@ -1543,13 +1583,15 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         )}
         {tab === 'calendar' && on('calendar') && (
           <Calendar
-            signedIn={account.signedIn === true}
+            signedIn={canUseCalendar}
             now={now}
             agenda={agenda}
             pending={pending}
             prep={prep}
             busy={calBusy}
             error={calError}
+            googleConnected={isGoogleConnected}
+            onConnectGoogle={account.connectGoogle ? () => void connectGmail() : undefined}
             onSync={() => void syncGmail()}
             onDecide={(id, status) => void decide(id, status)}
           />

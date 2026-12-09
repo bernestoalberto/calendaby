@@ -8,6 +8,7 @@ import App from './App.tsx'
 import { setAgentTokenSource } from './agents/remote.ts'
 import { analyticsAvailable } from './analytics.ts'
 import { getOrCreateDeviceToken } from './deviceToken.ts'
+import { startNativeGoogleOAuth } from './googleConnect.ts'
 import { isAndroidNative } from './platform.ts'
 import { AccountContext, clerkPublishableKey } from './ui/accountContext.ts'
 import { AuthGate } from './ui/AuthGate.tsx'
@@ -40,7 +41,7 @@ function renderRoot() {
   }
   if (androidDeviceAuth) {
     return (
-      <AccountContext value={{ householdReady: true }}>
+      <AccountContext value={{ householdReady: true, connectGoogle: startNativeGoogleOAuth }}>
         <App />
       </AccountContext>
     )
