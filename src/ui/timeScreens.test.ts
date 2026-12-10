@@ -51,6 +51,7 @@ describe('the Log screen', () => {
     pump: 'Pumping',
     growth: 'Weight (lb)',
     vaccine: 'Vaccine given',
+    solids: 'What did they try',
   }
 
   it('shows the fields of each tab, with Save off until there is something to save', () => {

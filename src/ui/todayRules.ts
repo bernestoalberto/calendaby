@@ -93,6 +93,7 @@ const ALWAYS = () => true
 const HAS_CONTENT: Record<CardId, (p: TodayProps) => boolean> = {
   sayIt: ALWAYS,
   logGap: (p) => Boolean(p.logGap),
+  solidsTip: (p) => Boolean(p.solidsTip),
   addWidget: (p) => Boolean(p.widgetPrompt),
   feed: ALWAYS,
   diaper: ALWAYS,

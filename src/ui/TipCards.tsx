@@ -2,7 +2,7 @@ import { logGapText } from '../domain/notifications'
 import { Badge } from './controls'
 import { BulbIcon, NoteIcon, ShareIcon } from './icons'
 import { useSection } from './themeContext'
-import type { HandoffCardProps, LogGapCardProps } from './today.model'
+import type { HandoffCardProps, LogGapCardProps, SolidsTipCardProps } from './today.model'
 import { TodayCard } from './TodayCard'
 
 export function LogGapCard({ baby, gap, now, onQuick }: Readonly<LogGapCardProps>) {
@@ -23,6 +23,24 @@ export function LogGapCard({ baby, gap, now, onQuick }: Readonly<LogGapCardProps
       ]}
     >
       <p className="muted">{body}</p>
+    </TodayCard>
+  )
+}
+
+const SOLIDS_TIP_TITLE = 'Solids are coming up'
+const SOLIDS_TIP_BODY = 'When you offer a first taste, log what they tried on the Solids tab.'
+
+export function SolidsTipCard({ baby, tip, onQuick }: Readonly<SolidsTipCardProps>) {
+  return (
+    <TodayCard
+      className="tip"
+      tone="lilac"
+      icon={<BulbIcon />}
+      title={SOLIDS_TIP_TITLE}
+      badge={<Badge>Tip</Badge>}
+      actions={[{ label: `Log ${baby || 'baby'}'s first taste`, onClick: () => onQuick('solids') }]}
+    >
+      <p className="muted">{tip.advice ?? SOLIDS_TIP_BODY}</p>
     </TodayCard>
   )
 }

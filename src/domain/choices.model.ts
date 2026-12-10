@@ -70,3 +70,11 @@ export interface UiChoice {
 
 /** Whether a feature switch is on; used to filter choices by their `features`. */
 export type FeatureOn = (feature: string) => boolean
+
+/** A seeded label renamed by a later seed. Applied only while the stored label is still `from`, so a parent's own label stays. */
+export interface UiChoiceLabelRename {
+  grp: ChoiceGroup
+  value: string
+  from: string
+  to: string
+}

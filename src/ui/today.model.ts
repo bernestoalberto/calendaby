@@ -19,7 +19,7 @@ import type { Checkup } from '../knowledge/checkups'
 import type { SpeechControl } from './speech.model'
 import type { Unit } from './time'
 
-type QuickKind = 'feed' | 'breast' | 'diaper' | 'med' | 'activity' | 'note'
+type QuickKind = 'feed' | 'breast' | 'diaper' | 'med' | 'activity' | 'note' | 'solids'
 
 export interface TodayProps {
   on: (feature: string) => boolean
@@ -47,12 +47,16 @@ export interface TodayProps {
   outlook: Outlook
   /** Set when nothing was logged for longer than the parent's reminder allows. */
   logGap?: LogGap
+  /** Set from 4 to under 7 months (SQLite settings) until solids are first logged. */
+  solidsTip?: SolidsTip
   checkup?: Checkup & { around: number }
   /** Set while the home-screen widget is not placed and the offer was not dismissed (Android only). */
   widgetPrompt?: boolean
   canPinWidget?: boolean
   onDismissWidgetPrompt?: () => void
   lastFeed?: BabyEvent
+  /** Milk of the latest feed that names one (solids skipped); the default for the one-tap bottle chips. */
+  lastMilk?: 'formula' | 'breastmilk'
   lastDiaper?: BabyEvent
   lastMed?: BabyEvent
   lastActivity?: BabyEvent
@@ -102,6 +106,11 @@ export interface TodayProps {
 
 export type SayItProps = Pick<TodayProps, 'text' | 'onText' | 'onSubmitText' | 'onAssistantText' | 'speech'>
 export type LogGapCardProps = Pick<TodayProps, 'baby' | 'now' | 'onQuick'> & { gap: LogGap }
+/** The age advice to show on the solids tip, when there is any. */
+interface SolidsTip {
+  readonly advice?: string
+}
+export type SolidsTipCardProps = Pick<TodayProps, 'baby' | 'onQuick'> & { tip: SolidsTip }
 export type NapCardProps = Pick<TodayProps, 'baby' | 'forecast' | 'napDropped' | 'now' | 'onToggleSleep'>
 export type SleepIssuesProps = Pick<TodayProps, 'sleepIssues' | 'onReviewSleep'>
 export type GrowthCardProps = Pick<TodayProps, 'growth' | 'onGrowth'>

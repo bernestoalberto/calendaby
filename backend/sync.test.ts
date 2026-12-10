@@ -264,6 +264,22 @@ describe('two phones, two accounts, one household', () => {
     expect(mom.list()).toHaveLength(2)
   })
 
+  it('carries the visit link on a note to the other phone, and through an edit', async () => {
+    const mom = await phone()
+    const dad = await phone()
+    await join(callAs('tok_mom'), callAs('tok_dad'), 'Dad')
+    const visit = { appointmentId: 'appt-1', title: 'Checkup' }
+    const saved = await mom.append({ kind: 'note', at: 1_000_000, note: 'all good', visit }, 'Mom')
+    await syncOnce(mom, callAs('tok_mom'))
+    await syncOnce(dad, callAs('tok_dad'))
+    expect(dad.list()[0]).toMatchObject({ kind: 'note', visit })
+
+    await dad.update(saved.id, { kind: 'note', at: 1_000_000, note: 'all good, next in 2 months', visit })
+    await syncOnce(dad, callAs('tok_dad'))
+    await syncOnce(mom, callAs('tok_mom'))
+    expect(mom.list()[0]).toMatchObject({ note: 'all good, next in 2 months', visit })
+  })
+
   it('pulls a long history in pages', async () => {
     const mom = await phone()
     const dad = await phone()

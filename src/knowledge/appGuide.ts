@@ -29,7 +29,8 @@ const APP_GUIDE: readonly AppGuideEntry[] = [
     where: 'Top bar > + (Log button)',
     steps: [
       'Tap the "+" button in the top-right bar to open the full Log screen.',
-      'Pick a tab (Bottle, Breast, Diaper, Sleep, Meds & Health, Tummy & Play, Pump, Growth, Vaccines, Note).',
+      'Pick a tab (Bottle, Breast, Solids, Diaper, Sleep, Meds & Health, Tummy & Play, Pump, Growth, Vaccines, Note).',
+      'Solids: type what the baby tried. Before 6 months the tab shows the CDC advice as a note (never blocks Save); after that, tap "Head is steady" once head control is there. From 4 to under 7 months, Today shows a solids tip until the first solids entry. Solids do not move the next-feed forecast.',
       'Bottle, Pump, Medicine, and Activity pre-fill your usual milk type, amounts, and durations from recent logs.',
       'Use the Time field at the bottom of the form (or "Another day") to backdate an entry; tap Undo in the toast if you make a mistake.',
     ],
@@ -57,12 +58,13 @@ const APP_GUIDE: readonly AppGuideEntry[] = [
   },
   {
     topic: 'calendar',
-    title: 'Doctor visits & Calendar',
-    where: 'Bottom bar > Calendar',
+    title: 'Doctor visits & Appointments',
+    where: 'Bottom bar > Visits',
     steps: [
       'Tap "Sync Gmail" to scan for appointment emails as proposals, then Confirm or Dismiss each one.',
       'Confirmed visits appear in the two-week agenda and flag overlaps with predicted naps or feeds.',
       'Open a visit to see "What to expect" (checkup details, recorded vaccines, and leave-by time).',
+      'Visit notes: tap "Add note" in the Visit notes card (or Add note on a visit to link it), type or tap the mic to say it, then Save note. Tap Edit on a note to change it. Notes are shared with your co-parent. A note goes to the AI only when you tap "Suggest reminders" on it (signed in, with a subscription); each suggestion becomes a reminder only when you tap "Add reminder", and reminders stay on this phone.',
     ],
   },
   {

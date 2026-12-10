@@ -8,7 +8,7 @@ import { ConfiguredLastCard } from './LastCards'
 import { NapCard } from './NapCard'
 import { Rearrange } from './Rearrange'
 import { SayItCard } from './SayItCard'
-import { HandoffCard, LogGapCard } from './TipCards'
+import { HandoffCard, LogGapCard, SolidsTipCard } from './TipCards'
 import { LAST_CARD_KEYS, type TodayProps } from './today.model'
 import { visibleCards } from './todayRules'
 import { TotalsCard } from './TotalsCard'
@@ -23,6 +23,7 @@ const LAST_CARDS = Object.fromEntries(
 const CARDS: Record<CardId, (p: TodayProps) => ReactNode> = {
   sayIt: (p) => <SayItCard {...p} />,
   logGap: (p) => p.logGap && <LogGapCard {...p} gap={p.logGap} />,
+  solidsTip: (p) => p.solidsTip && <SolidsTipCard {...p} tip={p.solidsTip} />,
   addWidget: (p) => p.onDismissWidgetPrompt && <AddWidget canPin={Boolean(p.canPinWidget)} onDismiss={p.onDismissWidgetPrompt} />,
   ...LAST_CARDS,
   nap: (p) => <NapCard {...p} />,

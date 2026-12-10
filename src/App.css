@@ -1189,6 +1189,14 @@ ul.mini-tiles {
   margin: 0;
   padding: 0;
   list-style-type: '';
+  /* Growth tiles stack three or four text lines, so each column may shrink to the card width. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+}
+
+ul.growth-history {
+  margin-block: 12px 0;
+  padding: 0;
+  list-style-type: '';
 }
 
 .mini-tiles > :is(div, li) {
@@ -1199,6 +1207,14 @@ ul.mini-tiles {
   border: 1px solid var(--card-line);
   border-radius: 16px;
   background: var(--surface-low);
+}
+
+ul.mini-tiles > li {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .mini-tiles > :is(div, li) > span:last-child {
@@ -2123,7 +2139,8 @@ button.insight-row {
   z-index: 20;
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  /* minmax(0, 1fr): tabs share the width equally, even when a label is wider than its share at large text. */
+  grid-auto-columns: minmax(0, 1fr);
   align-items: end;
   max-width: 560px;
   margin: 0 auto;
@@ -2137,7 +2154,14 @@ button.insight-row {
   display: grid;
   justify-items: center;
   gap: 2px;
+  min-width: 0;
   padding: 6px 0;
+  /*
+   * A long label (Appointments at large text) wraps onto a second line, mid-word if it must, instead of clipping.
+   * `anywhere`, not `break-word`: the centred label is a grid item sized to its min-content, which only `anywhere` lowers.
+   */
+  overflow-wrap: anywhere;
+  text-align: center;
   border: 0;
   background: none;
   color: var(--text-2);

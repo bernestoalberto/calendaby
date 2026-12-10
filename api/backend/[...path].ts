@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { gmailImporter } from '../../agent/appointments.js'
+import { followUpSuggesterFromEnv } from '../../agent/followUps.js'
 import { createApp, sharedDb } from '../../backend/app.js'
 import { verifyHumanRequest } from '../../backend/botid.js'
 import { userCalendar } from '../../backend/calendar.js'
@@ -29,7 +30,7 @@ function handler() {
   const stripeConfig = stripeConfigFromEnv()
   const stripe = stripeConfig && stripeClient(stripeConfig)
   const entitlements = !paywallDisabled() && (play || stripe) ? entitlementsFrom(sharedStore) : undefined
-  root.route('/api/backend', createApp(sharedDb(), { importer: gmailImporter, calendar: userCalendar, shared: sharedStore, entitlements, play, stripe }))
+  root.route('/api/backend', createApp(sharedDb(), { importer: gmailImporter, suggester: followUpSuggesterFromEnv(), calendar: userCalendar, shared: sharedStore, entitlements, play, stripe }))
   return root
 }
 

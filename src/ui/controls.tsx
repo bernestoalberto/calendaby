@@ -40,7 +40,7 @@ export function Sheet(props: Readonly<{ title: string; onClose: () => void; foot
 }
 
 export function Segmented<T extends string>(props: Readonly<{
-  options: { label: ReactNode; value: T }[]
+  options: { label: ReactNode; value: T; tour?: string }[]
   value: T
   onChange: (v: T) => void
   variant?: 'pills' | 'track' | 'mini'
@@ -54,6 +54,7 @@ export function Segmented<T extends string>(props: Readonly<{
           type="button"
           role="tab"
           aria-selected={o.value === props.value}
+          data-tour={o.tour}
           onClick={() => props.onChange(o.value)}
         >
           {o.label}

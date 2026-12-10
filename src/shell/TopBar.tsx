@@ -11,7 +11,7 @@ const PAGE_NAMES: Record<Tab, string> = {
   analytics: 'Analytics',
   growth: 'Growth & milestones',
   vaccines: 'Vaccines',
-  calendar: 'Calendar',
+  calendar: 'Appointments',
   agent: 'Agent',
   profile: 'Profile',
 }

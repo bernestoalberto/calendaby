@@ -12,24 +12,24 @@ const SAVED_ORDER = ['handoff', 'sleep', 'med', 'feed', 'nap', 'diaper']
 const MOVED_ORDER = ['handoff', 'sleep', 'nap', 'med', 'feed', 'diaper']
 
 const EXPECTED_ORDER = [
-  'sayIt', 'logGap', 'addWidget', 'feed', 'diaper', 'sleep', 'med', 'nap', 'activity',
+  'sayIt', 'logGap', 'addWidget', 'solidsTip', 'feed', 'diaper', 'sleep', 'med', 'nap', 'activity',
   'trackers', 'insights', 'sleepIssues', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff',
 ]
 
 describe('today cards table', () => {
-  it('gives a fresh phone the 17 cards in order', async () => {
+  it('gives a fresh phone the 18 cards in order', async () => {
     const store = await SqliteEventStore.open(new NodeSqlDriver())
     const cards = store.todayCards()
     expect(cards.map((c) => c.id)).toEqual(EXPECTED_ORDER)
     expect(cards[0]).toEqual({ id: 'sayIt', label: 'Say-it box', sort: 10, size: 'full', features: ['freeText'], enabled: true })
-    expect(cards[3]).toMatchObject({ id: 'feed', size: 'half', features: [] })
+    expect(cards[4]).toMatchObject({ id: 'feed', size: 'half', features: [] })
     expect(cards.find((c) => c.id === 'growth')?.features).toEqual(['growth', 'milestones'])
   })
 
   it('adds the cards to a phone on schema 17', async () => {
     const driver = new NodeSqlDriver()
     await SqliteEventStore.open(driver)
-    driver.db.exec("DROP TABLE today_card; DELETE FROM seed_applied WHERE id IN ('todayCards-v1', 'todayCards-v2', 'todayCards-v3', 'todayCards-v4'); PRAGMA user_version = 17")
+    driver.db.exec("DROP TABLE today_card; DELETE FROM seed_applied WHERE id IN ('todayCards-v1', 'todayCards-v2', 'todayCards-v3', 'todayCards-v4', 'todayCards-v7'); PRAGMA user_version = 17")
     const store = await SqliteEventStore.open(driver)
     expect(store.todayCards().map((c) => c.id)).toEqual(EXPECTED_ORDER)
   })
@@ -53,7 +53,7 @@ describe('today cards table', () => {
     const ids = (await SqliteEventStore.open(driver)).todayCards().map((c) => c.id)
     expect(ids).not.toContain('bogus')
     expect(ids).not.toContain('nap')
-    expect(ids).toHaveLength(16)
+    expect(ids).toHaveLength(17)
   })
 
   it('plants, across all seeds, exactly one row per card id and no others', async () => {

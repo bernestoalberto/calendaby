@@ -39,10 +39,18 @@ const MedEvent = z.object({
   doseMl: z.number().positive().max(50).optional(),
 })
 
+/** Links a note to a doctor visit. Its text stays out of the handoff and goes to the AI only when the parent taps "Suggest reminders" on it. */
+const VisitLink = z.object({
+  appointmentId: z.string().min(1).optional(),
+  title: z.string().min(1).optional(),
+})
+
+/** No length limit on `note`: visit notes can be long. */
 const NoteEvent = z.object({
   ...base,
   kind: z.literal('note'),
   note: z.string().min(1),
+  visit: VisitLink.optional(),
 })
 
 /** Tummy time, bath, play. `type` is an id from the `activity_types` table, so new ones need no code. */

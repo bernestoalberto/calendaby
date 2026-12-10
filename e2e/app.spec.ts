@@ -27,7 +27,7 @@ for (const screen of ['Today', 'Timeline', 'Analytics', 'Agent']) {
 test('Log opens from the top bar plus button, not the bottom bar', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: 'Main' })
   await expect(nav.getByRole('button', { name: 'Log', exact: true })).toHaveCount(0)
-  await expect(nav.getByRole('button')).toHaveText(['Today', 'Timeline', 'Activity', 'Calendar', 'Agent'])
+  await expect(nav.getByRole('button')).toHaveText(['Today', 'Timeline', 'Activity', 'Visits', 'Agent'])
   const plus = page.getByRole('banner').getByRole('button', { name: 'Log', exact: true })
   await expect(plus).not.toHaveAttribute('aria-current', 'page')
   const box = await plus.boundingBox()

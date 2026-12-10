@@ -3,6 +3,7 @@ import { SpeechRecognition as NativeSpeech } from '@capgo/capacitor-speech-recog
 import { useEffect, useRef, useState } from 'react'
 import { cleanSpoken } from './domain/spoken'
 import { speechProblem } from './speechErrors'
+import { createSpeechGate } from './speechGate'
 
 // The Web Speech API is not in the TS DOM lib; type only what we use.
 interface Recognition {
@@ -23,11 +24,18 @@ function getCtor(): RecognitionCtor | undefined {
 
 const native = Capacitor.isNativePlatform()
 
+function stopRecognizer(rec: Recognition | null) {
+  if (native) void NativeSpeech.stop().catch(() => undefined)
+  else rec?.stop()
+}
+
 /** Voice capture: the Web Speech API in the PWA, the device recognizer in the Android and iOS shells (WebView has none). */
 export function useSpeech(onText: (text: string) => void, onProblem?: (message: string) => void) {
   const [listening, setListening] = useState(false)
   const [nativeReady, setNativeReady] = useState(false)
   const rec = useRef<Recognition | null>(null)
+  /** Stop still delivers the final result; cancel drops one that arrives late. */
+  const [gate] = useState(createSpeechGate)
   const onTextRef = useRef(onText)
   const onProblemRef = useRef(onProblem)
   useEffect(() => {
@@ -55,7 +63,7 @@ export function useSpeech(onText: (text: string) => void, onProblem?: (message: 
     try {
       const { matches } = await NativeSpeech.start({ language: navigator.language || 'en-US', partialResults: false, popup: false })
       const heard = cleanSpoken(matches?.[0] ?? '')
-      if (heard) onTextRef.current(heard)
+      if (heard && gate.accepts()) onTextRef.current(heard)
     } catch {
       onProblemRef.current?.("Couldn't hear that. Try again.")
     } finally {
@@ -64,6 +72,7 @@ export function useSpeech(onText: (text: string) => void, onProblem?: (message: 
   }
 
   function start() {
+    gate.start()
     if (native) {
       void startNative()
       return
@@ -74,7 +83,7 @@ export function useSpeech(onText: (text: string) => void, onProblem?: (message: 
     r.interimResults = false
     r.onresult = (e) => {
       const heard = cleanSpoken(Array.from(e.results).map((res) => res[0].transcript).join(' '))
-      if (heard) onTextRef.current(heard)
+      if (heard && gate.accepts()) onTextRef.current(heard)
     }
     r.onerror = (e) => {
       const message = speechProblem(e.error)
@@ -95,10 +104,28 @@ export function useSpeech(onText: (text: string) => void, onProblem?: (message: 
     }
   }
 
+  /** Finishes listening; the final result is still delivered. */
   function stop() {
-    if (native) void NativeSpeech.stop().catch(() => undefined)
-    else rec.current?.stop()
+    gate.stop()
+    stopRecognizer(rec.current)
   }
 
-  return { supported: native ? nativeReady : Boolean(Ctor), listening, start, stop }
+  /** Stops listening and discards any result still on its way. */
+  function cancel() {
+    if (!gate.accepts()) return
+    gate.cancel()
+    stopRecognizer(rec.current)
+  }
+
+  // Leaving the screen stops listening and drops a late result.
+  useEffect(
+    () => () => {
+      if (!gate.accepts()) return
+      gate.cancel()
+      stopRecognizer(rec.current)
+    },
+    [gate],
+  )
+
+  return { supported: native ? nativeReady : Boolean(Ctor), listening, start, stop, cancel }
 }

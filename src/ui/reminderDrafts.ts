@@ -1,6 +1,11 @@
 import type { Reminder } from '../domain/reminders.model'
 import type { ReminderDraft } from '../state/reminders.model'
-import type { ReminderForm, WeekdayOption } from './reminderDrafts.model'
+import type { ReminderForm, ReminderRingState, WeekdayOption } from './reminderDrafts.model'
+
+/** Why a saved reminder would stay silent, as lines to show next to it; empty when it can ring. */
+export function reminderWarnings({ masterOn, accessDenied }: ReminderRingState): string[] {
+  return [...(accessDenied ? [DENIED_MESSAGE] : []), ...(masterOn ? [] : [MASTER_OFF_MESSAGE])]
+}
 
 /** Weekdays numbered like java.util.Calendar.DAY_OF_WEEK: 1 = Sunday .. 7 = Saturday. */
 export const WEEKDAYS: readonly WeekdayOption[] = [
@@ -12,6 +17,8 @@ export const WEEKDAYS: readonly WeekdayOption[] = [
   { day: 6, label: 'Fri' },
   { day: 7, label: 'Sat' },
 ]
+export const DENIED_MESSAGE = 'Allow notifications in your device or browser settings to turn this on.'
+export const MASTER_OFF_MESSAGE = 'Your reminders ring only when Smart Reminders is on.'
 const DEFAULT_TIME = '09:00'
 const DAILY_SUMMARY = 'Every day'
 const ONCE_PREFIX = 'Once on '

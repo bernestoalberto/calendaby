@@ -4,7 +4,7 @@ import { parseLog } from './agents/capture'
 import { mainProps } from './ui/focusMain'
 import { buildHandoff, handoffText } from './agents/handoff'
 import { routeOfflineAgent } from './agents/semanticRouter'
-import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset, toAgentTrackers } from './agents/remote'
+import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset, requestFollowUps, toAgentTrackers } from './agents/remote'
 import { openDriver } from './db/open'
 import { deleteMyData } from './deleteMyData'
 import { watchNativeGoogleOAuth } from './googleConnect'
@@ -89,7 +89,10 @@ import { eventTitle } from './ui/kinds'
 import type { GrowthRef, Sex } from './domain/growthReference'
 import { bodyUnits, growthTiles } from './domain/growth'
 import { vaccineProblem, type VaccineType } from './domain/vaccines'
-import { vaccineReport, vaccineWithoutDetails, withoutVaccineDetails } from './domain/vaccineReport'
+import { vaccineReport, vaccineWithoutDetails } from './domain/vaccineReport'
+import { forAgent } from './domain/visitNotes'
+import { listVisitNotes } from './ui/visitNoteDraft'
+import type { NoteDraftEvent } from './ui/visitNoteDraft.model'
 import { Growth } from './ui/Growth'
 import { Vaccines } from './ui/Vaccines'
 import { InsightCards } from './ui/InsightCards'
@@ -97,6 +100,15 @@ import { insightSignature } from './domain/insights'
 import type { StoredInsight } from './domain/store'
 import { Milestones } from './ui/Milestones'
 import { milestoneReport, wholeMonths, type MilestoneState } from './domain/milestones'
+import {
+  HEAD_CONTROL_MILESTONE_ID,
+  hasHeadControl,
+  lastMilk,
+  lastMilkFeedMethod,
+  parseSolidsConfig,
+  solidsAdvice,
+  solidsTipShown,
+} from './domain/solids'
 import type { Milestone } from './knowledge/milestones'
 import type { RedFlag } from './knowledge/red-flags.model'
 import type { LogTab } from './ui/Logger'
@@ -199,6 +211,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [caregiver, setCaregiver] = useState(() => store.setting('caregiver') ?? account.name ?? store.setting('caregiverFallback') ?? '')
   const [caregiverPhoto, setCaregiverPhoto] = useState(() => store.setting('caregiverPhoto') ?? '')
   const [baby, setBaby] = useState(() => store.setting('baby') ?? '')
+  const [solidsConfig] = useState(() => parseSolidsConfig((key) => store.setting(key)))
   const [babyPhoto, setBabyPhoto] = useState(() => store.setting('babyPhoto') ?? '')
   const [childrenRaw, setChildrenRaw] = useState(() => store.setting('children'))
   const [activeChildId, setActiveChildId] = useState(() => store.setting('activeChildId') ?? DEFAULT_CHILD_ID)
@@ -434,6 +447,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const curTummyGoal = numberSetting(activeChild.tummyGoal, DEFAULT_SETTINGS.tummyGoal, 0)
   const curPhoto = activeChild.photo
   const childEvents = useMemo(() => eventsForChild(events, activeChild.id), [events, activeChild.id])
+  const visitNotes = useMemo(() => listVisitNotes(childEvents), [childEvents])
+  const reminderRing = useMemo(() => ({ masterOn: reminders, accessDenied: notifAccess === 'denied' }), [reminders, notifAccess])
 
   const schedule = useMemo(
     () => parseSchedule({ dayStart: curDayStart, nightStart: curNightStart, wakeWindows: curWakeWindows, napLength: curNapLength }),
@@ -639,7 +654,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       await callBackend('importAppointments', { now: isoWithOffset(new Date(nowMs())) })
       receiveAppointments(await callBackend<Appointment[]>('listAppointments', {}), tab !== 'calendar')
     } catch (err) {
-      // Not worth interrupting anyone: the Sync Gmail button on the Calendar tab shows the same error when it matters.
+      // Not worth interrupting anyone: the Sync Gmail button on the Visits tab shows the same error when it matters.
       console.warn('Gmail check failed', err)
     }
   }
@@ -689,7 +704,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         birth: curBirth || undefined,
         sex: curSex,
         schedule: { dayStart: curDayStart || undefined, nightStart: curNightStart || undefined, wakeWindows: curWakeWindows, napLength: curNapLength },
-        events: childEvents.map(withoutVaccineDetails).slice(-500),
+        events: forAgent(childEvents),
         measures: childEvents.filter((e) => e.kind === 'measure').slice(-200),
         marks: childEvents.filter((e) => e.kind === 'milestone').slice(-400),
         trackers: toAgentTrackers(trackers),
@@ -959,6 +974,15 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     return undefined
   }
 
+  /** Visit notes are ordinary note events, so they sync and edit like any entry. */
+  async function saveVisitNote(draft: NoteDraftEvent, id?: string): Promise<string | undefined> {
+    if (id) return saveEdit([{ id, draft }])
+    const { added, problems } = await logAll([draft])
+    if (added.length === 0) return problems[0] ?? "Couldn't save the note"
+    setToast({ text: 'Note saved' })
+    return undefined
+  }
+
   async function remove(list: BabyEvent[]) {
     await inOrder(list, (e) => store.remove(e.id))
     refresh()
@@ -1020,7 +1044,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         measures: childEvents.filter((e) => e.kind === 'measure').slice(-200),
         // Only the vaccine, dose and date leave the phone: where it was given, the lot number and notes stay on it.
         vaccines: childEvents.filter((e) => e.kind === 'vaccine').map(vaccineWithoutDetails).slice(-200),
-        events: childEvents.map(withoutVaccineDetails).slice(-500),
+        // Visit notes never leave the phone for the assistant.
+        events: forAgent(childEvents),
         trackers: toAgentTrackers(trackers),
       })
       const { added } = await logAll(res.drafts)
@@ -1320,12 +1345,15 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.setSetting('tummyGoal', String(minutes)).then(sync.soon)
   }
 
+  const babyMonths = wholeMonths(curBirth || undefined, now)
+  const currentSolidsAdvice = solidsAdvice(babyMonths, hasHeadControl(childEvents), solidsConfig)
+
   function openLog(t: LogTab) {
     setLogTab(t)
     setTab('log')
   }
 
-  const lastFeedMethod = childEvents.findLast((e): e is Extract<BabyEvent, { kind: 'feed' }> => e.kind === 'feed')?.method
+  const lastFeedMethod = lastMilkFeedMethod(childEvents)
 
   function handleWidgetAction(action: WidgetAction) {
     setEditing(null)
@@ -1410,8 +1438,10 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             napDropped={napDropped}
             outlook={view}
             logGap={on('logNudge') && isOverdue(quiet, now, schedule) ? quiet : undefined}
+            solidsTip={solidsTipShown(babyMonths, childEvents, solidsConfig) ? { advice: currentSolidsAdvice?.text } : undefined}
             checkup={checkup && { ...checkup, around: new Date(`${curBirth}T00:00`).getTime() + checkup.at * 7 * 86_400_000 }}
             lastFeed={lastOf('feed')}
+            lastMilk={lastMilk(childEvents)}
             lastDiaper={lastOf('diaper')}
             lastMed={lastOf('med')}
             lastActivity={lastOf('activity')}
@@ -1490,6 +1520,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onTimer={changeTimer}
             onSave={(drafts) => void quickLog(...drafts)}
             onToggleSleep={toggleSleep}
+            solidsAdvice={currentSolidsAdvice}
+            onHeadSteady={() => {
+              const head = milestones.find((m) => m.id === HEAD_CONTROL_MILESTONE_ID)
+              if (head) void markMilestone(head, 'yes')
+            }}
           />
         )}
         {tab === 'timeline' && on('timeline') && (
@@ -1594,6 +1629,12 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onConnectGoogle={account.connectGoogle ? () => void connectGmail() : undefined}
             onSync={() => void syncGmail()}
             onDecide={(id, status) => void decide(id, status)}
+            childId={activeChild.id}
+            visitNotes={visitNotes}
+            onSaveVisitNote={saveVisitNote}
+            requestFollowUps={requestFollowUps}
+            onAddReminder={reminderSource.actions.save}
+            reminderRing={reminderRing}
           />
         )}
         {tab === 'agent' && on('agent') && <Agent baby={curBaby} chat={chat} busy={asking} online={online} onSend={(q) => void ask(q)} />}

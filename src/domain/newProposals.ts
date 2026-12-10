@@ -18,5 +18,5 @@ export function proposalAlert(baby: string, found: Appointment[]): { title: stri
       : 'no time found, check the email'
     return { title: 'Found an appointment in your email', body: `${a.title} (${when}). Confirm it so ${baby} gets reminders.` }
   }
-  return { title: `Found ${found.length} appointments in your email`, body: `Open Calendar to confirm them so ${baby} gets reminders.` }
+  return { title: `Found ${found.length} appointments in your email`, body: `Open Visits to confirm them so ${baby} gets reminders.` }
 }

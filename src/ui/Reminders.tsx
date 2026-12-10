@@ -3,13 +3,11 @@ import { REMINDER_SLOTS, REMINDER_TEXT_MAX } from '../domain/reminders'
 import type { SaveCheck } from '../domain/reminders.model'
 import { REMINDER_LIMIT_REACHED } from '../state/reminders'
 import { Sheet } from './controls'
-import { blankForm, draftOf, formOf, isDone, repeatSummary, toggleDay, WEEKDAYS } from './reminderDrafts'
+import { blankForm, draftOf, formOf, isDone, reminderWarnings, repeatSummary, toggleDay, WEEKDAYS } from './reminderDrafts'
 import type { ReminderForm, ReminderRowProps, ReminderSheetProps, RemindersProps, RepeatFieldsProps, RepeatKind } from './reminderDrafts.model'
 
 const TITLE_NEW = 'New reminder'
 const TITLE_EDIT = 'Edit reminder'
-const DENIED_MESSAGE = 'Allow notifications in your device or browser settings to turn this on.'
-const MASTER_OFF_MESSAGE = 'Your reminders ring only when Smart Reminders is on.'
 const ALERTS_HINT = 'Nap and feed alerts are separate: turn them on in the Notifications group of toggles.'
 const DONE_LABEL = 'Done'
 const REPEAT_LABELS: Readonly<Record<RepeatKind, string>> = { once: 'Once', daily: 'Daily', weekdays: 'Weekdays' }
@@ -137,8 +135,11 @@ export function Reminders(props: Readonly<RemindersProps>) {
   return (
     <div className="reminders">
       <h4>Your reminders</h4>
-      {props.accessDenied && <p className="muted">{DENIED_MESSAGE}</p>}
-      {!props.masterOn && <p className="muted">{MASTER_OFF_MESSAGE}</p>}
+      {reminderWarnings(props).map((line) => (
+        <p key={line} className="muted">
+          {line}
+        </p>
+      ))}
       <ul className="reminder-list">
         {list.map((r) => (
           <ReminderRow

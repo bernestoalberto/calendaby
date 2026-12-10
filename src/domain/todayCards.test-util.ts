@@ -1,9 +1,10 @@
 import type { CardId } from './cardOrder'
 import { parseTodayCardRow, type TodayCardRow, type TodayCardSeedRow } from './todayCards.model'
-import { DEFAULT_TODAY_CARDS } from './todayCards.seed'
+import { DEFAULT_TODAY_CARDS, TODAY_CARDS_V7 } from './todayCards.seed'
 
 const ALL_SEEDED_CARDS: readonly TodayCardSeedRow[] = [
   ...DEFAULT_TODAY_CARDS,
+  ...TODAY_CARDS_V7,
   { sort: 75, id: 'activity', label: 'Last activity', size: 'half', features: 'activities' },
   { sort: 85, id: 'trackers', label: 'Pinned trackers', size: 'half', features: 'activities' },
 ]

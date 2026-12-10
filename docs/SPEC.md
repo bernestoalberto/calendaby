@@ -10,6 +10,9 @@ Calendaby helps a parent, especially a dad mid-shift, keep the baby's day straig
 - Give the incoming caregiver a 30-second handoff: sleep status, last feed and diaper, totals, medicine, notes.
 - Answer questions about the baby's day from the log ("how much has she eaten today?").
 - Work offline for logging; the assistant is optional.
+- Log first foods on a Solids tab with the CDC age advice as a note that never blocks saving; from 4 to under 7 months Today shows a solids tip until the first solids entry, and solids never move the next milk-feed forecast.
+- Write or dictate notes for doctor visits on the Appointments screen, optionally linked to a visit, editable later; they sync to the co-parent, no audio is kept, and their text goes to the AI only when the parent taps "Suggest reminders" on a note (signed in, with a subscription).
+- Suggest reminders from a visit note: proposals only; each becomes an on-device reminder only when the parent taps "Add reminder".
 - In the Android app, offer to add the home-screen widget while none is placed, and let the parent dismiss the offer.
 
 ## Rules

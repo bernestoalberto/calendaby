@@ -39,7 +39,8 @@ function inferNextBreastSide(feeds: FeedItem[]): 'left' | 'right' | undefined {
 export function feedForecast(events: BabyEvent[], now: number): FeedForecast | undefined {
   const since = now - RECENT_DAYS_MS
   const feeds = events
-    .filter((e): e is FeedItem => e.kind === 'feed' && e.at >= since && e.at <= now)
+    // Solids do not push back the next milk feed.
+    .filter((e): e is FeedItem => e.kind === 'feed' && e.method !== 'solids' && e.at >= since && e.at <= now)
     .sort((a, b) => a.at - b.at)
   if (feeds.length < 3) return undefined
 
@@ -101,9 +102,9 @@ export function sleepForecast(
 
   const avgBedtimeOffset = averageRounded(bedtimeOffsets, 2)
   const usualBedtimeAt =
-    avgBedtimeOffset !== undefined
-      ? atMinute(startOfDay(now), schedule.nightStartMin - 60) + avgBedtimeOffset * 60_000
-      : undefined
+    avgBedtimeOffset === undefined
+      ? undefined
+      : atMinute(startOfDay(now), schedule.nightStartMin - 60) + avgBedtimeOffset * 60_000
 
   return { nap, usualNapMin, expectedWakeAt, usualBedtimeAt }
 }

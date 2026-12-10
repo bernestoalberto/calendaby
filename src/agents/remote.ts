@@ -6,14 +6,21 @@ import type { TrackerDef } from '../domain/trackerStore.model.js'
 import { MEASURE_TYPES } from '../domain/trackerSync.model.js'
 import { WHATS_NEW_TABS } from '../domain/whatsNew.model.js'
 import { parseLog, type CaptureAgent, type CaptureResult } from './capture.js'
-import type { TokenSource } from './remote.model.js'
+import type { FollowUp, TokenSource } from './remote.model.js'
 
 const NATIVE_BASE_URL = 'https://calendaby.vercel.app'
 /** Sync and list calls answer in well under a second; this only catches a request that will never return. */
 const BACKEND_TIMEOUT_MS = 20_000
 /** Reads Gmail and asks a model per message on the server, which has no limit of its own (Vercel default). */
 const IMPORT_TIMEOUT_MS = 120_000
-const SLOW_OPERATION_TIMEOUT_MS: Readonly<Record<string, number>> = { importAppointments: IMPORT_TIMEOUT_MS }
+/** One model call on a visit note; slower than a sync call, far quicker than a Gmail import. */
+const SUGGEST_TIMEOUT_MS = 60_000
+const SLOW_OPERATION_TIMEOUT_MS: Readonly<Record<string, number>> = {
+  importAppointments: IMPORT_TIMEOUT_MS,
+  suggestFollowUps: SUGGEST_TIMEOUT_MS,
+}
+const MAX_FOLLOW_UPS = 5
+const MAX_FOLLOW_UP_TEXT = 80
 const TIMEOUT_MESSAGE = 'The server took too long to answer'
 // Opt-ins an older server ignores: a query string, not a body field (its strict bodies would refuse one) or a header
 // (its CORS would refuse one). `partial` lets a push store the good events and name the rejected ones.
@@ -145,6 +152,25 @@ export async function callBackend<T>(
   } finally {
     clearTimeout(timer)
   }
+}
+
+const FollowUpsResponse = z.object({
+  suggestions: z
+    .array(
+      z.object({
+        text: z.string().min(1).max(MAX_FOLLOW_UP_TEXT),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        time: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+        repeat: z.enum(['once', 'daily']),
+      }),
+    )
+    .max(MAX_FOLLOW_UPS),
+})
+
+/** Proposed follow-ups for a visit note (signed in and subscribed); the parent reviews each before it is added. */
+export async function requestFollowUps(note: string, now: Date, fetchImpl: typeof fetch = fetch): Promise<FollowUp[]> {
+  const res = await callBackend<unknown>('suggestFollowUps', { note, now: isoWithOffset(now) }, fetchImpl)
+  return FollowUpsResponse.parse(res).suggestions
 }
 
 /**

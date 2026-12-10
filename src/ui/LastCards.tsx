@@ -22,9 +22,10 @@ import type { ConfiguredLastCardProps, LastCardKey, LastCardSpec, TodayProps } f
 import { lastActivityText, lastDiaperText, lastFeedText, lastMedText, lastSleepText, sleepAction, sleepBadge } from './todayRules'
 import { TodayCard } from './TodayCard'
 
+const DEFAULT_MILK = 'formula'
+
 function FeedQuickChips({ today }: Readonly<{ today: TodayProps }>) {
-  const { lastFeed, unit, now, bottleAmounts = [], onQuickLog } = today
-  const lastMilk = lastFeed?.kind === 'feed' && lastFeed.milk ? lastFeed.milk : 'formula'
+  const { lastMilk = DEFAULT_MILK, unit, now, bottleAmounts = [], onQuickLog } = today
   const [milk, setMilk] = useState<'formula' | 'breastmilk'>(lastMilk)
   const validAmounts = bottleAmounts.filter((amt) => {
     const n = Number(amt)

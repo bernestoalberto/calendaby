@@ -7,7 +7,7 @@ import { StripePlan, type StripeClient } from './stripe.model.js'
 
 // Server routes behind the paywall (docs/PLAN_SUBSCRIPTION.md). Joining, leaving, deleting data and reading the lock stay open.
 // Which route belongs to which feature is logic, not a choice; the on-device `features` table decides what the screens show.
-export const PAID_ROUTES = ['/importAppointments', '/listCalendar', '/createInvite', '/pushChanges', '/pullChanges', '/syncSettings', '/syncTrackers']
+export const PAID_ROUTES = ['/importAppointments', '/listCalendar', '/createInvite', '/pushChanges', '/pullChanges', '/syncSettings', '/syncTrackers', '/suggestFollowUps']
 
 /** Dev/preview bypass: keeps paid routes open when DISABLE_PAYWALL=1 outside Vercel production. */
 export function paywallDisabled(env: Record<string, string | undefined> = process.env): boolean {

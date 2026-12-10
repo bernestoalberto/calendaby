@@ -1,8 +1,16 @@
+import { useCallback, useState } from 'react'
 import type { Appointment } from '../domain/appointments'
 import type { AgendaItem } from '../domain/calendar'
+import type { VisitNote } from '../domain/visitNotes.model'
 import type { VisitPrep } from '../domain/visitPrep'
 import { Badge } from './controls'
 import { CheckIcon, CloseIcon } from './icons'
+import type { FollowUpSuggestionsProps } from './followUpForm.model'
+import type { NoteDraftEvent, VisitTarget } from './visitNoteDraft.model'
+import { VisitNotes } from './VisitNotes'
+
+/** The screen's name. The internal tab id stays `calendar`; Google events keep their "Calendar" badge. */
+const PAGE_TITLE = 'Appointments'
 
 interface Props {
   signedIn: boolean
@@ -17,6 +25,13 @@ interface Props {
   onConnectGoogle?: () => void
   onSync: () => void
   onDecide: (id: string, status: 'confirmed' | 'dismissed') => void
+  /** The active child: switching child starts the notes card over, so a draft never saves to the wrong one. */
+  childId: string
+  visitNotes: readonly VisitNote[]
+  onSaveVisitNote: (draft: NoteDraftEvent, id?: string) => Promise<string | undefined>
+  requestFollowUps?: FollowUpSuggestionsProps['request']
+  onAddReminder?: FollowUpSuggestionsProps['onAdd']
+  reminderRing?: FollowUpSuggestionsProps['ringState']
 }
 
 function when(item: { startsAt?: number; allDay?: boolean }, now: number): string {
@@ -52,11 +67,26 @@ function Prep({ info }: Readonly<{ info: VisitPrep | undefined }>) {
 }
 
 export function Calendar(p: Readonly<Props>) {
+  const [noteFor, setNoteFor] = useState<VisitTarget>()
+  const clearNoteFor = useCallback(() => setNoteFor(undefined), [])
+  const notes = (
+    <VisitNotes
+      key={p.childId}
+      notes={p.visitNotes}
+      onSave={p.onSaveVisitNote}
+      startFor={noteFor}
+      onStarted={clearNoteFor}
+      requestFollowUps={p.requestFollowUps}
+      onAddReminder={p.onAddReminder}
+      reminderRing={p.reminderRing}
+    />
+  )
   if (!p.signedIn) {
     return (
       <div className="stack">
-        <h2 className="page-title">Calendar</h2>
+        <h2 className="page-title">{PAGE_TITLE}</h2>
         <p className="muted">Sign in with Google to see doctor appointments and your calendar here.</p>
+        {notes}
       </div>
     )
   }
@@ -64,7 +94,7 @@ export function Calendar(p: Readonly<Props>) {
   return (
     <div className="stack">
       <div className="card-head">
-        <h2 className="page-title">Calendar</h2>
+        <h2 className="page-title">{PAGE_TITLE}</h2>
         {!needsGoogle && (
           <button type="button" className="pill quiet" disabled={p.busy} onClick={p.onSync}>
             {p.busy ? 'Syncing…' : 'Sync Gmail'}
@@ -137,11 +167,17 @@ export function Calendar(p: Readonly<Props>) {
               <p className="muted">{when(i, p.now)}</p>
               {i.clash && <p className="warning">{i.clash}</p>}
               {i.source === 'appointment' && <Prep info={p.prep[i.id]} />}
+              {i.source === 'appointment' && (
+                <button type="button" className="pill quiet" aria-label={`Add note for ${i.title}`} onClick={() => setNoteFor({ id: i.id, title: i.title })}>
+                  Add note
+                </button>
+              )}
             </div>
             <Badge tone={i.source === 'appointment' ? 'lilac' : 'sage'}>{i.source === 'appointment' ? 'Doctor' : 'Calendar'}</Badge>
           </div>
         ))}
       </section>
+      {notes}
     </div>
   )
 }

@@ -33,5 +33,6 @@ describe('proposalAlert', () => {
   it('counts several and asks to review the ones without a time', () => {
     const alert = proposalAlert('EJ', [appt('a', 'proposed', 1_800_000_000_000), appt('b', 'review')])
     expect(alert.title).toBe('Found 2 appointments in your email')
+    expect(alert.body).toBe('Open Visits to confirm them so EJ gets reminders.')
   })
 })

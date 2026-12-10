@@ -13,7 +13,8 @@ const DEFAULT_NAP_MIN = 60
 const MAX_ITEMS = 12
 
 function feedLabel(events: readonly BabyEvent[]): string {
-  const recent = events.findLast((e): e is Extract<BabyEvent, { kind: 'feed' }> => e.kind === 'feed')
+  // The next feed is milk, so a solids entry does not name it.
+  const recent = events.findLast((e): e is Extract<BabyEvent, { kind: 'feed' }> => e.kind === 'feed' && e.method !== 'solids')
   if (!recent) return 'feed'
   if (recent.method === 'bottle') return 'bottle'
   return recent.method === 'breast' ? 'nursing' : 'feed'

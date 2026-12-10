@@ -8,6 +8,8 @@ import type { Entitlements } from './entitlementTypes.js'
 import type { PlayClient } from './playTypes.js'
 import type { StripeClient } from './stripe.model.js'
 import { openDb, type Db } from './db.js'
+import { mountFollowUps } from './followUps.js'
+import type { FollowUpSuggester } from './followUps.model.js'
 import { googleConnectionStatus, GoogleError } from './gmail.js'
 import {
   exchangeGoogleAuthCode,
@@ -25,6 +27,8 @@ export type Importer = (userId: string, now: string) => Promise<Appointment[]>
 interface AppOptions {
   verify?: Verifier
   importer?: Importer
+  /** Proposes follow-ups from a visit note; left out (no model key), the route answers 503. */
+  suggester?: FollowUpSuggester
   calendar?: (userId: string, from: number, to: number) => Promise<CalEvent[]>
   shared?: SharedProvider
   /** When set, the paid routes answer 402 to a signed-in user without a subscription. Left out, nothing is gated. */
@@ -49,7 +53,7 @@ const ExchangeGoogleInput = z.strictObject({
 
 export function createApp(
   db: Db,
-  { verify, importer, calendar, shared, entitlements, play, stripe, now, googleOAuth, oauthFetch }: AppOptions = {},
+  { verify, importer, suggester, calendar, shared, entitlements, play, stripe, now, googleOAuth, oauthFetch }: AppOptions = {},
 ) {
   const app = new Hono<Env>()
   app.use('*', async (c, next) => {
@@ -82,6 +86,7 @@ export function createApp(
       return c.json({ error: err instanceof GoogleError ? err.message : 'Could not read Gmail' }, 502)
     }
   })
+  mountFollowUps(app, suggester)
   app.post('/listCalendar', async (c) => {
     const input = CalendarInput.safeParse(await c.req.json().catch(() => null))
     if (!input.success || input.data.to <= input.data.from) return c.json({ error: 'Bad request' }, 400)

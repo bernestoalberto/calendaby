@@ -22,6 +22,13 @@ describe('editDrafts', () => {
     roundTrip(ev({ kind: 'measure', weightG: 6200, lengthMm: 620 }))
     roundTrip(ev({ kind: 'vaccine', vaccineId: 'mmr', label: 'MMR', dose: 1, place: 'clinic', lot: 'A1' }))
     roundTrip(ev({ kind: 'note', note: 'fussy' }))
+    roundTrip(ev({ kind: 'note', note: 'checkup went well', visit: { appointmentId: 'appt-1', title: 'Checkup' } }))
+  })
+
+  it('keeps the visit link when a visit note text is edited', () => {
+    const e = ev({ kind: 'note', note: 'old', visit: { appointmentId: 'appt-1', title: 'Checkup' } })
+    const edits = editDrafts([e], [e.at], { ...editForm(e, 'ml'), note: 'new text' }, NOW)
+    expect(typeof edits === 'string' ? edits : edits[0]?.draft).toMatchObject({ kind: 'note', note: 'new text', visit: { appointmentId: 'appt-1', title: 'Checkup' } })
   })
 
   it('saves an amount in the unit the form was opened with, even if the household unit changed since', () => {

@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { gmailImporter } from './agent/appointments.ts'
+import { followUpSuggesterFromEnv } from './agent/followUps.ts'
 import { createApp, sharedDb } from './backend/app.ts'
 import { userCalendar } from './backend/calendar.ts'
 import { entitlementsFrom, paywallDisabled } from './backend/entitlement.ts'
@@ -96,6 +97,7 @@ function vercelApi(): Plugin {
           const entitlements = !paywallDisabled() && (play || stripe) ? entitlementsFrom(sharedStore) : undefined
           return createApp(sharedDb(), {
             importer: gmailImporter,
+            suggester: followUpSuggesterFromEnv(),
             calendar: userCalendar,
             shared: sharedStore,
             entitlements,

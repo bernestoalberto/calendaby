@@ -177,7 +177,10 @@ function feedAdvice(events: BabyEvent[], now: number): string {
 }
 
 function feedItem(events: BabyEvent[], now: number): OutlookItem | undefined {
-  const feeds = events.filter((e) => e.kind === 'feed' && e.at >= now - RECENT_DAYS_MS && e.at <= now).sort((a, b) => a.at - b.at)
+  // Solids do not push back the next milk feed.
+  const feeds = events
+    .filter((e) => e.kind === 'feed' && e.method !== 'solids' && e.at >= now - RECENT_DAYS_MS && e.at <= now)
+    .sort((a, b) => a.at - b.at)
   const gaps: number[] = []
   for (let i = 1; i < feeds.length; i++) {
     const gap = feeds[i].at - feeds[i - 1].at

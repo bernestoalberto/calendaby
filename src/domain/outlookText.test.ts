@@ -9,7 +9,8 @@ const clock = (ms: number) => String(new Date(ms).getHours())
 
 const feedAdvice = (extra: Partial<Extract<DraftEvent, { kind: 'feed' }>>) => {
   const events = [1, 4, 7, 10, 13, 16].map(
-    (h): BabyEvent => ({ kind: 'feed', at: at(h), method: 'solids', ...extra, id: `f${h}`, loggedBy: 'dad' }),
+    // A bottle with no amount gives neither a side nor a usual amount; solids are left out of the feed forecast.
+    (h): BabyEvent => ({ kind: 'feed', at: at(h), method: 'bottle', ...extra, id: `f${h}`, loggedBy: 'dad' }),
   )
   return outlook(events, undefined, undefined, at(17), DEFAULT_SCHEDULE).items.find((i) => i.id === 'feed')?.advice
 }

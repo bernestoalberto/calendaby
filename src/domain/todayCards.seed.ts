@@ -1,5 +1,8 @@
 import type { TodayCardSeedRow } from './todayCards.model'
 
+/** todayCards-v7: the solids tip, after the widget offer. A tip card, not a dashboard card. */
+export const TODAY_CARDS_V7: readonly TodayCardSeedRow[] = [{ sort: 35, id: 'solidsTip', label: 'Solids tip', size: 'full', features: '' }]
+
 /**
  * The Today cards a fresh phone starts with, planted into `today_card` by the todayCards-v1 seed.
  * Frozen once shipped: a new card goes in a NEW seed with a new id (see seeds.ts), never into this list.

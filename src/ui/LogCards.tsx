@@ -5,7 +5,9 @@ import type { FeedAgeBand } from '../domain/feedGuidance.model'
 import { bodyUnits } from '../domain/growth'
 import { elapsed, lastSide, switchSide, toggle, EMPTY_TIMER, type NursingTimer, type Side } from '../domain/nursing'
 import type { ListId } from '../domain/options'
+import type { SolidsAdvice } from '../domain/solids.model'
 import type { SleepSession } from '../domain/summary'
+import { SOURCES } from '../knowledge/sources'
 import { sleepLengthWarning } from '../domain/sleepWhen'
 import type { NewTrackerInput, TrackerDef } from '../domain/trackerStore.model'
 import type { MeasureType } from '../domain/trackerSync.model'
@@ -52,6 +54,9 @@ export interface LogCardProps {
   onToggleSleep: () => void
   /** The longest sleep, in hours, saved without a warning. */
   limitH: number
+  /** Age advice on the Solids tab; a note only, never a reason to block Save. */
+  solidsAdvice?: SolidsAdvice
+  onHeadSteady?: () => void
   pastSleep: {
     fell: When | null
     woke: When | null
@@ -551,6 +556,33 @@ function NoteCard({ form, set }: Readonly<LogCardProps>) {
   )
 }
 
+const SOLIDS_PLACEHOLDER = 'Mashed pear, two spoons, made a face…'
+
+function SolidsCard({ form, set, solidsAdvice, onHeadSteady }: Readonly<LogCardProps>) {
+  const source = solidsAdvice ? SOURCES[solidsAdvice.source] : undefined
+  return (
+    <section className="card">
+      <label className="field">
+        <span className="field-label">What did they try</span>
+        <textarea rows={3} value={form.note} onChange={(e) => set({ note: e.target.value })} placeholder={SOLIDS_PLACEHOLDER} />
+      </label>
+      {solidsAdvice && source && (
+        <p className="hint" role="note">
+          {solidsAdvice.text}{' '}
+          <a href={source.url} target="_blank" rel="noopener noreferrer">
+            {source.org}
+          </a>
+        </p>
+      )}
+      {solidsAdvice?.id === 'headControl' && onHeadSteady && (
+        <button type="button" className="pill quiet" onClick={onHeadSteady}>
+          Head is steady
+        </button>
+      )}
+    </section>
+  )
+}
+
 const CARDS: Record<LogTab, (props: Readonly<LogCardProps>) => ReactNode> = {
   feed: BottleCard,
   breast: NursingCard,
@@ -562,6 +594,7 @@ const CARDS: Record<LogTab, (props: Readonly<LogCardProps>) => ReactNode> = {
   growth: GrowthCard,
   vaccine: VaccineCard,
   note: NoteCard,
+  solids: SolidsCard,
 }
 
 /** The cards for the chosen tab. */

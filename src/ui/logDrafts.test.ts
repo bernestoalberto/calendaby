@@ -22,6 +22,11 @@ describe('logDrafts', () => {
     expect(save('activity', { activity: '' })).toEqual([])
   })
 
+  it('saves solids as a feed with what they tried, at any age', () => {
+    expect(save('solids')).toEqual([])
+    expect(save('solids', { note: ' mashed pear ' })).toEqual([{ kind: 'feed', at: NOW - 60_000, method: 'solids', note: 'mashed pear' }])
+  })
+
   it('has nothing to save while the time cannot be read', () => {
     expect(save('diaper', { contents: 'wet' }, { at: undefined })).toEqual([])
   })

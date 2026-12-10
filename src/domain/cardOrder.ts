@@ -5,6 +5,7 @@ export const CARD_IDS = [
   'sayIt',
   'logGap',
   'addWidget',
+  'solidsTip',
   'feed',
   'diaper',
   'sleep',

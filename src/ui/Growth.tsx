@@ -87,7 +87,7 @@ export function Growth({ baby, events, unit, now, birth, sex, reference, onAdd, 
               </div>
             )
           })}
-          <ul className="plain">
+          <ul className="plain growth-history">
             {measures.slice(0, 5).map((e) => (
               <li key={e.id} className="card-head">
                 <span>

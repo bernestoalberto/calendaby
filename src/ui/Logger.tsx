@@ -17,6 +17,7 @@ import { useChoices } from './choicesContext'
 import { Badge, Segmented } from './controls'
 import { CheckIcon, MoonIcon } from './icons'
 import { LogCards, type LogCardProps } from './LogCards'
+import type { SolidsAdvice } from '../domain/solids.model'
 import { tabChanged } from './logEntry'
 import { clearedForm, holdsAmount, logDrafts, logTimes, prefilledForm, sleepRangeOk, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
 import { duration, type Unit } from './time'
@@ -57,6 +58,9 @@ interface Props {
   onToggleSleep: () => void
   /** The longest sleep, in hours, saved without a warning. */
   limitH: number
+  /** Age advice on the Solids tab; a note only, never a reason to block Save. */
+  solidsAdvice?: SolidsAdvice
+  onHeadSteady?: () => void
 }
 
 const SAVE_LABELS: Record<LogTab, string> = {
@@ -70,6 +74,7 @@ const SAVE_LABELS: Record<LogTab, string> = {
   pump: 'Save Pump',
   growth: 'Save Growth',
   vaccine: 'Save Vaccine',
+  solids: 'Save Solids',
 }
 
 /** What the parent has filled in and chosen, until it is saved or the tab changes. */
@@ -188,6 +193,7 @@ export function Logger(p: Readonly<Props>) {
     const Icon = c.icon ? CHOICE_ICON_COMPONENTS[c.icon] : undefined
     return {
       value: c.value as LogTab,
+      tour: `log-tab-${c.value}`,
       label: Icon ? (
         <>
           <Icon width={18} height={18} /> {c.label}

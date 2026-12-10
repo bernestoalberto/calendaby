@@ -1,6 +1,7 @@
 import { DEFAULT_ACTIVITY_TYPES } from './activities'
 import { DEFAULT_AGE_NORMS } from './ageNorms'
-import { DEFAULT_FEATURES, FEATURES_V2, FEATURES_V3 } from './features'
+import { DEFAULT_FEATURES, FEATURE_RENAMES_V1, FEATURES_V2, FEATURES_V3 } from './features'
+import type { FeatureLabelRename } from './features.model'
 import type { FeedAgeBand } from './feedGuidance.model'
 import { DEFAULT_SLEEP_NEEDS } from './sleepGoal'
 import { DEFAULT_SLEEP_LIMIT_HOURS } from './sleepWhen'
@@ -16,10 +17,12 @@ import { WHO_GROWTH_REFERENCE } from './growthReference'
 import { DEFAULT_LISTS, DEFAULT_SETTINGS, OPTION_LISTS } from './options'
 import { DASHBOARD_CARD_IDS, MAX_DASHBOARD_CARDS } from './dashboardCards'
 import type { TodayCardSeedRow } from './todayCards.model'
-import { DEFAULT_TODAY_CARDS } from './todayCards.seed'
-import type { UiChoiceSeedRow } from './choices.model'
-import { DEFAULT_UI_CHOICES, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4, UI_CHOICES_V5 } from './choices.seed'
+import { DEFAULT_TODAY_CARDS, TODAY_CARDS_V7 } from './todayCards.seed'
+import type { UiChoiceLabelRename, UiChoiceSeedRow } from './choices.model'
+import { DEFAULT_UI_CHOICES, UI_CHOICE_RENAMES_V1, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4, UI_CHOICES_V5, UI_CHOICES_V6 } from './choices.seed'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings'
+import type { SolidsConfig } from './solids.model'
+import { DEFAULT_SOLIDS_CONFIG, SOLIDS_SETTING_KEYS } from './solids.seed'
 
 /**
  * The starting data of a fresh database, as a list of seeds. A seed is planted once per phone and recorded in
@@ -40,6 +43,7 @@ export interface Seed {
 }
 
 const sqlText = (v: string) => `'${v.replaceAll("'", "''")}'`
+const INSERT_SETTING_SQL = 'INSERT OR IGNORE INTO settings (key, value) VALUES'
 
 /** todayCards-v2: the sort Last medicine had, which Next Nap takes over. */
 const MED_CARD_SORT = 70
@@ -95,6 +99,12 @@ const insertCheckupVisitSql = (region: string, visit: Checkup, i: number) => {
 }
 
 const insertStopWordSql = (word: string) => `INSERT OR IGNORE INTO stop_word (word) VALUES (${sqlText(word)})`
+
+/** Renames touch only a label still at its seeded text, so a label the parent changed stays. */
+const renameUiChoiceSql = (r: UiChoiceLabelRename) =>
+  `UPDATE ui_choice SET label = ${sqlText(r.to)} WHERE grp = ${sqlText(r.grp)} AND value = ${sqlText(r.value)} AND label = ${sqlText(r.from)}`
+const renameFeatureSql = (r: FeatureLabelRename) =>
+  `UPDATE features SET label = ${sqlText(r.to)} WHERE id = ${sqlText(r.id)} AND label = ${sqlText(r.from)}`
 
 // A parent's later edit of a choice row is kept by INSERT OR IGNORE.
 const insertUiChoiceSql = (c: UiChoiceSeedRow) =>
@@ -277,6 +287,11 @@ export const SEEDS: Seed[] = [
     statements: [HIDE_UNSELECTED_TRACKERS_CARD_SQL],
   },
   {
+    id: 'todayCards-v7',
+    since: Infinity,
+    statements: TODAY_CARDS_V7.map(insertTodayCardSql),
+  },
+  {
     id: 'timingDefaults-v1',
     since: Infinity,
     statements: [
@@ -366,6 +381,20 @@ export const SEEDS: Seed[] = [
     ],
   },
   {
+    id: 'whatsNew-v4',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('log-solids', 'Log first foods', 'Log what your baby tried on the new Solids tab. Before 6 months it shows the CDC advice as a note; you can still save.', 'log', 'log-tab-solids', 'Top bar > + > Solids', 70)`,
+    ],
+  },
+  {
+    id: 'whatsNew-v5',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('visit-notes', 'Notes for doctor visits', 'Write or say notes for a doctor visit on the Visits screen. Tap Add note on a visit to link it. Notes are shared with your co-parent. A note goes to the AI only when you tap Suggest reminders on it.', 'calendar', 'visit-notes', 'Bottom bar > Visits > Visit notes', 80)`,
+    ],
+  },
+  {
     id: 'trackers-v1',
     since: Infinity,
     statements: [
@@ -416,6 +445,11 @@ export const SEEDS: Seed[] = [
     since: Infinity,
     statements: UI_CHOICES_V5.map(insertUiChoiceSql),
   },
+  {
+    id: 'uiChoices-v6',
+    since: Infinity,
+    statements: UI_CHOICES_V6.map(insertUiChoiceSql),
+  },
   // A per-phone choice, kept in settings only (never shared_setting).
   {
     id: 'lockScreen-v1',
@@ -455,5 +489,18 @@ export const SEEDS: Seed[] = [
       const maxWeeks = Number.isFinite(b.maxWeeks) ? b.maxWeeks : 9999
       return `INSERT OR IGNORE INTO feed_age_band (max_weeks, min_oz, max_oz, suggested_oz, feeds_per_day) VALUES (${[maxWeeks, b.minOz, b.maxOz, b.suggestedOz, b.feedsPerDay].join(', ')})`
     }),
+  },
+  // Solids age thresholds and advice texts (CDC); per-phone settings, never shared_setting.
+  {
+    id: 'solids-v1',
+    since: Infinity,
+    statements: Object.entries(SOLIDS_SETTING_KEYS).map(
+      ([field, key]) => `${INSERT_SETTING_SQL} (${sqlText(key)}, ${sqlText(String(DEFAULT_SOLIDS_CONFIG[field as keyof SolidsConfig]))})`,
+    ),
+  },
+  {
+    id: 'appointmentsName-v1',
+    since: Infinity,
+    statements: [...UI_CHOICE_RENAMES_V1.map(renameUiChoiceSql), ...FEATURE_RENAMES_V1.map(renameFeatureSql)],
   },
 ]

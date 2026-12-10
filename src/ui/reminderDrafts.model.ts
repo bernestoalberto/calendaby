@@ -49,11 +49,15 @@ export interface ReminderRowProps {
 /** What App hands the Profile for the reminder list. */
 export type ReminderSource = Pick<RemindersProps, 'state' | 'actions'>
 
+/** Whether a saved reminder can actually ring: the Smart Reminders switch and notification permission. */
+export interface ReminderRingState {
+  readonly masterOn: boolean
+  readonly accessDenied: boolean
+}
+
 /** What the Reminders list needs: the state it reads and the actions it calls. */
-export interface RemindersProps {
+export interface RemindersProps extends ReminderRingState {
   readonly state: Pick<AppStateStore, 'getSnapshot' | 'subscribe'>
   readonly actions: ReminderActions
   readonly now: number
-  readonly masterOn: boolean
-  readonly accessDenied: boolean
 }

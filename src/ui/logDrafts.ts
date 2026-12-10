@@ -1,34 +1,12 @@
 import type { DraftEvent } from '../domain/events'
-import { bodyUnits, EMPTY_MEASURE_TEXT, hasMeasure, measureDraft, type MeasureText } from '../domain/growth'
+import { bodyUnits, EMPTY_MEASURE_TEXT, hasMeasure, measureDraft } from '../domain/growth'
 import type { LogDefaults } from '../domain/logDefaults.model'
 import type { TrackerDef } from '../domain/trackerStore.model'
-import type { VaccineType } from '../domain/vaccines'
-import { resolveWhen, type When } from '../domain/when'
+import { resolveWhen } from '../domain/when'
+import type { Build, ChosenTimes, LogContext, LogForm, LogTab } from './logDrafts.model'
 import { OZ, type Unit } from './time'
 
-export type LogTab = 'feed' | 'breast' | 'sleep' | 'diaper' | 'med' | 'note' | 'activity' | 'pump' | 'growth' | 'vaccine'
-
-/** What the parent has filled in on the Log screen, apart from the times. */
-export interface LogForm {
-  tags: string[]
-  note: string
-  milk: 'breastmilk' | 'formula'
-  amount: number | null
-  contents: 'wet' | 'dirty' | 'both' | null
-  med: string
-  dose: string
-  activity: string
-  minutes: string
-  trackValue: string
-  pumpAmount: string
-  pumpSide: 'left' | 'right' | 'both' | null
-  growth: MeasureText
-  vaccine: string
-  vaccineDose: number | null
-  place: string
-  lot: string
-}
-
+export type { ChosenTimes, LogContext, LogForm, LogTab } from './logDrafts.model'
 export const emptyForm = (med: string, activity: string): LogForm => ({
   tags: [],
   note: '',
@@ -76,20 +54,6 @@ export const clearedForm = (form: LogForm, defaults?: LogDefaults, tab: LogTab =
       }
     : { ...emptyForm(form.med, form.activity), milk: form.milk }
 
-export interface LogContext {
-  unit: Unit
-  /** When it happened; undefined while the typed time cannot be read. */
-  at: number | undefined
-  /** The nursing stopwatch's feed, when it has run. */
-  nursing: DraftEvent | undefined
-  /** The past sleep being added. */
-  fellAt: number | undefined
-  wokeAt: number | undefined
-  now: number
-  vaccineTypes: VaccineType[]
-  trackers?: TrackerDef[]
-}
-
 /** A whole number of minutes, or undefined when the box is empty or not a positive number. */
 export function toMinutes(value: string): number | undefined {
   const n = Math.round(Number(value))
@@ -103,7 +67,6 @@ function withNote(note: string, tags: string[] = []): { note?: string } {
 
 export const millilitres = (value: number, unit: Unit) => Math.round(unit === 'oz' ? value * OZ : value)
 
-type Build = (form: LogForm, at: number, context: LogContext) => DraftEvent | undefined
 
 const bottle: Build = (form, at, { unit }) => {
   if (form.amount === null) return undefined
@@ -121,6 +84,9 @@ const med: Build = (form, at) => {
   const dose = Number(form.dose)
   return { kind: 'med', at, name, doseMl: dose > 0 && dose <= 50 ? dose : undefined, ...withNote(form.note) }
 }
+
+/** Solids are logged at any age: the age advice is a note on screen, never a reason to block Save. */
+const solids: Build = (form, at) => (form.note.trim() ? { kind: 'feed', at, method: 'solids', note: form.note.trim() } : undefined)
 
 const note: Build = (form, at) => (form.note.trim() ? { kind: 'note', at, note: form.note.trim() } : undefined)
 
@@ -178,14 +144,8 @@ const vaccine: Build = (form, at, { vaccineTypes }) => {
   }
 }
 
-const BUILD: Record<Exclude<LogTab, 'sleep'>, Build> = { feed: bottle, breast, diaper, med, note, activity, pump, growth, vaccine }
+const BUILD: Record<Exclude<LogTab, 'sleep'>, Build> = { feed: bottle, breast, diaper, med, note, activity, pump, growth, vaccine, solids }
 
-/** The times as the parent chose them. */
-export interface ChosenTimes {
-  when: When | null
-  fell: When | null
-  woke: When | null
-}
 
 /** What those choices mean at `now`: the screen renders with its own clock, Save uses the real one. */
 export function logTimes({ when, fell, woke }: ChosenTimes, stopwatchStart: number | undefined, now: number) {

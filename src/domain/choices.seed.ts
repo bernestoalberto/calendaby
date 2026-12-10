@@ -1,4 +1,4 @@
-import type { UiChoiceSeedRow } from './choices.model'
+import type { UiChoiceLabelRename, UiChoiceSeedRow } from './choices.model'
 
 /**
  * The option lists a fresh phone starts with, planted into `ui_choice` by the uiChoices-v1 seed.
@@ -84,4 +84,17 @@ export const UI_CHOICES_V5: readonly UiChoiceSeedRow[] = [
   { grp: 'alertHaptic', value: 'light', label: 'Light impact', hint: '', icon: '', features: '', sort: 50 },
   { grp: 'alertHaptic', value: 'custom', label: 'Custom pattern (ms)', hint: '', icon: '', features: '', sort: 60 },
   { grp: 'alertHaptic', value: 'off', label: 'Off', hint: '', icon: '', features: '', sort: 70 },
+]
+
+/** Batch 6 (`uiChoices-v6` seed): the Solids Log tab, after Breast. */
+export const UI_CHOICES_V6: readonly UiChoiceSeedRow[] = [
+  { grp: 'logTab', value: 'solids', label: 'Solids', hint: '', icon: 'bottle', features: '', sort: 25 },
+]
+
+/**
+ * appointmentsName-v1: the Calendar tab shows doctor visits, so it reads Visits (short enough for one line at 320px; the screen is titled Appointments). The value stays `calendar`.
+ * Also applied to the in-memory fallback, so a phone with a corrupt bottomNav group reads the same label.
+ */
+export const UI_CHOICE_RENAMES_V1: readonly UiChoiceLabelRename[] = [
+  { grp: 'bottomNav', value: 'calendar', from: 'Calendar', to: 'Visits' },
 ]

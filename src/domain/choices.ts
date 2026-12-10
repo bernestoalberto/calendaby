@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ChoiceGroup, ChoiceIcon, FeatureOn, TimelineFilter, UiChoice, UiChoiceDbRow, UiChoiceSeedRow } from './choices.model'
-import { DEFAULT_UI_CHOICES, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4, UI_CHOICES_V5 } from './choices.seed'
+import { DEFAULT_UI_CHOICES, UI_CHOICE_RENAMES_V1, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4, UI_CHOICES_V5, UI_CHOICES_V6 } from './choices.seed'
 import { splitFeatures } from './featureList'
 import { ALERT_HAPTICS, ALERT_VIBRATIONS } from './trackerSync.model'
 
@@ -66,7 +66,7 @@ const VALUE_RULES: Record<ChoiceGroup, (value: string) => boolean> = {
   diaperContents: oneOf(['wet', 'dirty', 'both']),
   side: oneOf(['left', 'right', 'both']),
   analyticsRange: oneOf(['7', '30']),
-  logTab: oneOf(['feed', 'breast', 'diaper', 'sleep', 'med', 'activity', 'pump', 'growth', 'vaccine', 'note']),
+  logTab: oneOf(['feed', 'breast', 'diaper', 'sleep', 'med', 'activity', 'pump', 'growth', 'vaccine', 'note', 'solids']),
   bottomNav: oneOf(['today', 'timeline', 'activity', 'calendar', 'agent']),
   themeSection: oneOf(['topbar', 'nap', 'composer', 'last', 'totals', 'advice', 'handoff', 'nav']),
   alertVibration: oneOf(ALERT_VIBRATIONS),
@@ -107,7 +107,14 @@ const fromSeed = (row: UiChoiceSeedRow): UiChoice[] => {
   const choice = parseChoiceRow({ ...row, enabled: ENABLED })
   return choice ? [choice] : []
 }
-const SEED_CHOICES: readonly UiChoice[] = [...DEFAULT_UI_CHOICES, ...UI_CHOICES_V2, ...UI_CHOICES_V3, ...UI_CHOICES_V4, ...UI_CHOICES_V5].flatMap(fromSeed)
+/** The seeded row with the label later rename seeds give it, so the fallback reads what a seeded phone stores. */
+const withRenamedLabel = (row: UiChoiceSeedRow): UiChoiceSeedRow => {
+  const rename = UI_CHOICE_RENAMES_V1.find((r) => r.grp === row.grp && r.value === row.value && r.from === row.label)
+  return rename ? { ...row, label: rename.to } : row
+}
+const SEED_CHOICES: readonly UiChoice[] = [...DEFAULT_UI_CHOICES, ...UI_CHOICES_V2, ...UI_CHOICES_V3, ...UI_CHOICES_V4, ...UI_CHOICES_V5, ...UI_CHOICES_V6]
+  .map(withRenamedLabel)
+  .flatMap(fromSeed)
 
 const isAlwaysShown = (c: UiChoice): boolean => c.group === FILTER_GROUP && c.value === ALL_FILTER
 const featureAllows = (c: UiChoice, on: FeatureOn): boolean => isAlwaysShown(c) || c.features.length === 0 || c.features.some(on)

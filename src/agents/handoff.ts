@@ -1,4 +1,5 @@
 import type { BabyEvent } from '../domain/events'
+import { isVisitNote } from '../domain/visitNotes'
 
 export interface HandoffBrief {
   headline: string
@@ -6,6 +7,9 @@ export interface HandoffBrief {
 }
 
 const HOUR = 3_600_000
+/** A visit note shows only its title here; the text stays private. */
+const VISIT_NOTE_LABEL = 'Visit note'
+const VISIT_FALLBACK_TITLE = 'doctor visit'
 
 function since(ms: number): string {
   const mins = Math.max(0, Math.round(ms / 60_000))
@@ -117,7 +121,10 @@ function trackLines({ now, past, t }: Shift): string[] {
 }
 
 function noteLines({ recent }: Shift): string[] {
-  return recent.flatMap((e) => (e.note ? [`Note: ${e.note}`] : []))
+  return recent.flatMap((e) => {
+    if (isVisitNote(e)) return [`${VISIT_NOTE_LABEL}: ${e.visit.title ?? VISIT_FALLBACK_TITLE}`]
+    return e.note ? [`Note: ${e.note}`] : []
+  })
 }
 
 /**

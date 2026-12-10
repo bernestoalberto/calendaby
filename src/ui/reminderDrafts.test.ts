@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { Reminder } from '../domain/reminders.model'
-import { blankForm, draftOf, formOf, isDone, repeatSummary, toggleDay } from './reminderDrafts'
+import { blankForm, DENIED_MESSAGE, draftOf, formOf, isDone, MASTER_OFF_MESSAGE, reminderWarnings, repeatSummary, toggleDay } from './reminderDrafts'
 
 const NOW = new Date('2026-12-04T10:00').getTime()
+
+describe('reminderWarnings', () => {
+  it('is empty when reminders can ring', () => {
+    expect(reminderWarnings({ masterOn: true, accessDenied: false })).toEqual([])
+  })
+  it('names both reasons a reminder would stay silent', () => {
+    expect(reminderWarnings({ masterOn: false, accessDenied: true })).toEqual([DENIED_MESSAGE, MASTER_OFF_MESSAGE])
+  })
+})
 const base: Reminder = { slot: 2, text: 'Vitamin D', time: '08:30', repeat: { kind: 'daily' }, enabled: true }
 
 describe('reminder drafts', () => {
