@@ -1,6 +1,7 @@
 import { handoffText } from '../agents/handoff'
 import { speakable } from '../domain/replyBlocks'
 import { Sheet } from '../ui/controls'
+import { DashboardCardsConfig } from '../ui/DashboardCardsConfig'
 import { EditSheet } from '../ui/EditSheet'
 import { ShareIcon } from '../ui/icons'
 import { Listen } from '../ui/Listen'
@@ -30,6 +31,7 @@ export function Overlays({
   onCloseEdit,
   sheet,
   onCloseSheet,
+  dashboardCards,
   caregiver,
   brief,
   onShareHandoff,
@@ -118,6 +120,11 @@ export function Overlays({
           onMarkSeen={onMarkWhatsNewSeen}
           onClose={onCloseSheet}
         />
+      )}
+      {sheet === 'dashboard' && dashboardCards && (
+        <Sheet title="Customize cards" onClose={onCloseSheet}>
+          <DashboardCardsConfig {...dashboardCards} />
+        </Sheet>
       )}
       {sheet === 'trackers' && (
         <TrackersSheet

@@ -21,7 +21,7 @@ export const DEFAULT_TIMING_CONFIG: TimingConfig = {
   recentLookbackDays: 3,
 }
 
-function boundedInt(raw: string | undefined, min: number, max: number, fallback: number): number {
+export function boundedInt(raw: string | undefined, min: number, max: number, fallback: number): number {
   const n = Number(raw)
   return raw !== undefined && Number.isInteger(n) && n >= min && n <= max ? n : fallback
 }

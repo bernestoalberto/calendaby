@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { DraftEvent } from '../domain/events'
+import { startingMilk } from '../domain/feedChips'
 import { MAX_FEED, MIN_FEED } from '../domain/feedGuidance'
 import {
   ACTIVITY_GOOD_MS,
@@ -25,8 +26,9 @@ import { TodayCard } from './TodayCard'
 const DEFAULT_MILK = 'formula'
 
 function FeedQuickChips({ today }: Readonly<{ today: TodayProps }>) {
-  const { lastMilk = DEFAULT_MILK, unit, now, bottleAmounts = [], onQuickLog } = today
-  const [milk, setMilk] = useState<'formula' | 'breastmilk'>(lastMilk)
+  const { lastMilk = DEFAULT_MILK, unit, now, bottleAmounts = [], onQuickLog, feedMilk = 'last', feedMilkButton = true } = today
+  const [picked, setPicked] = useState<'formula' | 'breastmilk'>()
+  const milk = picked ?? startingMilk(feedMilk, lastMilk)
   const validAmounts = bottleAmounts.filter((amt) => {
     const n = Number(amt)
     return Number.isFinite(n) && n >= MIN_FEED[unit] && n <= MAX_FEED[unit]
@@ -34,14 +36,16 @@ function FeedQuickChips({ today }: Readonly<{ today: TodayProps }>) {
   if (!onQuickLog || validAmounts.length === 0) return null
   return (
     <div className="quick-inline">
-      <button
-        type="button"
-        className="chip quick-chip on"
-        aria-label={`Milk type: ${milk === 'formula' ? 'Formula' : 'Breastmilk'}, tap to switch`}
-        onClick={() => setMilk((m) => (m === 'formula' ? 'breastmilk' : 'formula'))}
-      >
-        {milk === 'formula' ? 'Formula' : 'Breastmilk'}
-      </button>
+      {feedMilkButton && (
+        <button
+          type="button"
+          className="chip quick-chip on"
+          aria-label={`Milk type: ${milk === 'formula' ? 'Formula' : 'Breastmilk'}, tap to switch`}
+          onClick={() => setPicked(milk === 'formula' ? 'breastmilk' : 'formula')}
+        >
+          {milk === 'formula' ? 'Formula' : 'Breastmilk'}
+        </button>
+      )}
       {validAmounts.map((amt) => (
         <button
           key={amt}

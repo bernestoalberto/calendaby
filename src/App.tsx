@@ -26,6 +26,11 @@ import type { ChildProfile, NewChildInput } from './domain/children.model'
 import { findCoParentDuplicates } from './domain/duplicateEvents'
 import { checkLogRule } from './domain/logRules'
 import { parseTimingConfig } from './domain/timingConfig'
+import { feedChipAmounts, FEED_CHIP_KEYS } from './domain/feedChips'
+import type { FeedChipConfig } from './domain/feedChips.model'
+import { parseFeedChips } from './domain/feedChips'
+import { parseNightSleepConfig, NIGHT_SLEEP_NOTE } from './domain/nightSleep'
+import { planNightSleep } from './domain/nightSleep'
 import type { WhatsNewItem } from './domain/whatsNew.model'
 import { goalNote, needFor, smartSleepGoal, type SleepNeed } from './domain/sleepGoal'
 import { SLEEP_NOTIFIED_KEY, deliverSleepAnnouncement, sleepAnnouncement } from './domain/sleepAnnounce'
@@ -202,6 +207,24 @@ function inOrder<T>(items: readonly T[], run: (item: T) => Promise<unknown>): Pr
   return items.reduce<Promise<unknown>>((before, item) => before.then(() => run(item)), Promise.resolve())
 }
 
+const NIGHT_DONE_KEY = 'autoNightDone'
+const NIGHT_DONE_KEEP = 60
+const NIGHT_LOGGED_BY = 'Automatic'
+
+function onOff(v: boolean | undefined): string | undefined {
+  if (v === undefined) return undefined
+  return v ? 'on' : 'off'
+}
+
+function parseIdList(raw: string | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw || '[]')
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 const toSex = (v: string | undefined): Sex | undefined => (v === 'girl' || v === 'boy' ? v : undefined)
 
 function Tracker({ store }: { readonly store: SqliteEventStore }) {
@@ -230,6 +253,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [insights, setInsights] = useState<StoredInsight[]>([])
   const [unit, setUnit] = useState<Unit>(() => (store.setting('unit') === 'ml' ? 'ml' : 'oz'))
   const [lists, setLists] = useState(() => store.allOptions())
+  const [feedChips, setFeedChips] = useState(() => parseFeedChips((key) => store.setting(key)))
+  const [nightAuto, setNightAuto] = useState(() => store.setting('autoNightSleep') !== 'off')
   const [sleepGoalHours, setSleepGoalHours] = useState(() => numberSetting(store.setting('sleepGoalHours'), DEFAULT_SETTINGS.sleepGoalHours, 1))
   const [sleepLimitH, setSleepLimitH] = useState(() => numberSetting(store.setting('longestSleepHours'), DEFAULT_SLEEP_LIMIT_HOURS, 1))
   const [featureRows, setFeatureRows] = useState<FeatureRow[]>([])
@@ -847,6 +872,56 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     return { added, problems }
   }
 
+  const nightBusy = useRef(false)
+  const nightConfig = useMemo(() => ({ ...parseNightSleepConfig((key) => store.setting(key)), enabled: nightAuto }), [store, nightAuto])
+  useEffect(() => {
+    if (nightBusy.current) return
+    const done = new Set<string>(parseIdList(store.setting(NIGHT_DONE_KEY)))
+    const planned = planNightSleep(childEvents, schedule, now, activeChild.id, nightConfig).filter((p) => !done.has(p.id))
+    if (planned.length === 0) return
+    nightBusy.current = true
+    void (async () => {
+      try {
+        await inOrder(planned, async (p) => {
+          // Marked first, so a failing entry is not retried on every render.
+          done.add(p.id)
+          const scoped = activeChild.id === DEFAULT_CHILD_ID ? {} : { childId: activeChild.id }
+          await store.appendWithId({ kind: 'sleep', phase: p.phase, at: p.at, note: NIGHT_SLEEP_NOTE, ...scoped }, p.id, NIGHT_LOGGED_BY)
+        })
+      } catch (err) {
+        console.error('Could not record the night sleep', err)
+      } finally {
+        // Remembered even when the parent later deletes the entry, so it is not made again.
+        await store.setSetting(NIGHT_DONE_KEY, JSON.stringify([...done].slice(-NIGHT_DONE_KEEP)))
+        nightBusy.current = false
+        setEvents(store.list())
+        setNow(nowMs())
+        sync.soon()
+      }
+    })()
+  }, [childEvents, schedule, now, activeChild.id, nightConfig, store, sync])
+
+  function saveFeedChips(patch: Partial<FeedChipConfig>) {
+    setFeedChips((c) => ({ ...c, ...patch }))
+    const stored: Record<keyof FeedChipConfig, string | undefined> = {
+      show: onOff(patch.show),
+      customOz: patch.customOz?.join(','),
+      customMl: patch.customMl?.join(','),
+      defaultCount: patch.defaultCount === undefined ? undefined : String(patch.defaultCount),
+      milk: patch.milk,
+      showMilkButton: onOff(patch.showMilkButton),
+    }
+    for (const field of Object.keys(stored) as (keyof FeedChipConfig)[]) {
+      const value = stored[field]
+      if (value !== undefined) void store.setSetting(FEED_CHIP_KEYS[field], value)
+    }
+  }
+
+  function changeNightAuto(on: boolean) {
+    setNightAuto(on)
+    void store.setSetting('autoNightSleep', on ? 'on' : 'off')
+  }
+
   async function quickLog(...drafts: DraftEvent[]) {
     const { added, problems } = await logAll(drafts)
     setToast(
@@ -1191,6 +1266,23 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     saveDashboardCards([...DEFAULT_DASHBOARD_CARDS])
   }
 
+  const dashboardCardsProps = {
+    cards: todayCards,
+    order: todayOrder,
+    featureOn: on,
+    onSave: saveDashboardCards,
+    onReset: resetDashboardCards,
+    onManageTrackers: on('activities') ? () => setSheet('trackers') : undefined,
+    trackers,
+    onUpdateTracker: updateTracker,
+    feedChips: {
+      config: feedChips,
+      unit,
+      quickPicks: unit === 'ml' ? lists.amountsMl : lists.amountsOz,
+      onChange: saveFeedChips,
+    },
+  }
+
   function changeUnit(u: Unit) {
     setUnit(u)
     void store.setSetting('unit', u).then(sync.soon)
@@ -1458,6 +1550,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onOrder={changeTodayOrder}
             onResetOrder={resetTodayOrder}
             onQuick={openLog}
+            onCustomize={() => setSheet('dashboard')}
             trackers={trackers}
             trackerTimers={trackerTimers}
             activeChildId={activeChild.id}
@@ -1467,7 +1560,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             events={childEvents}
             tummyGoalMin={curTummyGoal}
             onOpenActivity={() => setTab('activity')}
-            bottleAmounts={(unit === 'ml' ? lists.amountsMl : lists.amountsOz).slice(0, 3)}
+            bottleAmounts={feedChipAmounts(feedChips, unit, unit === 'ml' ? lists.amountsMl : lists.amountsOz)}
+            feedMilk={feedChips.milk}
+            feedMilkButton={feedChips.showMilkButton}
             onQuickLog={(draft) => void quickLog(draft)}
             unseenWhatsNewCount={unseenWhatsNew.length}
             onOpenWhatsNew={() => openWhatsNew('unseen')}
@@ -1642,16 +1737,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
           <Profile
             key={activeChild.id}
             features={featureRows}
-            dashboardCards={{
-              cards: todayCards,
-              order: todayOrder,
-              featureOn: on,
-              onSave: saveDashboardCards,
-              onReset: resetDashboardCards,
-              onManageTrackers: on('activities') ? () => setSheet('trackers') : undefined,
-              trackers,
-              onUpdateTracker: updateTracker,
-            }}
+            dashboardCards={dashboardCardsProps}
+            autoNight={nightAuto}
+            onAutoNight={changeNightAuto}
             reminderSource={reminderSource}
             handoffOn={on('handoff')}
             onToggleFeature={(id, enabled) => void toggleFeature(id, enabled)}
@@ -1736,6 +1824,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         onCloseEdit={() => setEditing(null)}
         sheet={sheet}
         onCloseSheet={() => setSheet(null)}
+        dashboardCards={dashboardCardsProps}
         caregiver={caregiver}
         brief={brief}
         onShareHandoff={() => void share('Baby handoff', handoffText(brief))}

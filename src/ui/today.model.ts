@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { HandoffBrief } from '../agents/handoff'
+import type { FeedChipMilk } from '../domain/feedChips.model'
 import type { MetricTone } from '../domain/metricTone.model'
 import type { NapForecast } from '../domain/analytics.model'
 import type { CardId } from '../domain/cardOrder'
@@ -76,7 +77,13 @@ export interface TodayProps {
   speech: SpeechControl
   onToggleSleep: () => void
   onQuick: (k: QuickKind) => void
+  /** Opens the dashboard card settings; the button is left out when missing. */
+  onCustomize?: () => void
   bottleAmounts?: readonly string[]
+  /** Which milk the Feed card's quick amounts start on. */
+  feedMilk?: FeedChipMilk
+  /** False hides the milk switch button on the Feed card. */
+  feedMilkButton?: boolean
   onQuickLog?: (draft: DraftEvent) => void
   unseenWhatsNewCount?: number
   onOpenWhatsNew?: () => void
