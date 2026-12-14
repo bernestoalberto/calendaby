@@ -9,7 +9,7 @@ import { formatTimerClock, trackerElapsedMs, trackerTimerKey } from '../domain/t
 import { Badge, Segmented } from './controls'
 import { FaceIcon, PencilIcon } from './icons'
 import { clock, eventDetail, eventHeading } from './kinds'
-import type { ActivityProps } from './activity.model'
+import type { ActivityProps, RecentActivityRowProps } from './activity.model'
 import { TimerControls } from './TrackersCard'
 
 /** Stands in for a day with nothing logged, so lookups need no undefined checks. */
@@ -114,9 +114,9 @@ function recentSuffix(e: ActivityProps['events'][number]): string {
   return ` · ${eventDetail(e, 'ml')}`
 }
 
-function RecentActivityRow({ e, types, onEdit }: Readonly<{ e: ActivityProps['events'][number]; types: ActivityProps['types']; onEdit: ActivityProps['onEdit'] }>) {
+function RecentActivityRow({ e, types, trackers, onEdit }: Readonly<RecentActivityRowProps>) {
   if (e.kind !== 'activity' && e.kind !== 'track') return null
-  const editLabel = e.kind === 'activity' ? activityLabel(types, e.type) : eventHeading(e, types)
+  const editLabel = e.kind === 'activity' ? activityLabel(types, e.type) : eventHeading(e, types, trackers)
   const suffix = recentSuffix(e)
   return (
     <div className="row-field">
@@ -398,7 +398,7 @@ export function Activity({
         {recent.length === 0 ? (
           <p className="muted">Nothing logged yet. Tap a time above, or say "tummy time 5 min".</p>
         ) : (
-          recent.map((e) => <RecentActivityRow key={e.id} e={e} types={types} onEdit={onEdit} />)
+          recent.map((e) => <RecentActivityRow key={e.id} e={e} types={types} trackers={trackers} onEdit={onEdit} />)
         )}
       </section>
     </div>

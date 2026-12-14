@@ -7,7 +7,7 @@ import type { BabyEvent } from '../domain/events'
 import type { Schedule } from '../domain/schedule'
 import type { SleepIssue } from '../domain/sleepIssues'
 import type { TimingConfig } from '../domain/timingConfig.model'
-import type { TrackerDef } from '../domain/trackerStore.model'
+import type { TrackerColor, TrackerDef } from '../domain/trackerStore.model'
 import type { Unit } from './time'
 
 /** What every thread row needs from the Timeline. */
@@ -20,6 +20,8 @@ export interface ThreadContext {
   caregiverPhoto?: string
   activityTypes: ActivityType[]
   trackers?: TrackerDef[]
+  /** The tracker_color palette (id, label, hex); a tracker's dot colour is looked up here by id. */
+  trackerColors?: readonly TrackerColor[]
   /** Problems found in the sleep log or co-parent duplicates; the entries they point to are marked. */
   issues: readonly (SleepIssue | CoParentDuplicate)[]
   onDelete: (events: BabyEvent[]) => void

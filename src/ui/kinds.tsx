@@ -1,5 +1,6 @@
 import { activityLabel, DEFAULT_ACTIVITY_TYPES, type ActivityType } from '../domain/activities'
 import type { BabyEvent } from '../domain/events'
+import type { TrackerNames } from './kinds.model'
 import { bodyUnits, formatMeasure, MEASURES, measureValue } from '../domain/growth'
 import { formatAmount, type Unit } from './time'
 
@@ -24,43 +25,55 @@ function rule<Args extends unknown[]>(table: Rules<Args>, e: BabyEvent): (e: Bab
   return table[e.kind] as (e: BabyEvent, ...args: Args) => string
 }
 
-const withMinutes = (min?: number) => (min ? ` · ${min}m` : '')
-const withAmount = (ml: number | undefined, unit: Unit) => (ml ? ` · ${formatAmount(ml, unit)}` : '')
+const DOT = ' · '
+
+/** `prefix + value` when the value is present (truthy), otherwise ''. */
+const suffix = (prefix: string, value: string | number | undefined): string => (value ? prefix + String(value) : '')
+
+const withMinutes = (min?: number) => suffix(DOT, min && `${min}m`)
+const withAmount = (ml: number | undefined, unit: Unit) => suffix(DOT, ml && formatAmount(ml, unit))
 
 function feedTitle(e: Of<'feed'>, unit: Unit): string {
   if (e.method === 'solids') return 'Solids'
   if (e.method !== 'breast') return `Bottle${withAmount(e.amountMl, unit)}`
   if (e.durationMin) return `Nursing${withMinutes(e.durationMin)}`
-  return `Nursing${e.side ? `, ${e.side}` : ''}`
+  return `Nursing${suffix(', ', e.side)}`
 }
 
-function trackTitle(e: Of<'track'>, types: ActivityType[]): string {
-  const name = types.find((t) => t.id === e.trackerId)?.label ?? e.label
+const doseText = (ml?: number) => ml && `${ml} ml`
+
+const trackValue =(e: Of<'track'>) => `${e.value}${suffix(' ', e.unit)}`
+
+/** A tracker entry's name: its current definition's label, or the label saved with it while the definition has not synced. */
+const trackName = (e: Of<'track'>, trackers: TrackerNames) => trackers.find((t) => t.id === e.trackerId)?.label ?? e.label
+
+function trackTitle(e: Of<'track'>, trackers: TrackerNames): string {
+  const name = trackName(e, trackers)
   if (e.measure === 'done') return `${name} · Done`
-  return `${name} · ${e.value}${e.unit ? ` ${e.unit}` : ''}`
+  return `${name} · ${trackValue(e)}`
 }
 
-const TITLES: Rules<[Unit, ActivityType[]]> = {
+const TITLES: Rules<[Unit, ActivityType[], TrackerNames]> = {
   feed: feedTitle,
   sleep: (e) => (e.phase === 'start' ? 'Fell asleep' : 'Woke up'),
   diaper: (e) => (e.contents === 'both' ? 'Diaper · wet + dirty' : `Diaper · ${e.contents}`),
-  med: (e) => `${titleCase(e.name)}${e.doseMl ? ` · ${e.doseMl} ml` : ''}`,
+  med: (e) => `${titleCase(e.name)}${suffix(DOT, doseText(e.doseMl))}`,
   note: (e) => e.note,
   activity: (e, _unit, types) => `${activityLabel(types, e.type)}${withMinutes(e.durationMin)}`,
   pump: (e, unit) => `Pumped${withAmount(e.amountMl, unit)}`,
   measure: (e, unit) => `Growth · ${measureParts(e, unit).join(', ')}`,
   milestone: (e) => e.text,
-  vaccine: (e) => `${e.label}${e.dose ? ` · dose ${e.dose}` : ''}`,
-  track: (e, _unit, types) => trackTitle(e, types),
+  vaccine: (e) => `${e.label}${suffix(' · dose ', e.dose)}`,
+  track: (e, _unit, _types, trackers) => trackTitle(e, trackers),
 }
 
-export function eventTitle(e: BabyEvent, unit: Unit = 'ml', types: ActivityType[] = DEFAULT_ACTIVITY_TYPES): string {
-  return rule(TITLES, e)(e, unit, types)
+export function eventTitle(e: BabyEvent, unit: Unit = 'ml', types: ActivityType[] = DEFAULT_ACTIVITY_TYPES, trackers: TrackerNames = []): string {
+  return rule(TITLES, e)(e, unit, types, trackers)
 }
 
 const FEED_HEADINGS = { breast: 'Nursing Feed', solids: 'Solids', bottle: 'Bottle Feed' } as const
 
-const HEADINGS: Rules<[ActivityType[]]> = {
+const HEADINGS: Rules<[ActivityType[], TrackerNames]> = {
   feed: (e) => FEED_HEADINGS[e.method === 'breast' || e.method === 'solids' ? e.method : 'bottle'],
   sleep: (e) => (e.phase === 'start' ? 'Fell Asleep' : 'Woke Up'),
   diaper: () => 'Diaper Change',
@@ -71,11 +84,11 @@ const HEADINGS: Rules<[ActivityType[]]> = {
   measure: () => 'Growth',
   milestone: () => 'Milestone',
   vaccine: () => 'Vaccine',
-  track: (e, types) => types.find((t) => t.id === e.trackerId)?.label ?? e.label,
+  track: (e, _types, trackers) => trackName(e, trackers),
 }
 
-export function eventHeading(e: BabyEvent, types: ActivityType[] = DEFAULT_ACTIVITY_TYPES): string {
-  return rule(HEADINGS, e)(e, types)
+export function eventHeading(e: BabyEvent, types: ActivityType[] = DEFAULT_ACTIVITY_TYPES, trackers: TrackerNames = []): string {
+  return rule(HEADINGS, e)(e, types, trackers)
 }
 
 const MILK_NAMES = { formula: 'Formula', breastmilk: 'Breast milk' } as const
@@ -106,7 +119,7 @@ const DETAILS: Rules<[Unit]> = {
   measure: (e, unit) => measureParts(e, unit).join(' · '),
   milestone: (e) => STATE_TEXT[e.state],
   vaccine: (e) => [e.place, e.lot ? `Lot ${e.lot}` : ''].filter(Boolean).join(' · ') || 'Given',
-  track: (e) => (e.measure === 'done' ? 'Done' : `${e.value}${e.unit ? ` ${e.unit}` : ''}`),
+  track: (e) => (e.measure === 'done' ? 'Done' : trackValue(e)),
 }
 
 export function eventDetail(e: BabyEvent, unit: Unit): string {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { MIN_PICK_YEAR } from '../domain/dayPick'
 import type { BabyEvent } from '../domain/events'
 import { DEFAULT_SCHEDULE } from '../domain/schedule'
+import type { TrackerDef } from '../domain/trackerStore.model'
 import { Timeline } from './Timeline'
 import { buildDayItems } from './timelineItems'
 
@@ -40,6 +41,55 @@ describe('Timeline day picker', () => {
 
   it('hides the Today button while today is shown', () => {
     expect(render()).not.toContain('>Today</button>')
+  })
+})
+
+describe('Timeline custom trackers', () => {
+  const noop = () => undefined
+  const at = (h: number, m: number) => new Date(2026, 11, 5, h, m).getTime()
+  const tummy = (id: string, time: number) => ({ id, kind: 'track', trackerId: 'tummy', label: 'Old name', measure: 'done', value: 1, at: time, loggedBy: 'Mum' }) as BabyEvent
+  const renderTrackers = (events: BabyEvent[], trackers: TrackerDef[] = []) =>
+    renderToStaticMarkup(
+      <Timeline
+        events={events}
+        now={NOW}
+        schedule={DEFAULT_SCHEDULE}
+        unit="ml"
+        baby="Sam"
+        activityTypes={[]}
+        trackers={trackers}
+        trackerColors={[{ id: 'sage', label: 'Sage', hex: '#2f5a47' }]}
+        on={() => false}
+        issues={[]}
+        onDelete={noop}
+        onEdit={noop}
+      />,
+    )
+
+  it('colours the dot from the palette table with readable text', () => {
+    const html = renderTrackers([tummy('t1', at(9, 0))], [{ id: 'tummy', icon: 'sun', color: 'sage', label: 'Tummy time' } as TrackerDef])
+    expect(html).toContain('background:#2f5a47;color:#ffffff')
+  })
+
+  it('names a renamed tracker by its current definition in the heading and Edit/Delete labels', () => {
+    const html = renderTrackers([tummy('t1', at(9, 0))], [{ id: 'tummy', icon: 'sun', color: 'sage', label: 'Tummy time' } as TrackerDef])
+    expect(html).toContain('<h4>Tummy time</h4>')
+    expect(html).toContain('aria-label="Edit Tummy time at 9:00 AM"')
+    expect(html).toContain('aria-label="Delete Tummy time at 9:00 AM"')
+    expect(html).not.toContain('Old name')
+  })
+
+  it('renders an unsynced co-parent tracker with its saved label and a neutral dot', () => {
+    const html = renderTrackers([tummy('t1', at(9, 0))])
+    expect(html).toContain('Old name')
+    expect(html).not.toMatch(/thread-dot track" style=/)
+  })
+
+  it('names Edit and Delete with the clock time for repeated entries', () => {
+    const html = renderTrackers([tummy('t1', at(9, 0)), tummy('t2', at(10, 30))])
+    const labels = [...html.matchAll(/aria-label="(Edit [^"]*)"/g)].map((m) => m[1])
+    expect(new Set(labels).size).toBe(labels.length)
+    expect(html).toMatch(/aria-label="Delete [^"]*10:30[^"]*"/)
   })
 })
 

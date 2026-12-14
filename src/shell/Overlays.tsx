@@ -83,6 +83,7 @@ export function Overlays({
           now={now}
           unit={unit}
           types={activityTypes}
+          trackers={trackers}
           partner={editPartner}
           running={editRunning}
           limitH={sleepLimitH}

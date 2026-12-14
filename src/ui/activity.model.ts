@@ -28,3 +28,11 @@ export interface ActivityProps {
   onEdit: (events: BabyEvent[]) => void
   onManageTrackers?: () => void
 }
+
+/** One row of the Activity tab's recent list; trackers name a renamed tracker's entry by its current label. */
+export interface RecentActivityRowProps {
+  e: BabyEvent
+  types: ActivityType[]
+  trackers?: TrackerDef[]
+  onEdit: (events: BabyEvent[]) => void
+}

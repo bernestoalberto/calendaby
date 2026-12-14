@@ -8,6 +8,7 @@ import { editDrafts, editedSleep, editForm } from './editDrafts'
 import type { EditForm, EventEdit, SaveButtonProps, SleepPartner, SleepSpan } from './editDrafts.model'
 import { EditFields } from './EditFields'
 import { eventHeading } from './kinds'
+import type { TrackerNames } from './kinds.model'
 import type { Unit } from './time'
 import { WhenField } from './WhenField'
 
@@ -19,6 +20,8 @@ interface Props {
   now: number
   unit: Unit
   types: ActivityType[]
+  /** Tracker definitions, so a renamed tracker's entry is titled by its current name. */
+  trackers?: TrackerNames
   /** The other half of the sleep, when only one half is being edited. */
   partner?: SleepPartner
   /** The one entry is the start of the sleep running now. */
@@ -33,9 +36,9 @@ function timeLabel(e: BabyEvent, both: boolean): string {
   return both && e.phase === 'end' ? 'Woke up' : 'Fell asleep'
 }
 
-function editSubject(events: BabyEvent[], types: ActivityType[]): string {
+function editSubject(events: BabyEvent[], types: ActivityType[], trackers: TrackerNames): string {
   const [first] = events
-  return events.length > 1 || first.kind === 'sleep' ? 'sleep' : eventHeading(first, types).toLowerCase()
+  return events.length > 1 || first.kind === 'sleep' ? 'sleep' : eventHeading(first, types, trackers).toLowerCase()
 }
 
 /** No length warning while something else blocks the save. */
@@ -68,7 +71,7 @@ function EditTimes({ events, whens, times, now, onChange }: Readonly<{ events: B
   ))
 }
 
-export function EditSheet({ events, now, unit, types, partner, running, limitH, onSave, onClose }: Readonly<Props>) {
+export function EditSheet({ events, now, unit, types, trackers = [], partner, running, limitH, onSave, onClose }: Readonly<Props>) {
   const [first] = events
   // An untouched time keeps the exact moment, seconds and all.
   const [whens, setWhens] = useState<When[]>(() => events.map((e) => ({ at: e.at })))
@@ -92,7 +95,7 @@ export function EditSheet({ events, now, unit, types, partner, running, limitH, 
 
   return (
     <Sheet
-      title={`Edit ${editSubject(events, types)}`}
+      title={`Edit ${editSubject(events, types, trackers)}`}
       onClose={onClose}
       footer={<SaveButton saving={saving} blocked={times.includes(undefined)} warned={warning !== undefined} onSave={() => void save()} />}
     >

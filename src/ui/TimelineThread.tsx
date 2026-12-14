@@ -1,11 +1,12 @@
+import type { CSSProperties } from 'react'
 import type { BabyEvent } from '../domain/events'
 import { isDaytime } from '../domain/schedule'
 import { formatMinutes } from '../domain/summary'
-import type { TrackerDef } from '../domain/trackerStore.model'
 import { Badge } from './controls'
 import { BottleIcon, BreastIcon, ClockIcon, DiaperIcon, FaceIcon, MoonIcon, NoteIcon, PencilIcon, PillIcon, PumpIcon, RulerIcon, SparkIcon, SunIcon, TrashIcon } from './icons'
 import { clock, eventDetail, eventHeading } from './kinds'
 import { duration } from './time'
+import { trackerDotStyle } from './trackerDot'
 import type { BreastSplitProps, EventItemProps, RowButtonProps, SleepItemProps, ThreadContext, ThreadProps, WakeChipProps } from './timelineItems.model'
 
 const ICON = 18
@@ -80,13 +81,14 @@ function BreastSplit({ event }: Readonly<BreastSplitProps>) {
 }
 
 function EventItem({ event: e, ctx }: Readonly<EventItemProps>) {
-  const heading = eventHeading(e, ctx.activityTypes)
+  const heading = eventHeading(e, ctx.activityTypes, ctx.trackers)
   const problem = problemFor(ctx.issues, [e.id])
   const isNote = e.kind === 'note'
-  const dot = trackerDot(e, ctx.trackers)
+  const dot = trackerDot(e, ctx)
+  const rowName = `${heading} at ${clock(e.at)}`
   return (
     <li className="thread-item">
-      <span className={`thread-dot ${e.kind}`} style={dot.color ? { background: dot.color, color: '#fff' } : undefined}>
+      <span className={`thread-dot ${e.kind}`} style={dot.style}>
         {dot.icon}
       </span>
       <div className="card event">
@@ -102,8 +104,8 @@ function EventItem({ event: e, ctx }: Readonly<EventItemProps>) {
           {ctx.caregiverPhoto && e.loggedBy === ctx.caregiver && <img className="by-avatar" src={ctx.caregiverPhoto} alt="" />}
           by {e.loggedBy}
         </p>
-        <EditButton label={`Edit ${heading}`} onClick={() => ctx.onEdit([e])} />
-        <DeleteButton label={`Delete ${heading}`} onClick={() => ctx.onDelete([e])} />
+        <EditButton label={`Edit ${rowName}`} onClick={() => ctx.onEdit([e])} />
+        <DeleteButton label={`Delete ${rowName}`} onClick={() => ctx.onDelete([e])} />
       </div>
     </li>
   )
@@ -121,27 +123,11 @@ const TRACKER_ICONS: Record<string, (p: { width: number; height: number }) => Re
   clock: (p) => <ClockIcon {...p} />,
 }
 
-const TRACKER_COLOR_HEX: Record<string, string> = {
-  sage: '#4d8b6f',
-  lilac: '#7c5cbf',
-  oat: '#c88a36',
-  feed: '#2e8b57',
-  sleep: '#4a6fa5',
-  diaper: '#687385',
-}
-
-function resolveTrackerColor(raw: string | undefined): string | undefined {
-  if (!raw) return undefined
-  if (raw in TRACKER_COLOR_HEX) return TRACKER_COLOR_HEX[raw]
-  return raw.startsWith('#') ? raw : undefined
-}
-
-function trackerDot(e: BabyEvent, trackers?: TrackerDef[]): { icon: React.JSX.Element; color?: string } {
-  if (e.kind !== 'activity' && e.kind !== 'track') return { icon: kindIcon(e) }
-  const id = e.kind === 'activity' ? e.type : e.trackerId
-  const tracker = trackers?.find((t) => t.id === id)
-  const Icon = tracker ? TRACKER_ICONS[tracker.icon] : undefined
-  return { icon: Icon ? Icon({ width: ICON, height: ICON }) : <FaceIcon width={ICON} height={ICON} />, color: resolveTrackerColor(tracker?.color) }
+function trackerDot(e: BabyEvent, ctx: ThreadContext): { icon: React.JSX.Element; style?: CSSProperties } {
+  const dot = trackerDotStyle(e, ctx.trackers, ctx.trackerColors)
+  const Icon = dot.icon ? TRACKER_ICONS[dot.icon] : undefined
+  const style = dot.background ? { background: dot.background, color: dot.color } : undefined
+  return { icon: Icon ? Icon({ width: ICON, height: ICON }) : kindIcon(e), style }
 }
 
 function kindIcon(e: BabyEvent) {

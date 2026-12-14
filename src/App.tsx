@@ -26,11 +26,9 @@ import type { ChildProfile, NewChildInput } from './domain/children.model'
 import { findCoParentDuplicates } from './domain/duplicateEvents'
 import { checkLogRule } from './domain/logRules'
 import { parseTimingConfig } from './domain/timingConfig'
-import { feedChipAmounts, FEED_CHIP_KEYS } from './domain/feedChips'
+import { feedChipAmounts, FEED_CHIP_KEYS, parseFeedChips } from './domain/feedChips'
 import type { FeedChipConfig } from './domain/feedChips.model'
-import { parseFeedChips } from './domain/feedChips'
-import { parseNightSleepConfig, NIGHT_SLEEP_NOTE } from './domain/nightSleep'
-import { planNightSleep } from './domain/nightSleep'
+import { parseNightSleepConfig, NIGHT_SLEEP_NOTE, planNightSleep } from './domain/nightSleep'
 import type { WhatsNewItem } from './domain/whatsNew.model'
 import { goalNote, needFor, smartSleepGoal, type SleepNeed } from './domain/sleepGoal'
 import { SLEEP_NOTIFIED_KEY, deliverSleepAnnouncement, sleepAnnouncement } from './domain/sleepAnnounce'
@@ -65,7 +63,7 @@ import type { TrackerTimerMap } from './domain/trackerTimers.model'
 import { diaperForecast, feedForecast, sleepForecast } from './domain/predictions'
 import { parseSchedule } from './domain/schedule'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START, isSharedKey } from './domain/sharedSettings'
-import { DuplicateEventError, SqliteEventStore } from './domain/store'
+import { DuplicateEventError, SqliteEventStore, type StoredInsight } from './domain/store'
 import { shouldWelcomeWithTour } from './domain/whatsNewStore'
 import { sleepSessions, summarizeDay } from './domain/summary'
 import { sleepContext } from './ui/editDrafts'
@@ -102,7 +100,6 @@ import { Growth } from './ui/Growth'
 import { Vaccines } from './ui/Vaccines'
 import { InsightCards } from './ui/InsightCards'
 import { insightSignature } from './domain/insights'
-import type { StoredInsight } from './domain/store'
 import { Milestones } from './ui/Milestones'
 import { milestoneReport, wholeMonths, type MilestoneState } from './domain/milestones'
 import {
@@ -270,6 +267,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [whatsNewScope, setWhatsNewScope] = useState<'unseen' | 'all'>('unseen')
   const [spotlight, setSpotlight] = useState<WhatsNewItem | null>(null)
   const choicesReader = useMemo(() => storeChoicesReader(store), [store])
+  const trackerColors = useMemo(() => store.trackerColors(), [store])
   const tableOrder = todayCards.map((c) => c.id)
   const [todayOrder, setTodayOrder] = useState(() => parseCardOrder(store.setting('todayOrder'), tableOrder))
   const [joinCode, setJoinCode] = useState(peekPendingJoin)
@@ -927,7 +925,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setToast(
       added.length
         ? {
-            text: `Logged: ${added.map((e) => eventTitle(e, unit, activityTypes)).join(', ')}`,
+            text: `Logged: ${added.map((e) => eventTitle(e, unit, activityTypes, trackers)).join(', ')}`,
             undo: added,
           }
         : { text: problems[0] ?? 'Nothing to log' },
@@ -948,7 +946,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   /** What was logged, what could not be saved and what was not understood, as one line. */
   function logOutcome(added: BabyEvent[], problems: string[], unsure: string[]): string {
     const parts = [
-      added.length ? `Logged ${added.map((e) => eventTitle(e, unit, activityTypes)).join(', ')}` : '',
+      added.length ? `Logged ${added.map((e) => eventTitle(e, unit, activityTypes, trackers)).join(', ')}` : '',
       ...problems,
       ...unsure.map((u) => `Not logged: "${u}"`),
     ].filter(Boolean)
@@ -1062,7 +1060,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     await inOrder(list, (e) => store.remove(e.id))
     refresh()
     setToast({
-      text: list.length > 1 ? 'Deleted sleep' : `Deleted ${eventTitle(list[0], unit, activityTypes)}`,
+      text: list.length > 1 ? 'Deleted sleep' : `Deleted ${eventTitle(list[0], unit, activityTypes, trackers)}`,
     })
   }
 
@@ -1097,7 +1095,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         {
           role: 'agent',
           text: offline.text,
-          logged: added.length > 0 ? added.map((e) => eventTitle(e, unit, activityTypes)) : undefined,
+          logged: added.length > 0 ? added.map((e) => eventTitle(e, unit, activityTypes, trackers)) : undefined,
         },
       ])
     }
@@ -1135,7 +1133,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         {
           role: 'agent',
           text: res.reply,
-          logged: added.map((e) => eventTitle(e, unit, activityTypes)),
+          logged: added.map((e) => eventTitle(e, unit, activityTypes, trackers)),
         },
       ])
     } catch (err) {
@@ -1633,6 +1631,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             caregiverPhoto={caregiverPhoto}
             activityTypes={activityTypes}
             trackers={trackers}
+            trackerColors={trackerColors}
             on={on}
             timing={timing}
             issues={[...sleepProblems, ...coParentDuplicates]}
@@ -1841,7 +1840,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         onDismissSpotlight={() => setSpotlight(null)}
         trackers={trackers}
         trackerIcons={store.trackerIcons()}
-        trackerColors={store.trackerColors()}
+        trackerColors={trackerColors}
         measureTypes={store.measureTypes()}
         onCreateTracker={async (input) => {
           await createTracker(input)
