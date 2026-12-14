@@ -5,6 +5,7 @@ import { enumerateTrackerOccurrences, scheduleWindow } from './trackerSchedulePl
 const ZONE = 'America/New_York'
 
 // Pinned here, not in beforeAll: fixtures in describe bodies are built before any hook runs.
+// Safe because vite.config.ts sets `test.isolate: true` (each file gets its own module and env state), so this zone never leaks.
 const savedZone = process.env.TZ
 process.env.TZ = ZONE
 afterAll(() => {
@@ -53,6 +54,22 @@ describe('occurrences across DST', () => {
     const out = enumerateTrackerOccurrences([tracker('w', `w0;on;${SINCE};0100,0800,2000`)], 'default', win, NONE_SKIPPED)
     expect(out.map((o) => o.at)).toEqual([local(2026, 3, 8, 1), local(2026, 3, 8, 8), local(2026, 3, 8, 20)])
     expect(out.map((o) => o.key)).toEqual(['w:default:2026-03-08-0100', 'w:default:2026-03-08-0800', 'w:default:2026-03-08-2000'])
+  })
+
+  it('keeps a time inside the spring-forward gap as its own occurrence, resolved forward', () => {
+    const win = scheduleWindow(local(2026, 3, 8, 12), LOOKBACK)
+    const out = enumerateTrackerOccurrences([tracker('w', `w0;on;${SINCE};0230,0330`)], 'default', win, NONE_SKIPPED)
+    expect(out).toHaveLength(2)
+    expect(out[0].at).toBe(out[1].at)
+    expect(out[0].key.endsWith('-0230')).toBe(true)
+    expect(out[1].key.endsWith('-0330')).toBe(true)
+  })
+
+  it('lists a time in the repeated fall-back hour once', () => {
+    const win = scheduleWindow(local(2026, 11, 1, 12), LOOKBACK)
+    const out = enumerateTrackerOccurrences([tracker('w', `w0;on;${SINCE};0130`)], 'default', win, NONE_SKIPPED)
+    expect(out).toHaveLength(1)
+    expect(out[0].key).toBe('w:default:2026-11-01-0130')
   })
 
   it('lists one 08:00 per day across fall back, on the local clock', () => {

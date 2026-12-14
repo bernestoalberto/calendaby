@@ -50,6 +50,12 @@ export const TRACKER_SCHEDULE_SETTING_KEYS: Record<keyof TrackerScheduleConfig, 
   skippedLedgerSize: 'trackerScheduleSkippedLedger',
 }
 
+/**
+ * Settings key for the phone-local skipped list. Kept out of TRACKER_SCHEDULE_SETTING_KEYS on purpose: that map is
+ * seeded, and the skipped list is runtime state. Not synced; it travels in a backup like the night-sleep ledger.
+ */
+export const TRACKER_SCHEDULE_SKIPPED_KEY = 'trackerScheduleSkipped'
+
 const strictlyAscending = (values: readonly number[]) => values.every((v, i) => i === 0 || v > values[i - 1])
 
 const TrackerScheduleString = z

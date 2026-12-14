@@ -10,6 +10,7 @@ import type { LogGap } from '../domain/logReminder'
 import type { Outlook } from '../domain/outlook.model'
 import type { Schedule } from '../domain/schedule'
 import type { CoParentDuplicate } from '../domain/duplicateEvents.model'
+import type { DueRow } from '../state/trackerScheduleCard.model'
 import type { SleepIssue } from '../domain/sleepIssues'
 import type { StoredInsight } from '../domain/store'
 import type { TodayCardRow } from '../domain/todayCards.model'
@@ -50,6 +51,10 @@ export interface TodayProps {
   logGap?: LogGap
   /** Set from 4 to under 7 months (SQLite settings) until solids are first logged. */
   solidsTip?: SolidsTip
+  /** Scheduled tracker times that are due, missed or next; the card is hidden while this is empty or unset. */
+  scheduledRows?: readonly DueRow[]
+  /** Missed times the scheduled card's cap leaves out. */
+  scheduledMoreMissed?: number
   checkup?: Checkup & { around: number }
   /** Set while the home-screen widget is not placed and the offer was not dismissed (Android only). */
   widgetPrompt?: boolean
@@ -117,6 +122,12 @@ export type LogGapCardProps = Pick<TodayProps, 'baby' | 'now' | 'onQuick'> & { g
 interface SolidsTip {
   readonly advice?: string
 }
+/** The Today scheduled card: its rows and how many missed times are not listed. */
+export interface ScheduledCardProps {
+  readonly rows: readonly DueRow[]
+  readonly moreMissed: number
+}
+
 export type SolidsTipCardProps = Pick<TodayProps, 'baby' | 'onQuick'> & { tip: SolidsTip }
 export type NapCardProps = Pick<TodayProps, 'baby' | 'forecast' | 'napDropped' | 'now' | 'onToggleSleep'>
 export type SleepIssuesProps = Pick<TodayProps, 'sleepIssues' | 'onReviewSleep'>

@@ -17,7 +17,7 @@ import { WHO_GROWTH_REFERENCE } from './growthReference'
 import { DEFAULT_LISTS, DEFAULT_SETTINGS, OPTION_LISTS } from './options'
 import { DASHBOARD_CARD_IDS, MAX_DASHBOARD_CARDS } from './dashboardCards'
 import type { TodayCardSeedRow } from './todayCards.model'
-import { DEFAULT_TODAY_CARDS, TODAY_CARDS_V7 } from './todayCards.seed'
+import { DEFAULT_TODAY_CARDS, TODAY_CARDS_V7, TODAY_CARDS_V8 } from './todayCards.seed'
 import type { UiChoiceLabelRename, UiChoiceSeedRow } from './choices.model'
 import { DEFAULT_UI_CHOICES, UI_CHOICE_RENAMES_V1, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4, UI_CHOICES_V5, UI_CHOICES_V6 } from './choices.seed'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings'
@@ -292,6 +292,11 @@ export const SEEDS: Seed[] = [
     id: 'todayCards-v7',
     since: Infinity,
     statements: TODAY_CARDS_V7.map(insertTodayCardSql),
+  },
+  {
+    id: 'todayCards-v8',
+    since: Infinity,
+    statements: TODAY_CARDS_V8.map(insertTodayCardSql),
   },
   {
     id: 'timingDefaults-v1',

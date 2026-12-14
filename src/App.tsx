@@ -29,6 +29,8 @@ import { parseTimingConfig } from './domain/timingConfig'
 import { feedChipAmounts, FEED_CHIP_KEYS, parseFeedChips } from './domain/feedChips'
 import type { FeedChipConfig } from './domain/feedChips.model'
 import { parseNightSleepConfig, NIGHT_SLEEP_NOTE, planNightSleep } from './domain/nightSleep'
+import { parseIdList } from './domain/idList'
+import { useTrackerSchedule } from './state/useTrackerSchedule'
 import type { WhatsNewItem } from './domain/whatsNew.model'
 import { goalNote, needFor, smartSleepGoal, type SleepNeed } from './domain/sleepGoal'
 import { SLEEP_NOTIFIED_KEY, deliverSleepAnnouncement, sleepAnnouncement } from './domain/sleepAnnounce'
@@ -211,15 +213,6 @@ const NIGHT_LOGGED_BY = 'Automatic'
 function onOff(v: boolean | undefined): string | undefined {
   if (v === undefined) return undefined
   return v ? 'on' : 'off'
-}
-
-function parseIdList(raw: string | undefined): string[] {
-  try {
-    const parsed: unknown = JSON.parse(raw || '[]')
-    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []
-  } catch {
-    return []
-  }
 }
 
 const toSex = (v: string | undefined): Sex | undefined => (v === 'girl' || v === 'boy' ? v : undefined)
@@ -470,6 +463,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const curTummyGoal = numberSetting(activeChild.tummyGoal, DEFAULT_SETTINGS.tummyGoal, 0)
   const curPhoto = activeChild.photo
   const childEvents = useMemo(() => eventsForChild(events, activeChild.id), [events, activeChild.id])
+  const settingsPort = useMemo(() => ({ read: (k: string) => store.setting(k), write: (k: string, v: string) => store.setSetting(k, v) }), [store])
+  const trackerSchedule = useTrackerSchedule({ port: settingsPort, trackers, events: childEvents, childId: activeChild.id, now })
   const visitNotes = useMemo(() => listVisitNotes(childEvents), [childEvents])
   const reminderRing = useMemo(() => ({ masterOn: reminders, accessDenied: notifAccess === 'denied' }), [reminders, notifAccess])
 
@@ -1528,6 +1523,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             napDropped={napDropped}
             outlook={view}
             logGap={on('logNudge') && isOverdue(quiet, now, schedule) ? quiet : undefined}
+            scheduledRows={trackerSchedule.card.rows}
+            scheduledMoreMissed={trackerSchedule.card.moreMissed}
             solidsTip={solidsTipShown(babyMonths, childEvents, solidsConfig) ? { advice: currentSolidsAdvice?.text } : undefined}
             checkup={checkup && { ...checkup, around: new Date(`${curBirth}T00:00`).getTime() + checkup.at * 7 * 86_400_000 }}
             lastFeed={lastOf('feed')}

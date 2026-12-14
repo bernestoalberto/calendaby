@@ -1,4 +1,5 @@
 import { dayKey } from './dayKey.js'
+import { atMinute } from './schedule.js'
 import { hhmm, parseTrackerSchedule } from './trackerSchedule.js'
 import type { TrackerSchedule, TrackerScheduleConfig } from './trackerSchedule.model.js'
 import type { PlanContext, ScheduleWindow, TrackerOccurrence } from './trackerSchedulePlan.model.js'
@@ -6,7 +7,6 @@ import type { TrackerDef } from './trackerStore.model.js'
 
 const KEY_SEPARATOR = ':'
 const KEY_TIME_SEPARATOR = '-'
-const MINUTES_PER_HOUR = 60
 const ACTIVE_STATE: TrackerDef['state'] = 'active'
 
 /** `trackerId:childId:YYYY-MM-DD-HHMM`; the day and time part is fixed width, so keys decompose uniquely. */
@@ -46,13 +46,10 @@ const isPlannableTracker = (tracker: TrackerDef, schedule: TrackerSchedule) =>
 
 const withinWindow = (at: number, window: ScheduleWindow, since: number) => at >= window.startMs && at < window.endMs && at >= since
 
-const atMinute = (day: Date, minute: number) =>
-  new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(minute / MINUTES_PER_HOUR), minute % MINUTES_PER_HOUR).getTime()
-
 function occurrencesOnDay(tracker: TrackerDef, schedule: TrackerSchedule, day: Date, ctx: PlanContext): TrackerOccurrence[] {
   if (!occursOnDay(schedule, day)) return []
   return schedule.times
-    .map((minute) => ({ minute, at: atMinute(day, minute), key: occurrenceKey(tracker.id, ctx.childId, day, minute) }))
+    .map((minute) => ({ minute, at: atMinute(day.getTime(), minute), key: occurrenceKey(tracker.id, ctx.childId, day, minute) }))
     .filter(({ at }) => withinWindow(at, ctx.window, schedule.since))
     .map(({ minute, at, key }) => ({ key, trackerId: tracker.id, childId: ctx.childId, at, minute, skipped: ctx.skipped.has(key) }))
 }

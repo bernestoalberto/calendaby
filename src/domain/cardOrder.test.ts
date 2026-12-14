@@ -27,6 +27,13 @@ describe('parseCardOrder', () => {
     expect(order).toHaveLength(CARD_IDS.length)
   })
 
+  it('puts the scheduled card after the solids tip in a saved order from before it existed', () => {
+    const saved = TABLE.filter((id) => id !== 'scheduled').reverse()
+    const order = parseCardOrder(JSON.stringify(saved), TABLE)
+    expect(order[order.indexOf('solidsTip') + 1]).toBe('scheduled')
+    expect(order).toHaveLength(TABLE.length)
+  })
+
   it('follows the table order, not CARD_IDS, when nothing readable is stored', () => {
     const table: CardId[] = ['handoff', 'feed', 'sayIt']
     for (const raw of [undefined, 'not json']) expect(parseCardOrder(raw, table)).toEqual(table)

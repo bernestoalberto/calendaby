@@ -2,6 +2,7 @@ import { trackerDays } from '../domain/activity'
 import type { DraftEvent } from '../domain/events'
 import { dayFraction, metricClass, progressTone } from '../domain/metricTone'
 import { formatMinutes } from '../domain/summary'
+import { quickChips, trackerDraft } from '../domain/trackerQuickDraft'
 import type { TrackerDef } from '../domain/trackerStore.model'
 import { formatTimerClock, trackerElapsedMs, trackerTimerKey } from '../domain/trackerTimers'
 import { Badge } from './controls'
@@ -19,28 +20,7 @@ function todaySummaryText(t: TrackerDef, events: TrackersCardProps['events'], no
   return `${day.value}${unit}`
 }
 
-function quickChips(t: TrackerDef): readonly number[] {
-  if (t.quick.length > 0) return t.quick
-  if (t.measure === 'minutes') return [5, 10, 15]
-  if (t.measure === 'count') return [1]
-  return []
-}
-
-function quickDraft(t: TrackerDef, value: number): DraftEvent {
-  if (t.measure === 'minutes') {
-    return { kind: 'activity', at: Date.now(), type: t.id, durationMin: value }
-  }
-  const measure = t.measure === 'done' ? 'done' : t.measure
-  return {
-    kind: 'track',
-    at: Date.now(),
-    trackerId: t.id,
-    label: t.label,
-    measure,
-    value,
-    unit: t.unit || undefined,
-  }
-}
+const quickDraft = (t: TrackerDef, value: number): DraftEvent => trackerDraft(t, value, Date.now())
 
 export function TimerControls({
   timerMs,

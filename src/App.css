@@ -1046,6 +1046,37 @@ main {
   white-space: nowrap;
 }
 
+/* Scheduled tracker times on Today: one line each, label left, status right, wrapping on narrow phones. */
+.scheduled-rows {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.scheduled-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.scheduled-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.scheduled-kind {
+  font-weight: 600;
+}
+
+.scheduled-row.missed .scheduled-kind {
+  color: var(--danger);
+}
+
 .quick-inline {
   display: flex;
   flex-wrap: wrap;

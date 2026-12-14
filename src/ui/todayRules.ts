@@ -94,6 +94,7 @@ const HAS_CONTENT: Record<CardId, (p: TodayProps) => boolean> = {
   sayIt: ALWAYS,
   logGap: (p) => Boolean(p.logGap),
   solidsTip: (p) => Boolean(p.solidsTip),
+  scheduled: (p) => (p.scheduledRows?.length ?? 0) > 0,
   addWidget: (p) => Boolean(p.widgetPrompt),
   feed: ALWAYS,
   diaper: ALWAYS,

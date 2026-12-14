@@ -140,6 +140,12 @@ describe('tonightFor and visibleCards', () => {
     expect(tonightFor({ now: new Date(2026, 10, 20, 0, 0).getTime(), outlook: { items: [], tonight }, schedule: clamped })).toBe(tonight)
   })
 
+  it('shows the scheduled card only when it has rows', () => {
+    expect(visibleCards(props({})).has('scheduled')).toBe(false)
+    expect(visibleCards(props({ scheduledRows: [] })).has('scheduled')).toBe(false)
+    const row = { key: 'vit:default:2026-06-10-0800', trackerId: 'vit', label: 'Vitamin D 08:00', at: 1, clock: '08:00', status: 'due', kind: 'due', needsSheet: false } as const
+    expect(visibleCards(props({ scheduledRows: [row] })).has('scheduled')).toBe(true)
+  })
   it('leaves out cards with nothing to show', () => {
     expect([...visibleCards(props({}))]).toEqual(['sayIt', 'feed', 'diaper', 'sleep', 'med', 'nap', 'trackers', 'growth', 'vaccines', 'totals', 'handoff'])
   })
