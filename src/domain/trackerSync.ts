@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isValidTrackerScheduleString } from './trackerSchedule.js'
 import { ALERT_HAPTICS, ALERT_VIBRATIONS, MEASURE_TYPES, TRACKER_FIELDS, TRACKER_STATES, type TrackerField } from './trackerSync.model.js'
 
 export const MAX_HOUSEHOLD_TRACKERS = 30
@@ -38,6 +39,7 @@ const VALID_FIELD_VALUE: Record<TrackerField, (v: string) => boolean> = {
   alertMessage: (v) => v.length <= 120,
   state: (v) => (TRACKER_STATES as readonly string[]).includes(v),
   sort: (v) => /^\d{1,4}$/.test(v),
+  schedule: (v) => v === '' || isValidTrackerScheduleString(v),
 }
 
 export const TrackerFieldChange = z

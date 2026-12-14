@@ -3,7 +3,7 @@ import { BUILD_LABEL } from '../buildInfo'
 import { BabyEvent } from './events'
 import { isSharedKey, SHARED_KEYS, SharedSetting } from './sharedSettings'
 import type { SqliteEventStore } from './store'
-import { TRACKER_FIELDS } from './trackerSync.model'
+import { TRACKER_FIELDS, type TrackerFieldRow } from './trackerSync.model'
 import type { SyncPosition, SyncProgress, SyncResult } from './sync.model'
 
 // Everything from the server is checked before it touches the phone's database.
@@ -28,10 +28,13 @@ const SettingsResponse = z.object({
   household: z.string().min(1),
   settings: z.array(z.object({ key: z.string(), value: z.string() })),
 })
+const isKnownTrackerRow = (row: { trackerId: string; field: string; value: string }): row is TrackerFieldRow =>
+  (TRACKER_FIELDS as readonly string[]).includes(row.field)
 const BabyPhotoResponse = z.object({ photo: z.string() })
 const TrackersResponse = z.object({
   household: z.string().min(1),
-  fields: z.array(z.object({ trackerId: z.string().min(1), field: z.enum(TRACKER_FIELDS), value: z.string() })),
+  // Field names are read leniently: rows a newer server sends for fields this app does not know are dropped, not fatal.
+  fields: z.array(z.object({ trackerId: z.string().min(1), field: z.string(), value: z.string() })),
 })
 
 /** One backend call by operation id; throws when the server says no. */
@@ -203,20 +206,22 @@ async function run(store: SqliteEventStore, call: Call, progress: SyncProgress, 
     progress.settingsChanged = true
   }
   const trackerChanges = await store.pendingTrackerChanges()
+  let trackersHeldBack = 0
   try {
     const trackers = TrackersResponse.parse(
       await call('syncTrackers', { changes: trackerChanges, ...(state.household ? { household: state.household } : {}) }),
     )
     await adopt(store, state, trackers.household)
     await store.markTrackerChangesSynced(trackerChanges)
-    if (await store.applyRemoteTrackerFields(trackers.fields)) progress.settingsChanged = true
-  } catch (err) {
-    // Older servers or test stubs without syncTrackers stay working while no local tracker changes wait.
-    if (trackerChanges.length > 0 && !(err instanceof Error && /unexpected syncTrackers|404/i.test(err.message))) throw err
+    if (await store.applyRemoteTrackerFields(trackers.fields.filter(isKnownTrackerRow))) progress.settingsChanged = true
+  } catch {
+    // Tracker sync is the last step and best effort: an older server (404, or 400 for a field it does not know) or a stub
+    // without syncTrackers must not fail the whole run. The changes stay dirty and are reported as held back.
+    trackersHeldBack = trackerChanges.length
   }
 
   const waiting = await store.pendingCount()
-  const heldBack = state.rejected.size + state.unreadable
+  const heldBack = state.rejected.size + state.unreadable + trackersHeldBack
   return { pushed, pulled, fromOthers: state.fromOthers, settingsChanged: progress.settingsChanged, heldBack, skipped: state.skipped, waiting, seq: state.seq, household: state.household }
 }
 

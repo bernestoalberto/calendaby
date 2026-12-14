@@ -28,6 +28,7 @@ import {
   MIGRATE_TRACKERS_30_SQL,
   MIGRATE_TRACKERS_31_SQL,
   MIGRATE_TRACKERS_32_SQL,
+  MIGRATE_TRACKERS_33_SQL,
   applyRemoteTrackerFields,
   createTracker as createTrackerRow,
   listMeasureTypes,
@@ -86,7 +87,7 @@ async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown
   await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
 }
 
-const SCHEMA_VERSION = 32
+const SCHEMA_VERSION = 33
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -370,6 +371,7 @@ const MIGRATIONS: Record<number, string[]> = {
   30: MIGRATE_TRACKERS_30_SQL,
   31: MIGRATE_TRACKERS_31_SQL,
   32: MIGRATE_TRACKERS_32_SQL,
+  33: MIGRATE_TRACKERS_33_SQL,
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'

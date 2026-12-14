@@ -34,6 +34,7 @@ const TUMMY: TrackerDef = {
   state: 'active',
   pinned: true,
   sort: 0,
+  schedule: '',
 }
 
 describe('trackerTimers', () => {

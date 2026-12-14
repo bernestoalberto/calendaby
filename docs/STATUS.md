@@ -113,6 +113,8 @@ In PowerShell, `npm run dev -- --host` fails; use `npx vite --host`.
 
 ## Known gaps
 
+- Tracker schedules, data layer only (schema v33): `activity_types.schedule` holds a compact schedule string (`src/domain/trackerSchedule.ts`) and `schedule` is a synced tracker field, checked strictly on phone and server. Existing trackers and new ones start with a clean `schedule` sync row, so nothing is sent until a schedule is set. The app drops tracker field rows it does not know instead of failing the sync. **Deploy the server BEFORE shipping the APK**: an old server rejects the `schedule` field, and the change stays queued on the phone (and that tracker sync keeps failing) until the server knows it. No planner, UI or notifications yet.
+
 - Sharing: the assistant still uses the events the phone sends (phase 5). Preview and Production share one Turso database, and Preview has no `CLERK_SECRET_KEY`.
 - The old backend SQLite (appointments) is a file on Vercel and does not persist; only the household log is in Turso.
 - `/api/agent` is open unless `CLERK_SECRET_KEY` is set; set it on Vercel before going public.

@@ -1,3 +1,4 @@
+import { dayKey } from './dayKey.js'
 import type { BabyEvent } from './events.js'
 import type { NightSleepConfig, PlannedNightSleep, SleepEvent } from './nightSleep.model.js'
 import { atMinute, type Schedule } from './schedule.js'
@@ -16,9 +17,6 @@ export function parseNightSleepConfig(read: (key: string) => string | undefined)
     lookbackNights: boundedInt(read('autoNightLookback'), 1, 7, DEFAULT_NIGHT_SLEEP_CONFIG.lookbackNights),
   }
 }
-
-const pad = (n: number) => String(n).padStart(2, '0')
-const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
 export function nightSleepId(childId: string, night: Date, phase: 'start' | 'end'): string {
   return `${NIGHT_ID_PREFIX}-${phase}-${childId}-${dayKey(night)}`

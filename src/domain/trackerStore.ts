@@ -59,11 +59,16 @@ export const MIGRATE_TRACKERS_30_SQL = [
 ]
 export const MIGRATE_TRACKERS_31_SQL = ["ALTER TABLE activity_types ADD COLUMN alert_haptic TEXT NOT NULL DEFAULT ''"]
 export const MIGRATE_TRACKERS_32_SQL = ["ALTER TABLE activity_types ADD COLUMN alert_haptic_pattern TEXT NOT NULL DEFAULT ''"]
+// Existing trackers get a clean `schedule` sync row (creation seeds rows only for new trackers); clean so nothing is pushed before the server knows the field.
+export const MIGRATE_TRACKERS_33_SQL = [
+  "ALTER TABLE activity_types ADD COLUMN schedule TEXT NOT NULL DEFAULT ''",
+  "INSERT OR IGNORE INTO tracker_sync (tracker_id, field, dirty, fill) SELECT id, 'schedule', 0, 0 FROM activity_types",
+]
 
 const LIST_TRACKERS_SQL =
-  'SELECT id, label, measure, unit, icon, color, quick, goal, alert_min AS alertMin, alert_repeat AS alertRepeat, alert_vibrate AS alertVibrate, alert_haptic AS alertHaptic, alert_haptic_pattern AS alertHapticPattern, alert_message AS alertMessage, state, pinned, sort FROM activity_types ORDER BY sort, label'
+  'SELECT id, label, measure, unit, icon, color, quick, goal, alert_min AS alertMin, alert_repeat AS alertRepeat, alert_vibrate AS alertVibrate, alert_haptic AS alertHaptic, alert_haptic_pattern AS alertHapticPattern, alert_message AS alertMessage, state, pinned, sort, schedule FROM activity_types ORDER BY sort, label'
 const GET_TRACKER_SQL =
-  'SELECT id, label, measure, unit, icon, color, quick, goal, alert_min AS alertMin, alert_repeat AS alertRepeat, alert_vibrate AS alertVibrate, alert_haptic AS alertHaptic, alert_haptic_pattern AS alertHapticPattern, alert_message AS alertMessage, state, pinned, sort FROM activity_types WHERE id = ?'
+  'SELECT id, label, measure, unit, icon, color, quick, goal, alert_min AS alertMin, alert_repeat AS alertRepeat, alert_vibrate AS alertVibrate, alert_haptic AS alertHaptic, alert_haptic_pattern AS alertHapticPattern, alert_message AS alertMessage, state, pinned, sort, schedule FROM activity_types WHERE id = ?'
 const LIST_ICONS_SQL = 'SELECT id, label FROM tracker_icon ORDER BY sort, id'
 const LIST_COLORS_SQL = 'SELECT id, label, hex FROM tracker_color ORDER BY sort, id'
 const LIST_MEASURES_SQL = 'SELECT id, label, hint FROM measure_type ORDER BY sort, id'
@@ -93,8 +98,12 @@ const FIELD_COLUMN: Record<TrackerField, string> = {
   alertMessage: 'alert_message',
   state: 'state',
   sort: 'sort',
+  schedule: 'schedule',
 }
 const updateFieldSql = (field: TrackerField) => `UPDATE activity_types SET ${FIELD_COLUMN[field]} = ? WHERE id = ?`
+// Fields a new tracker starts empty in; their sync row stays clean until a value is set, so creating a tracker never sends
+// a field an older server would reject.
+const CLEAN_UNTIL_SET_FIELDS: ReadonlySet<TrackerField> = new Set<TrackerField>(['schedule'])
 const SET_PINNED_SQL = 'UPDATE activity_types SET pinned = ? WHERE id = ?'
 
 async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown>): Promise<void> {
@@ -143,6 +152,7 @@ function toTrackerDef(r: TrackerDbRow): TrackerDef {
     state,
     pinned: r.pinned === 1,
     sort: r.sort,
+    schedule: r.schedule ?? '',
   }
 }
 
@@ -185,7 +195,7 @@ export async function createTracker(db: SqlDriver, input: NewTrackerInput): Prom
   await db.exec(INSERT_TRACKER_SQL, [id, label, input.measure, unit, icon, color, quick, goal, alertMin, alertRepeat, alertVibrate, alertHaptic, alertHapticPattern, alertMessage])
   const [row] = await db.query<TrackerDbRow>(GET_TRACKER_SQL, [id])
   const created = toTrackerDef(row)
-  await inOrder(TRACKER_FIELDS, (field) => db.exec(UPSERT_SYNC_SQL, [id, field, 1, 0]))
+  await inOrder(TRACKER_FIELDS, (field) => db.exec(UPSERT_SYNC_SQL, [id, field, CLEAN_UNTIL_SET_FIELDS.has(field) ? 0 : 1, 0]))
   return created
 }
 
@@ -266,8 +276,12 @@ export async function applyRemoteTrackerFields(db: SqlDriver, fields: readonly T
 
 export async function resetTrackerSync(db: SqlDriver): Promise<void> {
   const rows = await db.query<TrackerDbRow>(LIST_TRACKERS_SQL)
-  const pairs = rows.flatMap((row) => TRACKER_FIELDS.map((field) => [row.id, field] as const))
-  await inOrder(pairs, ([id, field]) => db.exec(UPSERT_SYNC_SQL, [id, field, 1, 1]))
+  const pairs = rows.flatMap((row) => TRACKER_FIELDS.map((field) => [row, field] as const))
+  // A clean-until-set field with no value stays clean, so an older server is never sent a field it does not know.
+  await inOrder(pairs, ([row, field]) => {
+    const offer = !CLEAN_UNTIL_SET_FIELDS.has(field) || String(row[field]) !== ''
+    return db.exec(UPSERT_SYNC_SQL, [row.id, field, offer ? 1 : 0, offer ? 1 : 0])
+  })
 }
 
 export async function offerTrackerChanges(db: SqlDriver): Promise<void> {

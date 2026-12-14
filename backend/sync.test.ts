@@ -546,5 +546,45 @@ describe('two phones, two accounts, one household', () => {
     const dadTracker = (await dad.listTrackers()).find((t) => t.id === 'vitamin-d')
     expect(dadTracker).toMatchObject({ label: 'Vitamin D', measure: 'done', icon: 'pill', color: 'sage' })
   })
-})
 
+  it('accepts and stores a valid tracker schedule and rejects junk, over-length and Track-on-without-since values', async () => {
+    const schedule = 'w135;on;1765000000000;0800,1230'
+    const res = (await callAs('tok_mom')('syncTrackers', { changes: [{ trackerId: 'tummy', field: 'schedule', value: schedule }] })) as {
+      fields: { trackerId: string; field: string; value: string }[]
+    }
+    expect(res.fields).toContainEqual({ trackerId: 'tummy', field: 'schedule', value: schedule })
+
+    const nineTimes = 'd;off;0;0100,0200,0300,0400,0500,0600,0700,0800,0900'
+    const rejected = ['junk', nineTimes, `d;off;0;${'0800,'.repeat(50)}0900`, 'd;on;0;0800']
+    for (const value of rejected) {
+      await expect(callAs('tok_mom')('syncTrackers', { changes: [{ trackerId: 'tummy', field: 'schedule', value }] })).rejects.toThrow()
+    }
+  })
+
+  it('finishes the sync, reports the change as held back and keeps it queued when an old server rejects syncTrackers', async () => {
+    const mom = await phone()
+    await mom.updateTrackerField('tummy', 'schedule', 'd;off;0;0900')
+    const oldServer: Call = async (op, body) => {
+      if (op === 'syncTrackers') throw new Error('Server returned 400')
+      return callAs('tok_mom')(op, body)
+    }
+    const res = await syncOnce(mom, oldServer)
+    expect(res.heldBack).toBeGreaterThan(0)
+    expect(await mom.pendingTrackerChanges()).toContainEqual(expect.objectContaining({ trackerId: 'tummy', field: 'schedule', value: 'd;off;0;0900' }))
+  })
+
+  it('drops tracker field rows with names this app does not know instead of failing the sync', async () => {
+    const mom = await phone()
+    const newerServer: Call = async (op, body) => {
+      const res = await callAs('tok_mom')(op, body)
+      if (op !== 'syncTrackers') return res
+      const { household, fields } = res as { household: string; fields: unknown[] }
+      return {
+        household,
+        fields: [...fields, { trackerId: 'tummy', field: 'futureField', value: 'x' }, { trackerId: 'tummy', field: 'label', value: 'Belly time' }],
+      }
+    }
+    await syncOnce(mom, newerServer)
+    expect((await mom.listTrackers()).find((t) => t.id === 'tummy')?.label).toBe('Belly time')
+  })
+})

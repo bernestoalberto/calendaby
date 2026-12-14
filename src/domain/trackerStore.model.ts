@@ -18,6 +18,7 @@ export interface TrackerDef {
   readonly state: TrackerState
   readonly pinned: boolean
   readonly sort: number
+  readonly schedule: string
 }
 
 export type TrackerDbRow = {
@@ -38,6 +39,7 @@ export type TrackerDbRow = {
   readonly state: string
   readonly pinned: number
   readonly sort: number
+  readonly schedule: string
 }
 
 export type TrackerIcon = {

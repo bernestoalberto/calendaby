@@ -23,6 +23,8 @@ import { DEFAULT_UI_CHOICES, UI_CHOICE_RENAMES_V1, UI_CHOICES_V2, UI_CHOICES_V3,
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings'
 import type { SolidsConfig } from './solids.model'
 import { DEFAULT_SOLIDS_CONFIG, SOLIDS_SETTING_KEYS } from './solids.seed'
+import type { TrackerScheduleConfig } from './trackerSchedule.model'
+import { DEFAULT_TRACKER_SCHEDULE_CONFIG, TRACKER_SCHEDULE_SETTING_KEYS } from './trackerSchedule'
 
 /**
  * The starting data of a fresh database, as a list of seeds. A seed is planted once per phone and recorded in
@@ -516,5 +518,13 @@ export const SEEDS: Seed[] = [
       ['feedChipMilk', 'last'],
       ['feedChipShowMilk', 'on'],
     ].map(([key, value]) => `${INSERT_SETTING_SQL} (${sqlText(key)}, ${sqlText(value)})`),
+  },
+  // Scheduled tracker limits (max times, grace, catch-up days, pending notification cap); per-phone settings.
+  {
+    id: 'trackerSchedule-v1',
+    since: Infinity,
+    statements: Object.entries(TRACKER_SCHEDULE_SETTING_KEYS).map(
+      ([field, key]) => `${INSERT_SETTING_SQL} (${sqlText(key)}, ${sqlText(String(DEFAULT_TRACKER_SCHEDULE_CONFIG[field as keyof TrackerScheduleConfig]))})`,
+    ),
   },
 ]
