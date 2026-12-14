@@ -1077,6 +1077,18 @@ main {
   color: var(--danger);
 }
 
+/* Skip is a small target next to the status; a coarse pointer gets the full touch size. */
+.scheduled-row .chip-button {
+  min-block-size: 24px;
+}
+
+@media (pointer: coarse) {
+  .scheduled-row .chip-button {
+    min-block-size: 44px;
+    padding-inline: 16px;
+  }
+}
+
 .quick-inline {
   display: flex;
   flex-wrap: wrap;

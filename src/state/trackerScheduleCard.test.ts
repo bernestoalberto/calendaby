@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ClassifiedOccurrence, OccurrenceStatus } from '../domain/trackerSchedulePlan.model'
 import type { TrackerDef } from '../domain/trackerStore.model'
-import { DUE_CARD_MISSED_CAP, dueCardRows, MISSED_MORE_TEXT } from './trackerScheduleCard'
+import { DUE_CARD_MISSED_CAP, dueCardRows, MISSED_MORE_TEXT, needsAttention } from './trackerScheduleCard'
 
 const HOUR = 3_600_000
 const DAY0 = 1_765_000_000_000
@@ -37,9 +37,10 @@ describe('dueCardRows', () => {
     expect(view.moreMissed).toBe(2)
   })
 
-  it('needs the sheet for missed rows and for trackers without a default amount', () => {
-    const view = dueCardRows([occ('vit', 1, 'missed'), occ('vit', 5, 'due'), occ('tummy', 6, 'due'), occ('iron', 7, 'due')], TRACKERS)
-    expect(view.rows.map((r) => `${r.trackerId}:${r.needsSheet}`)).toEqual(['vit:true', 'vit:false', 'tummy:true', 'iron:false'])
+  it('tells what needs attention: missed and due, not the upcoming one', () => {
+    expect(needsAttention({ kind: 'missed' })).toBe(true)
+    expect(needsAttention({ kind: 'due' })).toBe(true)
+    expect(needsAttention({ kind: 'next' })).toBe(false)
   })
 
   it('drops rows whose tracker is gone or hidden, and gives nothing for empty input', () => {

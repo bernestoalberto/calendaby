@@ -55,6 +55,7 @@ export interface TodayProps {
   scheduledRows?: readonly DueRow[]
   /** Missed times the scheduled card's cap leaves out. */
   scheduledMoreMissed?: number
+  onSkipScheduled?: (key: string) => void
   checkup?: Checkup & { around: number }
   /** Set while the home-screen widget is not placed and the offer was not dismissed (Android only). */
   widgetPrompt?: boolean
@@ -126,6 +127,8 @@ interface SolidsTip {
 export interface ScheduledCardProps {
   readonly rows: readonly DueRow[]
   readonly moreMissed: number
+  /** Marks a missed or due time as deliberately skipped; no button when unset. */
+  readonly onSkip?: (key: string) => void
 }
 
 export type SolidsTipCardProps = Pick<TodayProps, 'baby' | 'onQuick'> & { tip: SolidsTip }

@@ -19,20 +19,21 @@ export function readSkipped(read: SettingsPort['read'], config: Pick<TrackerSche
 }
 
 /**
- * Adds one skip, reading the ledger fresh from storage so a stale copy never drops an earlier skip.
+ * Adds one skip, reading the ledger and its size limit fresh from storage so a stale copy never drops an earlier skip.
  * @throws when the settings write fails; nothing is returned then.
  */
-export async function skipOccurrence(port: SettingsPort, key: string, config: Pick<TrackerScheduleConfig, 'skippedLedgerSize'>): Promise<string[]> {
+export async function skipOccurrence(port: SettingsPort, key: string): Promise<string[]> {
+  const config = configFromSettingKey(scheduleSettingKey(port.read))
   const next = addSkipped(readSkipped(port.read, config), key, config.skippedLedgerSize)
   await port.write(TRACKER_SCHEDULE_SKIPPED_KEY, serialiseSkippedLedger(next))
   return next
 }
 
 /** Runs skips one after another so two quick taps both land; a failed write rejects its own call only. */
-export function createSkipQueue(port: SettingsPort, config: Pick<TrackerScheduleConfig, 'skippedLedgerSize'>): SkipOccurrence {
+export function createSkipQueue(port: SettingsPort): SkipOccurrence {
   let tail: Promise<unknown> = Promise.resolve()
   return (key) => {
-    const run = tail.then(() => skipOccurrence(port, key, config))
+    const run = tail.then(() => skipOccurrence(port, key))
     // The stored tail swallows the failure so the next skip still runs; the caller still sees the rejection.
     tail = run.catch(() => undefined)
     return run

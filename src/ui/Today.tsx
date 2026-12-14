@@ -25,7 +25,7 @@ const CARDS: Record<CardId, (p: TodayProps) => ReactNode> = {
   sayIt: (p) => <SayItCard {...p} />,
   logGap: (p) => p.logGap && <LogGapCard {...p} gap={p.logGap} />,
   solidsTip: (p) => p.solidsTip && <SolidsTipCard {...p} tip={p.solidsTip} />,
-  scheduled: (p) => <ScheduledCard rows={p.scheduledRows ?? []} moreMissed={p.scheduledMoreMissed ?? 0} />,
+  scheduled: (p) => <ScheduledCard rows={p.scheduledRows ?? []} moreMissed={p.scheduledMoreMissed ?? 0} onSkip={p.onSkipScheduled} />,
   addWidget: (p) => p.onDismissWidgetPrompt && <AddWidget canPin={Boolean(p.canPinWidget)} onDismiss={p.onDismissWidgetPrompt} />,
   ...LAST_CARDS,
   nap: (p) => <NapCard {...p} />,

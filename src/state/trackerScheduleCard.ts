@@ -1,4 +1,3 @@
-import { defaultQuickDraft } from '../domain/trackerQuickDraft.js'
 import { hhmm } from '../domain/trackerSchedule.js'
 import type { ClassifiedOccurrence } from '../domain/trackerSchedulePlan.model.js'
 import type { TrackerDef } from '../domain/trackerStore.model.js'
@@ -19,9 +18,11 @@ const clockOf = (minute: number) => {
 
 function toRow(o: ClassifiedOccurrence, tracker: TrackerDef, kind: DueRowKind): DueRow {
   const clock = clockOf(o.minute)
-  const needsSheet = kind === 'missed' || defaultQuickDraft(tracker, o.at) === undefined
-  return { key: o.key, trackerId: o.trackerId, label: `${tracker.label} ${clock}`, at: o.at, clock, status: o.status, kind, needsSheet }
+  return { key: o.key, trackerId: o.trackerId, label: `${tracker.label} ${clock}`, at: o.at, clock, status: o.status, kind }
 }
+
+/** A time that needs the parent's attention; the upcoming one is only shown for context. */
+export const needsAttention = (row: Pick<DueRow, 'kind'>): boolean => row.kind !== 'next'
 
 const byAt = (a: Listed, b: Listed) => a.o.at - b.o.at
 

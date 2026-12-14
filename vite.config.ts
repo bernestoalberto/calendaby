@@ -198,8 +198,6 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    // Tests that pin process.env.TZ rely on this: each test file runs isolated, so a zone never leaks between files.
-    isolate: true,
     setupFiles: ['backend/test-setup.ts'],
     exclude: ['node_modules', 'dist', 'e2e', '_*', 'tools/**'],
   },

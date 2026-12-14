@@ -465,6 +465,16 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const childEvents = useMemo(() => eventsForChild(events, activeChild.id), [events, activeChild.id])
   const settingsPort = useMemo(() => ({ read: (k: string) => store.setting(k), write: (k: string, v: string) => store.setSetting(k, v) }), [store])
   const trackerSchedule = useTrackerSchedule({ port: settingsPort, trackers, events: childEvents, childId: activeChild.id, now })
+  const { skip: skipSchedule } = trackerSchedule
+  const skipScheduled = useCallback(
+    (key: string) => {
+      skipSchedule(key).catch((err: unknown) => {
+        console.warn('Could not save the skipped time', err)
+        setToast({ text: 'Could not skip that time. Try again.' })
+      })
+    },
+    [skipSchedule, setToast],
+  )
   const visitNotes = useMemo(() => listVisitNotes(childEvents), [childEvents])
   const reminderRing = useMemo(() => ({ masterOn: reminders, accessDenied: notifAccess === 'denied' }), [reminders, notifAccess])
 
@@ -1525,6 +1535,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             logGap={on('logNudge') && isOverdue(quiet, now, schedule) ? quiet : undefined}
             scheduledRows={trackerSchedule.card.rows}
             scheduledMoreMissed={trackerSchedule.card.moreMissed}
+            onSkipScheduled={skipScheduled}
             solidsTip={solidsTipShown(babyMonths, childEvents, solidsConfig) ? { advice: currentSolidsAdvice?.text } : undefined}
             checkup={checkup && { ...checkup, around: new Date(`${curBirth}T00:00`).getTime() + checkup.at * 7 * 86_400_000 }}
             lastFeed={lastOf('feed')}

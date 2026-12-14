@@ -15,8 +15,6 @@ export interface DueRow {
   readonly clock: string
   readonly status: OccurrenceStatus
   readonly kind: DueRowKind
-  /** Done opens the log sheet: missed rows, and trackers with no one-tap default amount. */
-  readonly needsSheet: boolean
 }
 
 /** The card's rows plus how many missed times the cap left out. */

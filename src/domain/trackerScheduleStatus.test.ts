@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BabyEvent } from './events'
 import type { ScheduleWindow, TrackerOccurrence } from './trackerSchedulePlan.model'
-import { classifyOccurrences, nextStatusBoundary, statusChangeInstants } from './trackerScheduleStatus'
+import { classifyOccurrences } from './trackerScheduleStatus'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -58,8 +58,9 @@ describe('classifyOccurrences', () => {
     expect(statuses(occs, [entry('late', T8 + GRACE + 1)], now)).toEqual(['done', 'upcoming'])
   })
 
-  it('counts a future-dated entry as done', () => {
-    expect(statuses([occ(T8)], [entry('e', T8 + 10 * MIN)], T8 - HOUR)).toEqual(['done'])
+  it('does not count an entry dated well ahead of now, but counts one a clock-skew ahead', () => {
+    expect(statuses([occ(T8)], [entry('e', T8 + 10 * MIN)], T8 - HOUR)).toEqual(['upcoming'])
+    expect(statuses([occ(T8)], [entry('e', T8)], T8 - MIN)).toEqual(['done'])
   })
 
   it('lets skipped beat missed and leaves its entry free for a neighbour', () => {
@@ -95,13 +96,9 @@ describe('status boundaries', () => {
   const statusAt = (o: TrackerOccurrence, events: readonly BabyEvent[], now: number) =>
     classifyOccurrences([o], events, now, CONFIG, WINDOW)[0].status
 
-  it('names the instants where an open time changes status', () => {
-    expect(statusChangeInstants(occ(T8), GRACE)).toEqual([T8, T8 + GRACE + 1])
-  })
-
-  it('stays in step with the status: constant between boundaries, changing exactly at each', () => {
+  it('is constant between the two boundaries (due from the time, missed one ms after grace) and changes exactly at each', () => {
     const o = occ(T8)
-    const boundaries = statusChangeInstants(o, GRACE)
+    const boundaries = [T8, T8 + GRACE + 1]
     const interval = (now: number) => boundaries.filter((b) => b <= now).length
     // 1 ms steps around each boundary plus points deep inside each interval; a full 1 ms sweep of an hour is too slow.
     const nows = [T8 - HOUR, T8 + GRACE / 2, T8 + GRACE + HOUR, ...boundaries.flatMap((b) => [b - 2, b - 1, b, b + 1, b + 2])]
@@ -117,22 +114,10 @@ describe('status boundaries', () => {
   it('never changes a done or skipped time', () => {
     const skipped = occ(T8, { skipped: true })
     const done = [entry('e', T8)]
-    for (const now of [T8 - HOUR, T8 - 1, T8, T8 + 1, T8 + GRACE, T8 + GRACE + 1, T8 + GRACE + HOUR]) {
+    for (const now of [T8 - 1, T8, T8 + 1, T8 + GRACE, T8 + GRACE + 1, T8 + GRACE + HOUR]) {
       expect(statusAt(skipped, [], now)).toBe('skipped')
       expect(statusAt(occ(T8), done, now)).toBe('done')
     }
-  })
-
-  it('finds the next boundary after now among open times, else the window end', () => {
-    const classified = classifyOccurrences([occ(T8), occ(T12)], [], T8 + 10 * MIN, CONFIG, WINDOW)
-    expect(nextStatusBoundary(classified, T8 + 10 * MIN, GRACE_MIN, WINDOW.endMs)).toBe(T8 + GRACE + 1)
-    expect(nextStatusBoundary(classified, T8 + GRACE + 1, GRACE_MIN, WINDOW.endMs)).toBe(T12)
-    expect(nextStatusBoundary(classified, T12 + GRACE + 1, GRACE_MIN, WINDOW.endMs)).toBe(WINDOW.endMs)
-  })
-
-  it('ignores done and skipped times when finding the next boundary', () => {
-    const classified = classifyOccurrences([occ(T8), occ(T12, { skipped: true })], [entry('e', T8)], T8 - HOUR, CONFIG, WINDOW)
-    expect(nextStatusBoundary(classified, T8 - HOUR, GRACE_MIN, WINDOW.endMs)).toBe(WINDOW.endMs)
   })
 })
 

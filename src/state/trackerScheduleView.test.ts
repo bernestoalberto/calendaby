@@ -65,20 +65,29 @@ describe('readSkipped', () => {
 describe('skipOccurrence', () => {
   it('reads the stored ledger fresh, adds the key and writes it back', async () => {
     const { port, data } = memoryPort({ [TRACKER_SCHEDULE_SKIPPED_KEY]: '["old"]' })
-    await expect(skipOccurrence(port, 'k', CONFIG)).resolves.toEqual(['old', 'k'])
+    await expect(skipOccurrence(port, 'k')).resolves.toEqual(['old', 'k'])
     expect(data.get(TRACKER_SCHEDULE_SKIPPED_KEY)).toBe('["old","k"]')
+  })
+
+  it('trims to the ledger size stored now, not one captured earlier', async () => {
+    const full = JSON.stringify(Array.from({ length: 20 }, (_, i) => `k${i}`))
+    const { port } = memoryPort({ [TRACKER_SCHEDULE_SKIPPED_KEY]: full, [TRACKER_SCHEDULE_SETTING_KEYS.skippedLedgerSize]: '20' })
+    const next = await skipOccurrence(port, 'new')
+    expect(next).toHaveLength(20)
+    expect(next.at(-1)).toBe('new')
+    expect(next).not.toContain('k0')
   })
 
   it('rejects when the write fails', async () => {
     const port: SettingsPort = { read: () => undefined, write: () => Promise.reject(new Error('disk full')) }
-    await expect(skipOccurrence(port, 'k', CONFIG)).rejects.toThrow('disk full')
+    await expect(skipOccurrence(port, 'k')).rejects.toThrow('disk full')
   })
 })
 
 describe('createSkipQueue', () => {
   it('stores concurrent skips in call order', async () => {
     const { port, data } = memoryPort()
-    const skip = createSkipQueue(port, CONFIG)
+    const skip = createSkipQueue(port)
     const [first, second] = await Promise.all([skip('a'), skip('b')])
     expect(first).toEqual(['a'])
     expect(second).toEqual(['a', 'b'])
@@ -98,7 +107,7 @@ describe('createSkipQueue', () => {
         return inner.write(key, value)
       },
     }
-    const skip = createSkipQueue(port, CONFIG)
+    const skip = createSkipQueue(port)
     const failed = skip('a')
     const next = skip('b')
     await expect(failed).rejects.toThrow('busy')

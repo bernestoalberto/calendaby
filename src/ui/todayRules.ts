@@ -2,6 +2,7 @@ import type { CardId } from '../domain/cardOrder'
 import type { BabyEvent } from '../domain/events'
 import type { TodayCardRow } from '../domain/todayCards.model'
 import { minuteOfDay } from '../domain/schedule'
+import { needsAttention } from '../state/trackerScheduleCard'
 import { clock, eventDetail } from './kinds'
 import { duration, formatAmount, type Unit } from './time'
 import type { BadgeText, CardAction, LastText, NapCardProps, NapView, SleepSource, TodayProps } from './today.model'
@@ -94,7 +95,8 @@ const HAS_CONTENT: Record<CardId, (p: TodayProps) => boolean> = {
   sayIt: ALWAYS,
   logGap: (p) => Boolean(p.logGap),
   solidsTip: (p) => Boolean(p.solidsTip),
-  scheduled: (p) => (p.scheduledRows?.length ?? 0) > 0,
+  // Only an upcoming row is nothing due: the card stays hidden.
+  scheduled: (p) => (p.scheduledRows ?? []).some(needsAttention),
   addWidget: (p) => Boolean(p.widgetPrompt),
   feed: ALWAYS,
   diaper: ALWAYS,

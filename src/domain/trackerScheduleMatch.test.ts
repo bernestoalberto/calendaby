@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BabyEvent } from './events'
 import type { ScheduleWindow, TrackerOccurrence } from './trackerSchedulePlan.model'
-import { isTrackerEntry, matchOccurrences } from './trackerScheduleMatch'
+import { FUTURE_ENTRY_TOLERANCE_MIN, isTrackerEntry, matchOccurrences } from './trackerScheduleMatch'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -109,11 +109,21 @@ describe('matchOccurrences', () => {
     expect(run([a, b], [track('e', T9)])).toEqual({ [b.key]: 'e' })
   })
 
-  it('lets a late entry before the next time count, with no grace cap', () => {
+  it('lets a late entry count until the next time opens its own grace window', () => {
     const a = occ('vitd', T8)
     const b = occ('vitd', T12)
     expect(run([a, b], [track('late', T8 + GRACE + 1)])).toEqual({ [a.key]: 'late' })
-    expect(run([a, b], [track('edge', T12 - 1)])).toEqual({ [a.key]: 'edge' })
+    expect(run([a, b], [track('edge', T12 - GRACE - 1)])).toEqual({ [a.key]: 'edge' })
+    expect(run([a, b], [track('early', T12 - GRACE)])).toEqual({ [b.key]: 'early' })
+  })
+
+  it('gives an entry logged shortly before today\'s time to today, not to yesterday\'s open time', () => {
+    const grace = { graceMin: 30 }
+    const yesterday = occ('vitd', T8 - 24 * HOUR)
+    const today = occ('vitd', T8)
+    const wide: ScheduleWindow = { startMs: T8 - 24 * HOUR - HOUR, endMs: T8 + HOUR }
+    const out = Object.fromEntries(matchOccurrences([yesterday, today], [track('e', T8 - 10 * MIN)], grace, wide))
+    expect(out).toEqual({ [today.key]: 'e' })
   })
 
   it('ends the last occurrence window at the end of the planned window', () => {
@@ -137,9 +147,17 @@ describe('matchOccurrences', () => {
     expect(run([a, b], [track('e', T8 + 50 * MIN)])).toEqual({ [a.key]: 'e' })
   })
 
-  it('counts future-dated entries; matching does not look at now', () => {
+  it('counts future-dated entries when no now is given', () => {
     const a = occ('vitd', T8)
     expect(run([a], [track('e', T8 + 2 * HOUR)])).toEqual({ [a.key]: 'e' })
+  })
+
+  it('ignores entries stamped beyond now plus the tolerance, and keeps those within it', () => {
+    const a = occ('vitd', T8)
+    const now = T8 - HOUR
+    const at = (entryAt: number) => Object.fromEntries(matchOccurrences([a], [track('e', entryAt)], CONFIG, WINDOW, now))
+    expect(at(now + FUTURE_ENTRY_TOLERANCE_MIN * MIN)).toEqual({ [a.key]: 'e' })
+    expect(at(now + FUTURE_ENTRY_TOLERANCE_MIN * MIN + 1)).toEqual({})
   })
 
   describe('equal times from a DST gap (built in ms)', () => {
@@ -161,10 +179,10 @@ describe('matchOccurrences', () => {
     expect(run([a, b], [track('e', T8 + 10 * MIN)], { graceMin: 30 })).toEqual({ [a.key]: 'e' })
   })
 
-  it('lets a late entry count until the next time, by design', () => {
+  it('lets a late entry count until the next time\'s grace opens, by design', () => {
     const a = occ('vitd', T8)
     const b = occ('vitd', DAY0 + 20 * HOUR)
-    expect(run([a, b], [track('e', DAY0 + 19 * HOUR)])).toEqual({ [a.key]: 'e' })
+    expect(run([a, b], [track('e', DAY0 + 18 * HOUR)])).toEqual({ [a.key]: 'e' })
   })
 
   it('matches activities of a built-in type when a tracker shares that id', () => {
