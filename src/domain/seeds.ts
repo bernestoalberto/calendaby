@@ -503,4 +503,18 @@ export const SEEDS: Seed[] = [
     since: Infinity,
     statements: [...UI_CHOICE_RENAMES_V1.map(renameUiChoiceSql), ...FEATURE_RENAMES_V1.map(renameFeatureSql)],
   },
+  {
+    // Automatic night sleep and the Feed card's quick row, both starting as before (feed row: first 3 quick picks).
+    id: 'nightSleepFeedChips-v1',
+    since: Infinity,
+    statements: [
+      ['autoNightSleep', 'on'],
+      ['autoNightEndGraceMin', '60'],
+      ['autoNightLookback', '3'],
+      ['feedChipsShow', 'on'],
+      ['feedChipsDefaultCount', '3'],
+      ['feedChipMilk', 'last'],
+      ['feedChipShowMilk', 'on'],
+    ].map(([key, value]) => `${INSERT_SETTING_SQL} (${sqlText(key)}, ${sqlText(value)})`),
+  },
 ]

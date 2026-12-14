@@ -666,6 +666,18 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     return event
   }
 
+  /**
+   * Adds an entry under an id the caller chose, so the same automatic entry made on two phones is one entry.
+   * Returns undefined when that id is already here. Skips the duplicate guard: the id is the guard.
+   */
+  async appendWithId(draft: DraftEvent, id: string, loggedBy: string): Promise<BabyEvent | undefined> {
+    if (this.events.some((e) => e.id === id)) return undefined
+    const event = BabyEvent.parse({ ...draft, id, loggedBy })
+    await this.insert(event, 'INSERT OR IGNORE')
+    this.events = [...this.events, event].sort((a, b) => a.at - b.at)
+    return event
+  }
+
   async remove(id: string): Promise<void> {
     await this.db.exec(DELETE_EVENT_SQL, [id])
     await this.queue(id, 'delete')

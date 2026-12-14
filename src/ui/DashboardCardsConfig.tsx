@@ -12,6 +12,7 @@ import type { TrackerField } from '../domain/trackerSync.model'
 import type { DashboardCardsConfigProps } from './dashboardCardsConfig.model'
 import { ChevronDownIcon, ChevronUpIcon } from './icons'
 import { alertDraftDirty, alertSummary, applyTrackerUpdates, collectAlertUpdates, initialAlertDraft } from './trackerAlerts'
+import { FeedChipsConfig } from './FeedChipsConfig'
 import { TrackerAlertFields } from './Trackers'
 
 function rowHint(row: TodayCardRow | undefined, featureOn: (f: string) => boolean): string | undefined {
@@ -109,6 +110,7 @@ export function DashboardCardsConfig({
   onManageTrackers,
   trackers,
   onUpdateTracker,
+  feedChips,
 }: Readonly<DashboardCardsConfigProps>) {
   const activeTrackers = (trackers ?? []).filter((t) => t.state === 'active')
   const byId = new Map(cards.map((c) => [c.id, c]))
@@ -188,6 +190,7 @@ export function DashboardCardsConfig({
           Reset to defaults
         </button>
       </div>
+      {feedChips && <FeedChipsConfig key={feedChips.unit} {...feedChips} />}
       {onUpdateTracker && activeTrackers.length > 0 && (
         <div className="stack">
           <h4>Timer alerts &amp; vibration</h4>

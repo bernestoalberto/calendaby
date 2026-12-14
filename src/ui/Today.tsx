@@ -64,6 +64,11 @@ export function Today(p: Readonly<TodayProps>) {
   // The cards are moved in the page itself, not with CSS, so Tab and TalkBack follow what is seen.
   return (
     <div className="today-grid">
+      {p.onCustomize && (
+        <button type="button" className="chip-button customize-open" onClick={p.onCustomize}>
+          Customize cards
+        </button>
+      )}
       {p.duplicateWarnings && p.duplicateWarnings.length > 0 && (
         <div className="slot">
           <DuplicateWarningsCard duplicateWarnings={p.duplicateWarnings} onReview={p.onReviewSleep} />

@@ -85,6 +85,9 @@ interface Props {
   briefingTime: string
   nightBriefingTime?: string
   notifAccess: NotificationAccess
+  /** Record the night's sleep on its own between night start and day start. */
+  autoNight?: boolean
+  onAutoNight?: (on: boolean) => void
   onSetting: (
     key: 'baby' | 'birth' | 'babySex' | 'dayStart' | 'nightStart' | 'wakeWindows' | 'napLength' | 'caregiver' | 'briefingTime' | 'nightBriefingTime',
     value: string,
@@ -114,6 +117,7 @@ const TERMS_URL = Capacitor.isNativePlatform() ? 'https://calendaby.vercel.app/t
 function visibleSectionIds(showAccount: boolean, showFamily: boolean, hasDashboard: boolean, hasWhatsNew: boolean): string[] {
   return [
     'baby',
+    'sleep',
     ...(showAccount ? ['account'] : []),
     ...(showFamily ? ['family'] : []),
     'caregiver',
@@ -132,7 +136,7 @@ function visibleSectionIds(showAccount: boolean, showFamily: boolean, hasDashboa
 
 export function Profile(p: Readonly<Props>) {
   const { signedIn, householdReady } = useAccount()
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ baby: true, family: true })
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => ({ family: Boolean(p.joinCode) }))
   const showAccount = Boolean(clerkPublishableKey())
   const showFamily = Boolean(householdReady || signedIn)
   const sectionIds = visibleSectionIds(showAccount, showFamily, Boolean(p.dashboardCards), Boolean(p.onOpenWhatsNew))
@@ -164,7 +168,7 @@ export function Profile(p: Readonly<Props>) {
         </button>
       </div>
 
-      <BabySection profile={p} open={isOpen('baby')} onToggle={toggleSection} />
+      <BabySection profile={p} open={isOpen('baby')} sleepOpen={isOpen('sleep')} onToggle={toggleSection} />
 
       {showAccount ? (
         <ProfileSection id="account" title="Account" open={isOpen('account')} onToggle={toggleSection}>
@@ -378,8 +382,9 @@ function RemindersSection({
 function BabySection({
   profile: p,
   open,
+  sleepOpen,
   onToggle,
-}: Readonly<{ profile: Props; open: boolean; onToggle: (id: string, open: boolean) => void }>) {
+}: Readonly<{ profile: Props; open: boolean; sleepOpen: boolean; onToggle: (id: string, open: boolean) => void }>) {
   const [addingChild, setAddingChild] = useState(false)
   const [newChildName, setNewChildName] = useState('')
   const [newChildBirth, setNewChildBirth] = useState('')
@@ -402,6 +407,7 @@ function BabySection({
   }
 
   return (
+    <>
     <ProfileSection id="baby" title="Baby" open={open} onToggle={onToggle}>
       {p.kids && p.kids.length > 1 && p.onSelectChild && (
         <label className="field">
@@ -444,13 +450,6 @@ function BabySection({
           ))}
         </select>
       </label>
-      <ScheduleFields
-        dayStart={p.dayStart}
-        nightStart={p.nightStart}
-        wakeWindows={p.wakeWindows}
-        napLength={p.napLength}
-        onSetting={p.onSetting}
-      />
       {p.onAddChild && (
         <div className="child-manage">
           {addingChild ? (
@@ -497,6 +496,18 @@ function BabySection({
         </div>
       )}
     </ProfileSection>
+    <ProfileSection id="sleep" title="Sleep schedule" open={sleepOpen} onToggle={onToggle}>
+      <ScheduleFields
+        dayStart={p.dayStart}
+        nightStart={p.nightStart}
+        wakeWindows={p.wakeWindows}
+        napLength={p.napLength}
+        autoNight={p.autoNight}
+        onAutoNight={p.onAutoNight}
+        onSetting={p.onSetting}
+      />
+    </ProfileSection>
+    </>
   )
 }
 
@@ -551,10 +562,12 @@ interface ScheduleFieldsProps {
   nightStart: string
   wakeWindows: string
   napLength: string
+  autoNight?: boolean
+  onAutoNight?: (on: boolean) => void
   onSetting: (key: 'dayStart' | 'nightStart' | 'wakeWindows' | 'napLength', value: string) => void
 }
 
-function ScheduleFields({ dayStart, nightStart, wakeWindows, napLength, onSetting }: Readonly<ScheduleFieldsProps>) {
+function ScheduleFields({ dayStart, nightStart, wakeWindows, napLength, autoNight, onAutoNight, onSetting }: Readonly<ScheduleFieldsProps>) {
   const id = useId()
   const dayId = `${id}-day`
   const nightId = `${id}-night`
@@ -673,6 +686,16 @@ function ScheduleFields({ dayStart, nightStart, wakeWindows, napLength, onSettin
           onChange={(e) => updateHours(dayDraft, e.target.value)}
         />
       </div>
+      {onAutoNight && (
+        <label className="field">
+          <span>
+            <input type="checkbox" checked={autoNight ?? true} onChange={(e) => onAutoNight(e.target.checked)} /> Record night sleep for me
+          </span>
+          <small className="muted">
+            Adds the night's sleep to the Timeline from night start to day start. Anything you log yourself is kept as it is.
+          </small>
+        </label>
+      )}
       {/* Keyed so a typing error mounts as a new alert, not an old node gaining the role. */}
       {hoursErr && (
         <p key={hoursErr.typed ? 'typed' : 'saved'} id={hoursErrId} role={hoursErr.typed ? 'alert' : undefined} className="warning">
