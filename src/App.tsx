@@ -319,6 +319,10 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   useEffect(() => {
     if (tab !== 'profile') void Promise.resolve().then(() => setProfileSection(undefined))
   }, [tab])
+  const openDashboardSettings = () => {
+    setProfileSection('dashboard')
+    setTab('profile')
+  }
   const [logTab, setLogTab] = useState<LogTab>('feed')
   const [text, setText] = useState('')
   const [chat, setChat] = useState<Chat[]>([])
@@ -1561,6 +1565,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onResetOrder={resetTodayOrder}
             onQuick={openLog}
             onCustomize={() => setSheet('dashboard')}
+            onDashboardSettings={openDashboardSettings}
             trackers={trackers}
             trackerTimers={trackerTimers}
             activeChildId={activeChild.id}
@@ -1672,10 +1677,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onLog={(draft) => void quickLog(draft)}
             onEdit={setEditing}
             onManageTrackers={() => setSheet('trackers')}
-            onCustomize={() => {
-              setProfileSection('dashboard')
-              setTab('profile')
-            }}
+            onCustomize={openDashboardSettings}
           />
         )}
         {tab === 'analytics' && on('analytics') && (

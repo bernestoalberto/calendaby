@@ -1018,6 +1018,12 @@ main {
   color: var(--primary);
 }
 
+button.card-logo {
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
 .card-lead {
   font-size: 1.0625rem;
   font-weight: 600;

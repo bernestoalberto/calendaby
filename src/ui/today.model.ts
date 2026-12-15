@@ -85,6 +85,8 @@ export interface TodayProps {
   onQuick: (k: QuickKind) => void
   /** Opens the dashboard card settings; the button is left out when missing. */
   onCustomize?: () => void
+  /** Opens Profile > Dashboard cards. */
+  onDashboardSettings?: () => void
   bottleAmounts?: readonly string[]
   /** Which milk the Feed card's quick amounts start on. */
   feedMilk?: FeedChipMilk
