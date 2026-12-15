@@ -36,6 +36,8 @@ import { babyAge, localDay, type Unit } from './time'
 interface Props {
   features: FeatureRow[]
   dashboardCards?: DashboardCardsConfigProps
+  /** A section to open and scroll to on arrival, e.g. 'dashboard'. */
+  openSection?: string
   /** The parent's own reminders; left out in tests that do not need them. */
   reminderSource?: ReminderSource
   handoffOn: boolean
@@ -136,7 +138,15 @@ function visibleSectionIds(showAccount: boolean, showFamily: boolean, hasDashboa
 
 export function Profile(p: Readonly<Props>) {
   const { signedIn, householdReady } = useAccount()
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => ({ family: Boolean(p.joinCode) }))
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => ({ family: Boolean(p.joinCode), ...(p.openSection ? { [p.openSection]: true } : {}) }))
+  useEffect(() => {
+    const target = p.openSection
+    if (!target) return
+    // Open it first, then scroll on the next frame so the layout has settled with the section expanded.
+    void Promise.resolve().then(() => setOpenSections((prev) => (prev[target] ? prev : { ...prev, [target]: true })))
+    const frame = requestAnimationFrame(() => document.getElementById(`profile-${target}`)?.scrollIntoView({ block: 'start' }))
+    return () => cancelAnimationFrame(frame)
+  }, [p.openSection])
   const showAccount = Boolean(clerkPublishableKey())
   const showFamily = Boolean(householdReady || signedIn)
   const sectionIds = visibleSectionIds(showAccount, showFamily, Boolean(p.dashboardCards), Boolean(p.onOpenWhatsNew))

@@ -15,7 +15,10 @@ beforeAll(async () => {
 
 afterAll(() => server.close())
 
-it('serves the app and the backend', async () => {
+// The first request makes Vite compile the app cold, which is slow while the whole suite runs in parallel.
+const SMOKE_TIMEOUT_MS = 30_000
+
+it('serves the app and the backend', { timeout: SMOKE_TIMEOUT_MS }, async () => {
   expect((await fetch(base)).status).toBe(200)
   // Signed out, so the route answers by asking for sign-in, which shows the backend is mounted.
   const res = await fetch(`${base}/api/backend/listAppointments`, { method: 'POST', body: '{}' })

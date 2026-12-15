@@ -2,7 +2,9 @@ import type { CheckupSchedule } from '../knowledge/checkups.model'
 import type { BabyEvent } from '../domain/events'
 import { vaccineView, type ListedMatch } from '../domain/vaccineRecord'
 import type { VaccineType } from '../domain/vaccines'
+import { useState } from 'react'
 import { PencilIcon } from './icons'
+import { ProfileSection } from './ProfileSection'
 
 interface Props {
   baby: string
@@ -12,6 +14,7 @@ interface Props {
   ageWeeks: number | undefined
   schedule?: CheckupSchedule
   onAdd: () => void
+  onBack: () => void
   onEdit: (events: BabyEvent[]) => void
 }
 
@@ -22,19 +25,22 @@ function matchText(m: ListedMatch): string {
   return `${m.label}: ${m.doses} ${m.doses === 1 ? 'dose' : 'doses'} recorded`
 }
 
-export function Vaccines({ baby, events, types, ageWeeks, schedule, onAdd, onEdit }: Readonly<Props>) {
+export function Vaccines({ baby, events, types, ageWeeks, schedule, onAdd, onBack, onEdit }: Readonly<Props>) {
   const view = vaccineView(events, types, ageWeeks, 'us', schedule)
   const byId = new Map(events.map((e) => [e.id, e]))
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ record: true, listed: true })
+  const toggle = (id: string, open: boolean) => setOpenSections((prev) => ({ ...prev, [id]: open }))
 
   return (
     <div className="stack">
-      <section className="card" aria-label="Vaccination record">
-        <div className="card-head">
-          <h3>{baby}&rsquo;s vaccination record</h3>
-          <button type="button" className="link" onClick={onAdd}>
-            Add a vaccine
-          </button>
-        </div>
+      <button type="button" className="link" onClick={onBack}>
+        &larr; Back to Today
+      </button>
+      <h2 className="page-title">Vaccines</h2>
+      <ProfileSection id="record" title={`${baby}\u2019s vaccination record`} open={openSections.record} onToggle={toggle}>
+        <button type="button" className="link" onClick={onAdd}>
+          Add a vaccine
+        </button>
         {view.recorded.length === 0 ? (
           <p className="muted small">Nothing recorded yet. Add each vaccine as it is given, with the date.</p>
         ) : (
@@ -58,12 +64,9 @@ export function Vaccines({ baby, events, types, ageWeeks, schedule, onAdd, onEdi
             })}
           </ul>
         )}
-      </section>
+      </ProfileSection>
 
-      <section className="card" aria-label="CDC schedule for this age">
-        <div className="card-head">
-          <h3>Listed for {baby}&rsquo;s age</h3>
-        </div>
+      <ProfileSection id="listed" title={`Listed for ${baby}\u2019s age`} open={openSections.listed} onToggle={toggle}>
         {view.rows.length === 0 ? (
           <p className="muted small">Add the birth date in Profile to see what the CDC schedule lists for {baby}&rsquo;s age.</p>
         ) : (
@@ -85,9 +88,7 @@ export function Vaccines({ baby, events, types, ageWeeks, schedule, onAdd, onEdi
             </div>
           ))
         )}
-        <p className="muted small">
-          {view.note} This list is a reference, not a record of what is due.
-        </p>
+        <p className="muted small">{view.note} This list is a reference, not a record of what is due.</p>
         <p className="muted small">
           Sources:{' '}
           {view.sources.map((s, i) => (
@@ -99,7 +100,7 @@ export function Vaccines({ baby, events, types, ageWeeks, schedule, onAdd, onEdi
             </span>
           ))}
         </p>
-      </section>
+      </ProfileSection>
     </div>
   )
 }

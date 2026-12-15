@@ -27,8 +27,10 @@ export function ProfileSection({
 }: Readonly<ProfileSectionProps>) {
   return (
     <details
+      id={`profile-${id}`}
       className="card profile-section"
       open={open}
+      aria-labelledby={`profile-${id}-title`}
       data-tour={dataTour}
       onToggle={(e) => {
         if (e.currentTarget.open !== open) onToggle(id, e.currentTarget.open)
@@ -37,7 +39,7 @@ export function ProfileSection({
       <summary className="profile-section-summary">
         <span className="profile-section-title">
           {icon}
-          <span>{title}</span>
+          <span id={`profile-${id}-title`}>{title}</span>
         </span>
         {badge && <span className="profile-section-meta">{badge}</span>}
       </summary>

@@ -295,6 +295,7 @@ export function Activity({
   onLog,
   onEdit,
   onManageTrackers,
+  onCustomize,
 }: Readonly<ActivityProps>) {
   const historyDays = timing?.activityHistoryDays ?? DEFAULT_TIMING_CONFIG.activityHistoryDays
   const recentCount = timing?.activityRecentCount ?? DEFAULT_TIMING_CONFIG.activityRecentCount
@@ -352,6 +353,11 @@ export function Activity({
             </button>
           ) : (
             <span className="muted small">One tap</span>
+          )}
+          {onCustomize && (
+            <button type="button" className="chip-button" onClick={onCustomize}>
+              Dashboard cards
+            </button>
           )}
         </div>
         {asleep && (

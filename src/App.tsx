@@ -315,6 +315,10 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     forgetPendingJoin()
     void Promise.resolve().then(() => setJoinCode(undefined))
   }, [tab, joinCode])
+  const [profileSection, setProfileSection] = useState<string>()
+  useEffect(() => {
+    if (tab !== 'profile') void Promise.resolve().then(() => setProfileSection(undefined))
+  }, [tab])
   const [logTab, setLogTab] = useState<LogTab>('feed')
   const [text, setText] = useState('')
   const [chat, setChat] = useState<Chat[]>([])
@@ -1668,6 +1672,10 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onLog={(draft) => void quickLog(draft)}
             onEdit={setEditing}
             onManageTrackers={() => setSheet('trackers')}
+            onCustomize={() => {
+              setProfileSection('dashboard')
+              setTab('profile')
+            }}
           />
         )}
         {tab === 'analytics' && on('analytics') && (
@@ -1715,6 +1723,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
               setLogTab('vaccine')
               setTab('log')
             }}
+            onBack={() => setTab('today')}
             onEdit={setEditing}
           />
         )}
@@ -1787,6 +1796,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onSyncNow={() => void sync.now()}
             onMembership={() => void sync.now()}
             joinCode={joinCode}
+            openSection={profileSection}
             persistent={store.persistent}
             analytics={shareUsage}
             onToggleAnalytics={() => void toggleAnalytics()}

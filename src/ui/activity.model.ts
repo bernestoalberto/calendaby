@@ -27,6 +27,8 @@ export interface ActivityProps {
   onLog: (draft: DraftEvent) => void
   onEdit: (events: BabyEvent[]) => void
   onManageTrackers?: () => void
+  /** Switches to the Profile tab with its "Dashboard cards" section open (the "Dashboard cards" button). */
+  onCustomize?: () => void
 }
 
 /** One row of the Activity tab's recent list; trackers name a renamed tracker's entry by its current label. */
