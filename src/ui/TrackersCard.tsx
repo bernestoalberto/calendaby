@@ -1,8 +1,8 @@
 import { trackerDays } from '../domain/activity'
 import type { DraftEvent } from '../domain/events'
 import { dayFraction, metricClass, progressTone } from '../domain/metricTone'
-import { formatMinutes } from '../domain/summary'
 import { quickChips, trackerDraft } from '../domain/trackerQuickDraft'
+import { trackerTodayText } from '../domain/trackerSummary'
 import type { TrackerDef } from '../domain/trackerStore.model'
 import { formatTimerClock, trackerElapsedMs, trackerTimerKey } from '../domain/trackerTimers'
 import { Badge } from './controls'
@@ -10,15 +10,6 @@ import { FaceIcon } from './icons'
 import { useSection } from './themeContext'
 import type { TrackersCardProps } from './today.model'
 import { TodayCard } from './TodayCard'
-
-function todaySummaryText(t: TrackerDef, events: TrackersCardProps['events'], now: number): string {
-  const day = trackerDays(events ?? [], t, 1, now)[0]
-  if (!day || day.count === 0) return 'None today'
-  if (t.measure === 'done') return 'Done today'
-  if (t.measure === 'minutes') return formatMinutes(day.value)
-  const unit = day.unit ? ` ${day.unit}` : ''
-  return `${day.value}${unit}`
-}
 
 const quickDraft = (t: TrackerDef, value: number): DraftEvent => trackerDraft(t, value, Date.now())
 
@@ -77,7 +68,7 @@ function PinnedTrackerRow({
   onQuickLog: TrackersCardProps['onQuickLog']
 }>) {
   const day = trackerDays(events ?? [], t, 1, now)[0]
-  const summary = todaySummaryText(t, events, now)
+  const summary = trackerTodayText(t, events, now)
   const chips = quickChips(t)
   const unitSuffix = t.unit ? ` ${t.unit}` : ''
   let toneClass: string | undefined

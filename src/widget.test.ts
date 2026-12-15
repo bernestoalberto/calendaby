@@ -47,6 +47,7 @@ const SAMPLE: WidgetSnapshot = {
   sleepAt: 1_700_000_000_000,
   asleep: false,
   updatedAt: 1_700_000_000_000,
+  tiles: [],
 }
 
 afterEach(() => {

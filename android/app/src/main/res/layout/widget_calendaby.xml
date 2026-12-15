@@ -10,44 +10,41 @@
     android:padding="8dp">
 
     <LinearLayout
-        android:id="@+id/widget_tile_feed"
+        android:id="@+id/widget_tile_0"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
-        android:background="@drawable/widget_tile_feed"
+        android:background="@drawable/widget_tile_diaper"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center"
         android:minHeight="48dp"
         android:orientation="vertical"
-        android:padding="6dp">
+        android:padding="4dp">
 
         <TextView
-            android:id="@+id/widget_feed_label"
+            android:id="@+id/widget_label_0"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="@string/widget_feed"
-            android:textColor="@color/widget_feed_fg"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/widget_feed_time"
+            android:id="@+id/widget_value_0"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:ellipsize="end"
+            android:gravity="center"
             android:maxLines="1"
-            android:text="@string/widget_none"
-            android:textColor="@color/widget_feed_fg"
-            android:textSize="14sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
-        android:id="@+id/widget_tile_diaper"
+        android:id="@+id/widget_tile_1"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_marginStart="6dp"
@@ -58,67 +55,96 @@
         android:gravity="center"
         android:minHeight="48dp"
         android:orientation="vertical"
-        android:padding="6dp">
+        android:padding="4dp">
 
         <TextView
-            android:id="@+id/widget_diaper_label"
+            android:id="@+id/widget_label_1"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="@string/widget_diaper"
-            android:textColor="@color/widget_diaper_fg"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/widget_diaper_time"
+            android:id="@+id/widget_value_1"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:ellipsize="end"
+            android:gravity="center"
             android:maxLines="1"
-            android:text="@string/widget_none"
-            android:textColor="@color/widget_diaper_fg"
-            android:textSize="14sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
-        android:id="@+id/widget_tile_sleep"
+        android:id="@+id/widget_tile_2"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_marginStart="6dp"
         android:layout_weight="1"
-        android:background="@drawable/widget_tile_sleep"
+        android:background="@drawable/widget_tile_diaper"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center"
         android:minHeight="48dp"
         android:orientation="vertical"
-        android:padding="6dp">
+        android:padding="4dp">
 
         <TextView
-            android:id="@+id/widget_sleep_label"
+            android:id="@+id/widget_label_2"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="@string/widget_sleep"
-            android:textColor="@color/widget_sleep_fg"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/widget_sleep_time"
+            android:id="@+id/widget_value_2"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:ellipsize="end"
+            android:gravity="center"
             android:maxLines="1"
-            android:text="@string/widget_none"
-            android:textColor="@color/widget_sleep_fg"
-            android:textSize="14sp"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_tile_3"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="6dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_tile_diaper"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:orientation="vertical"
+        android:padding="4dp">
+
+        <TextView
+            android:id="@+id/widget_label_3"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_value_3"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

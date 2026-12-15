@@ -12,6 +12,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 @CapacitorPlugin(name = "CalendabyWidget")
@@ -27,10 +28,7 @@ public class WidgetPlugin extends Plugin {
     private static final String RESULT_ACTION = "action";
 
     static final String PREFS_NAME = "calendaby_widget";
-    static final String KEY_FEED_AT = "feedAt";
-    static final String KEY_DIAPER_AT = "diaperAt";
-    static final String KEY_SLEEP_AT = "sleepAt";
-    static final String KEY_ASLEEP = "asleep";
+    static final String KEY_TILES = "tiles";
     static final String KEY_UPDATED_AT = "updatedAt";
 
     private static final AtomicReference<String> pendingAction = new AtomicReference<>(null);
@@ -107,31 +105,16 @@ public class WidgetPlugin extends Plugin {
         }
     }
 
-    private static long readNullableLong(PluginCall call, String key) {
-        JSObject data = call.getData();
-        if (data == null || data.isNull(key)) {
-            return -1L;
-        }
-        Long value = call.getLong(key, -1L);
-        return value != null ? value : -1L;
-    }
-
     @PluginMethod
     public void update(PluginCall call) {
-        long feedAt = readNullableLong(call, KEY_FEED_AT);
-        long diaperAt = readNullableLong(call, KEY_DIAPER_AT);
-        long sleepAt = readNullableLong(call, KEY_SLEEP_AT);
-        boolean asleep = Boolean.TRUE.equals(call.getBoolean(KEY_ASLEEP, false));
+        JSONArray tiles = call.getData() == null ? null : call.getData().optJSONArray(KEY_TILES);
         Long updatedAtVal = call.getLong(KEY_UPDATED_AT, 0L);
         long updatedAt = updatedAtVal != null ? updatedAtVal : 0L;
 
         SharedPreferences prefs = getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs
             .edit()
-            .putLong(KEY_FEED_AT, feedAt)
-            .putLong(KEY_DIAPER_AT, diaperAt)
-            .putLong(KEY_SLEEP_AT, sleepAt)
-            .putBoolean(KEY_ASLEEP, asleep)
+            .putString(KEY_TILES, tiles == null ? "[]" : tiles.toString())
             .putLong(KEY_UPDATED_AT, updatedAt)
             .apply();
 

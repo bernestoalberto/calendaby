@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import type { BabyEvent } from './events.js'
 import { sleepSessions } from './summary.js'
+import { buildWidgetTiles } from './widgetTiles.js'
+import type { WidgetOptions, WidgetTile } from './widgetTiles.model.js'
 
 const WidgetActionSchema = z.enum(['feed', 'diaper', 'sleep'])
 export type WidgetAction = z.infer<typeof WidgetActionSchema>
@@ -14,6 +16,8 @@ export interface WidgetSnapshot {
   sleepAt: number | null
   asleep: boolean
   updatedAt: number
+  /** One tile per selected Dashboard card; empty when the caller gave no card options. */
+  tiles: WidgetTile[]
 }
 
 export function parseWidgetAction(raw: unknown): WidgetAction | undefined {
@@ -42,7 +46,7 @@ function latestAt(events: readonly BabyEvent[], kind: 'feed' | 'diaper'): number
   return latest
 }
 
-export function buildWidgetSnapshot(events: readonly BabyEvent[], now: number): WidgetSnapshot {
+export function buildWidgetSnapshot(events: readonly BabyEvent[], now: number, options?: WidgetOptions): WidgetSnapshot {
   const feedAt = latestAt(events, 'feed')
   const diaperAt = latestAt(events, 'diaper')
   const sessions = sleepSessions([...events])
@@ -60,5 +64,6 @@ export function buildWidgetSnapshot(events: readonly BabyEvent[], now: number): 
     sleepAt: sleepAt ?? null,
     asleep,
     updatedAt: now,
+    tiles: options ? buildWidgetTiles(events, now, options, { feedAt, diaperAt, sleepAt, asleep }) : [],
   }
 }

@@ -61,6 +61,7 @@ describe('buildWidgetSnapshot', () => {
       sleepAt: null,
       asleep: false,
       updatedAt: now,
+      tiles: [],
     })
   })
 

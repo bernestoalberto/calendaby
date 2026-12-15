@@ -5,7 +5,7 @@
     <string name="package_name">com.eabonet.calendaby</string>
     <string name="custom_url_scheme">com.eabonet.calendaby</string>
     <string name="widget_label">Calendaby</string>
-    <string name="widget_description">Last feed, diaper, and sleep times with one-tap logging</string>
+    <string name="widget_description">Your chosen Dashboard cards with counts for today, and one-tap logging for feed, diaper and sleep</string>
     <string name="widget_feed">Feed</string>
     <string name="widget_diaper">Diaper</string>
     <string name="widget_sleep">Sleep</string>

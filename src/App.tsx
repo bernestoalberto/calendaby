@@ -70,7 +70,7 @@ import { shouldWelcomeWithTour } from './domain/whatsNewStore'
 import { sleepSessions, summarizeDay } from './domain/summary'
 import { sleepContext } from './ui/editDrafts'
 import { parseCardOrder, type CardId } from './domain/cardOrder'
-import { applyDashboardSelection, DASHBOARD_CARD_IDS, DEFAULT_DASHBOARD_CARDS } from './domain/dashboardCards'
+import { applyDashboardSelection, DASHBOARD_CARD_IDS, DEFAULT_DASHBOARD_CARDS, selectedDashboardCards } from './domain/dashboardCards'
 import { DEFAULT_THEME, parseTheme, type Theme } from './domain/theme'
 import { createBackgroundPhoto } from './state/backgroundPhoto'
 import {
@@ -1476,8 +1476,10 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   })
 
   useEffect(() => {
-    void updateWidget(buildWidgetSnapshot(childEvents, nowMs()))
-  }, [childEvents])
+    const labels = Object.fromEntries(todayCards.map((c) => [c.id, c.label]))
+    const cards = selectedDashboardCards(todayCards, todayOrder)
+    void updateWidget(buildWidgetSnapshot(childEvents, nowMs(), { cards, labels, schedule, trackers, tummyGoalMin: curTummyGoal }))
+  }, [childEvents, todayCards, todayOrder, schedule, trackers, curTummyGoal])
 
   useEffect(() => {
     const check = () => {
