@@ -4,6 +4,7 @@ import { BabyEvent } from './events'
 import { isSharedKey, SHARED_KEYS, SharedSetting } from './sharedSettings'
 import type { SqliteEventStore } from './store'
 import { TRACKER_FIELDS, type TrackerFieldRow } from './trackerSync.model'
+import { CHILD_FIELDS, type ChildFieldChange, type ChildFieldRow } from './childSync.model'
 import type { SyncPosition, SyncProgress, SyncResult } from './sync.model'
 
 // Everything from the server is checked before it touches the phone's database.
@@ -37,6 +38,14 @@ const TrackersResponse = z.object({
   fields: z.array(z.object({ trackerId: z.string().min(1), field: z.string(), value: z.string() })),
 })
 
+const ChildrenResponse = z.object({
+  household: z.string().min(1),
+  // Read leniently: a row for a field this app does not know is dropped by applyRemoteChildren's own checks.
+  fields: z.array(z.object({ childId: z.string().min(1), field: z.string(), value: z.string() })),
+})
+const isKnownChildRow = (row: { childId: string; field: string; value: string }): row is ChildFieldRow =>
+  (CHILD_FIELDS as readonly string[]).includes(row.field)
+
 /** One backend call by operation id; throws when the server says no. */
 export type Call = (operationId: string, body: unknown) => Promise<unknown>
 
@@ -48,7 +57,17 @@ const PROBE_SINCE = Number.MAX_SAFE_INTEGER
 // A guard against a server that never says "no more", not a limit anyone should reach.
 const MAX_ROUNDS = 100
 
+const CHILD_SYNC_UNAVAILABLE_MESSAGE = 'Baby sync is not available on this server'
+
 class HouseholdChanged extends Error {}
+/** The server could not take part in baby sync (an older server, a stub, or an answer this app cannot read). */
+class ChildSyncUnavailable extends Error {
+  readonly reason: unknown
+  constructor(reason: unknown) {
+    super(CHILD_SYNC_UNAVAILABLE_MESSAGE)
+    this.reason = reason
+  }
+}
 
 interface State {
   household: string | undefined
@@ -153,6 +172,57 @@ async function pull(store: SqliteEventStore, call: Call, state: State, build: st
   return applied + (res.more && rounds > 1 ? await pull(store, call, state, build, rounds - 1) : 0)
 }
 
+const householdHint = (state: State) => (state.household ? { household: state.household } : {})
+
+/**
+ * One request: send a batch, confirm what the server stored, apply the household's rows. Every sent id joins `handled`,
+ * so no baby is sent twice in a run; ids with a field the server did not store also join `refused`.
+ */
+async function childRound(store: SqliteEventStore, call: Call, state: State, handled: Set<string>, refused: Set<string>): Promise<ChildFieldChange[]> {
+  const sent = await store.pendingChildChanges(handled)
+  const answer = await call('syncChildren', { changes: sent, ...householdHint(state) }).catch((err: unknown) => {
+    throw new ChildSyncUnavailable(err)
+  })
+  const parsed = ChildrenResponse.safeParse(answer)
+  if (!parsed.success) throw new ChildSyncUnavailable(parsed.error)
+  const res = parsed.data
+  await adopt(store, state, res.household)
+  const rows = res.fields.filter(isKnownChildRow)
+  // Confirm and apply both run before the flag is set, so a value only confirm replaced is still reported.
+  const confirmed = await store.confirmChildren(sent, rows)
+  const applied = await store.applyRemoteChildren(rows)
+  if (confirmed || applied) state.progress.settingsChanged = true
+  const stored = new Set(rows.map((r) => `${r.childId}/${r.field}`))
+  for (const c of sent) {
+    handled.add(c.childId)
+    if (!stored.has(`${c.childId}/${c.field}`)) refused.add(c.childId)
+  }
+  return sent
+}
+
+/**
+ * Best effort, like trackers: an older server or a stub without syncChildren holds the babies back instead of failing.
+ * The first round runs even with nothing to send, to receive the other phones' babies. A round that sends nothing new
+ * ends the loop, and refused babies are skipped for the rest of the run so they cannot starve later ones.
+ */
+async function syncChildren(store: SqliteEventStore, call: Call, state: State): Promise<number> {
+  const handled = new Set<string>()
+  const refused = new Set<string>()
+  // Each round needs the one before it, so it recurses like push.
+  const rounds = async (left: number): Promise<void> => {
+    if ((await childRound(store, call, state, handled, refused)).length > 0 && left > 1) await rounds(left - 1)
+  }
+  try {
+    await rounds(MAX_ROUNDS)
+  } catch (err) {
+    // Only the server side is best effort; a local database error or a household move still ends the run.
+    if (!(err instanceof ChildSyncUnavailable)) throw err
+    // Like trackers: every baby still waiting is reported as held back.
+    return new Set((await store.pendingChildChanges()).map((c) => c.childId)).size
+  }
+  return refused.size
+}
+
 async function run(store: SqliteEventStore, call: Call, progress: SyncProgress, build: string): Promise<SyncResult> {
   const state: State = {
     ...(await store.syncState()),
@@ -219,9 +289,10 @@ async function run(store: SqliteEventStore, call: Call, progress: SyncProgress, 
     // without syncTrackers must not fail the whole run. The changes stay dirty and are reported as held back.
     trackersHeldBack = trackerChanges.length
   }
+  const childrenHeldBack = await syncChildren(store, call, state)
 
   const waiting = await store.pendingCount()
-  const heldBack = state.rejected.size + state.unreadable + trackersHeldBack
+  const heldBack = state.rejected.size + state.unreadable + trackersHeldBack + childrenHeldBack
   return { pushed, pulled, fromOthers: state.fromOthers, settingsChanged: progress.settingsChanged, heldBack, skipped: state.skipped, waiting, seq: state.seq, household: state.household }
 }
 

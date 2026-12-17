@@ -1,3 +1,5 @@
+import type { Verifier } from './auth.model.js'
+
 interface BotIdVerdict {
   isHuman: boolean
   isBot: boolean
@@ -17,4 +19,6 @@ export interface BotIdGuardDeps {
   isVercel?: boolean
   extraAllowedHosts?: string[]
   check?: (opts?: BotIdCheckOptions) => Promise<BotIdVerdict>
+  /** Clerk session verifier for native requests. Defaults to one built from CLERK_SECRET_KEY. */
+  verify?: Verifier
 }

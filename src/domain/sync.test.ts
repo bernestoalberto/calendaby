@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NodeSqlDriver } from '../db/node-driver.test-util'
+import { addStoredChild, listStoredChildren, pendingChildChanges, removeStoredChild, updateStoredChild } from './childStore'
 import { SHARED_KEYS } from './sharedSettings'
 import { SqliteEventStore } from './store'
 import { type Call, hasSyncChanges, newSyncProgress, readSyncPosition, syncOnce } from './sync'
@@ -436,5 +437,124 @@ describe('track event compatibility across app/server versions', () => {
     const res = await syncOnce(store, call)
     expect(res.pushed).toBe(0)
     expect(res.waiting).toBe(1)
+  })
+})
+
+describe('syncOnce babies across two phones', () => {
+  type Row = { childId: string; field: string; value: string }
+  type Change = { event: Record<string, unknown>; seq: number; updatedAt: number; deleted: boolean }
+  /** One household's server: events in a log, baby fields merged per field; `refuse` babies are never stored. */
+  const householdServer = (opts: { refuse?: string[]; children?: boolean; rename?: Record<string, string> } = {}) => {
+    const log: Change[] = []
+    const rows = new Map<string, Row>()
+    let childCalls = 0
+    let photosSent = 0
+    const call: Call = async (op, body) => {
+      if (op === 'pushChanges') {
+        const { events } = body as { events: Record<string, unknown>[] }
+        for (const event of events) log.push({ event, seq: log.length + 1, updatedAt: 1, deleted: false })
+        return { household: 'h1', stored: events.length, removed: 0, rejected: [] }
+      }
+      if (op === 'pullChanges') {
+        const since = (body as { since: number }).since
+        return { household: 'h1', changes: log.filter((c) => c.seq > since), seq: Math.max(0, ...log.map((c) => c.seq)), more: false }
+      }
+      if (op === 'syncSettings') return { household: 'h1', settings: [] }
+      if (op === 'getBabyPhoto') return { photo: '' }
+      if (op === 'syncChildren' && opts.children !== false) {
+        childCalls += 1
+        const { changes } = body as { changes: (Row & { onlyIfMissing?: boolean })[] }
+        photosSent += changes.filter((c) => c.field === 'photo').length
+        for (const c of changes) {
+          const key = `${c.childId}/${c.field}`
+          if (opts.refuse?.includes(c.childId) || (c.onlyIfMissing && rows.has(key))) continue
+          rows.set(key, { childId: c.childId, field: c.field, value: (c.field === 'name' && opts.rename?.[c.childId]) || c.value })
+        }
+        // Like the real server: a hidden baby's photo is dropped and deleted.
+        for (const r of [...rows.values()]) {
+          if (r.field === 'photo' && rows.get(`${r.childId}/state`)?.value === 'hidden') rows.delete(`${r.childId}/photo`)
+        }
+        return { household: 'h1', fields: [...rows.values()] }
+      }
+      throw new Error(`unexpected ${op}`)
+    }
+    return { call, childCalls: () => childCalls, photosSent: () => photosSent }
+  }
+  const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='
+  const PRIMARY_BABY = { id: 'default', name: 'Ana', birth: '', sex: '', dayStart: '07:00', nightStart: '19:00', wakeWindows: '', napLength: '', tummyGoal: '30', photo: '' } as const
+  const phone = async () => {
+    const db = new NodeSqlDriver()
+    return { db, store: await SqliteEventStore.open(db) }
+  }
+  const names = async (db: NodeSqlDriver) => (await listStoredChildren(db, PRIMARY_BABY)).map((c) => c.name)
+
+  it('a second baby added on one phone arrives on the other with its events, and so does its removal', async () => {
+    const server = householdServer()
+    const dad = await phone()
+    const mum = await phone()
+    const leo = await addStoredChild(dad.db, { name: 'Leo' })
+    await dad.store.append({ kind: 'diaper', at: 100_000, contents: 'wet', childId: leo.id }, 'dad')
+    await syncOnce(dad.store, server.call)
+    const progress = newSyncProgress()
+    await syncOnce(mum.store, server.call, progress)
+    expect(await names(mum.db)).toEqual(['Ana', 'Leo'])
+    expect(mum.store.list().map((e) => e.childId)).toEqual([leo.id])
+    expect(progress.settingsChanged).toBe(true)
+
+    await removeStoredChild(dad.db, leo.id)
+    await syncOnce(dad.store, server.call)
+    await syncOnce(mum.store, server.call)
+    expect(await names(mum.db)).toEqual(['Ana'])
+    expect(await pendingChildChanges(mum.db)).toEqual([])
+  })
+
+  it('an old server without syncChildren holds the babies back without failing the run', async () => {
+    const server = householdServer({ children: false })
+    const dad = await phone()
+    await addStoredChild(dad.db, { name: 'Leo' })
+    expect(await syncOnce(dad.store, server.call)).toMatchObject({ heldBack: 1 })
+    expect(await pendingChildChanges(dad.db)).not.toEqual([])
+  })
+
+  it('a refused baby stays dirty, does not loop, and does not starve the next one', async () => {
+    const dad = await phone()
+    const refused = await addStoredChild(dad.db, { name: 'Leo' }, () => 'kid-refused')
+    await addStoredChild(dad.db, { name: 'Mia' }, () => 'kid-ok')
+    const server = householdServer({ refuse: [refused.id] })
+    expect(await syncOnce(dad.store, server.call)).toMatchObject({ heldBack: 1 })
+    expect(server.childCalls()).toBeLessThanOrEqual(3)
+    expect(new Set((await pendingChildChanges(dad.db)).map((c) => c.childId))).toEqual(new Set([refused.id]))
+  })
+
+  it('does not send the photo of a hidden baby', async () => {
+    const server = householdServer()
+    const dad = await phone()
+    const leo = await addStoredChild(dad.db, { name: 'Leo' })
+    await updateStoredChild(dad.db, leo.id, { photo: PHOTO })
+    await syncOnce(dad.store, server.call)
+    await removeStoredChild(dad.db, leo.id)
+    const sentBefore = server.photosSent()
+    expect(await syncOnce(dad.store, server.call)).toMatchObject({ heldBack: 0 })
+    expect(await syncOnce(dad.store, server.call)).toMatchObject({ heldBack: 0 })
+    expect(server.photosSent()).toBe(sentBefore)
+  })
+
+  it('reports a value the server replaced on confirm, even when applying changes nothing more', async () => {
+    const dad = await phone()
+    const leo = await addStoredChild(dad.db, { name: 'Leo' }, () => 'kid-leo')
+    const server = householdServer({ rename: { [leo.id]: 'Leon' } })
+    await dad.store.setSyncState('h1', 0)
+    const progress = newSyncProgress()
+    await syncOnce(dad.store, server.call, progress)
+    expect(await names(dad.db)).toContain('Leon')
+    expect(progress.settingsChanged).toBe(true)
+  })
+
+  it('does not hide a local database error behind held back', async () => {
+    const server = householdServer()
+    const dad = await phone()
+    await addStoredChild(dad.db, { name: 'Leo' })
+    dad.store.confirmChildren = () => Promise.reject(new Error('disk full'))
+    await expect(syncOnce(dad.store, server.call)).rejects.toThrow('disk full')
   })
 })

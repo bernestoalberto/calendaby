@@ -49,6 +49,11 @@ Mom and Dad each sign in with their own Google account on their own phone.
 - Triggers: after each local change, when the app opens or comes to the front, every 30 seconds while open, and when the network returns.
 - The server takes the user from the verified sign-in, finds their household, and passes that to every query. The client never names a household.
 
+## Shared baby profiles and native sign-in
+
+- Baby profiles belong to the household. The first baby stays on the shared settings; every extra baby syncs field by field through `syncChildren` into `household_child_field` (server migration entry 8, phone schema v34). Deploy the server before the APK. Parents have no profile: each parent is their own login.
+- Native sign-in direction: the Android app moves to a Clerk session (spike first, then slices 2a, 2b, 2c). The server skips BotID only for a native origin carrying a Clerk session it verifies; device tokens never skip it. Android sync stays blocked until that sign-in lands.
+
 ## Phases
 
 1. **Storage (done).** `backend/household.ts`: households, members, invites, scoped numbered events, tombstones, lockout; 20 tests. Needs `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to run hosted; a local file is used otherwise.

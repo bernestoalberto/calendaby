@@ -14,15 +14,13 @@ import type { Appointment } from './domain/appointments'
 import { buildAgenda, type CalendarEvent } from './domain/calendar'
 import { dailyStats, napOutlook } from './domain/analytics'
 import {
-  activeChildProfile,
-  addChildProfile,
   DEFAULT_CHILD_ID,
   eventsForChild,
-  parseChildren,
-  removeChildProfile,
-  updateChildProfile,
+  resolveActiveChild,
 } from './domain/children'
 import type { ChildProfile, NewChildInput } from './domain/children.model'
+import type { ChildProfilePatch } from './domain/childStore.model'
+import { useChildList } from './state/useChildList'
 import { findCoParentDuplicates } from './domain/duplicateEvents'
 import { checkLogRule } from './domain/logRules'
 import { parseTimingConfig } from './domain/timingConfig'
@@ -44,6 +42,7 @@ import { DraftEventSchema, type BabyEvent, type DraftEvent } from './domain/even
 import { isOverdue, logGap, parseLogGap, type LogGapSetting } from './domain/logReminder'
 import { visitPrep, type VisitPrep } from './domain/visitPrep'
 import { buildDayPlan, formatDayPlan } from './domain/dayPlan'
+import { dayKey } from './domain/dayKey'
 import { outlook } from './domain/outlook'
 import { normFor, type AgeNorm } from './domain/ageNorms'
 import type { FeedAgeBand } from './domain/feedGuidance.model'
@@ -226,7 +225,6 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [baby, setBaby] = useState(() => store.setting('baby') ?? '')
   const [solidsConfig] = useState(() => parseSolidsConfig((key) => store.setting(key)))
   const [babyPhoto, setBabyPhoto] = useState(() => store.setting('babyPhoto') ?? '')
-  const [childrenRaw, setChildrenRaw] = useState(() => store.setting('children'))
   const [activeChildId, setActiveChildId] = useState(() => store.setting('activeChildId') ?? DEFAULT_CHILD_ID)
   const [birth, setBirth] = useState(() => store.setting('birth') ?? '')
   const [babySex, setBabySex] = useState<Sex | undefined>(() => toSex(store.setting('babySex')))
@@ -444,23 +442,27 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     return () => clearTimeout(id)
   }, [toast, setToast])
 
-  const children = useMemo(
-    () =>
-      parseChildren(childrenRaw, {
-        id: DEFAULT_CHILD_ID,
-        name: baby,
-        birth,
-        sex: babySex ?? '',
-        dayStart,
-        nightStart,
-        wakeWindows,
-        napLength,
-        tummyGoal: String(tummyGoal),
-        photo: babyPhoto,
-      }),
-    [childrenRaw, baby, birth, babySex, dayStart, nightStart, wakeWindows, napLength, tummyGoal, babyPhoto],
+  const primaryChild = useMemo<ChildProfile>(
+    () => ({
+      id: DEFAULT_CHILD_ID,
+      name: baby,
+      birth,
+      sex: babySex ?? '',
+      dayStart,
+      nightStart,
+      wakeWindows,
+      napLength,
+      tummyGoal: String(tummyGoal),
+      photo: babyPhoto,
+    }),
+    [baby, birth, babySex, dayStart, nightStart, wakeWindows, napLength, tummyGoal, babyPhoto],
   )
-  const activeChild = useMemo(() => activeChildProfile(children, activeChildId), [children, activeChildId])
+  const childList = useChildList(store, primaryChild, { onError: (text) => setToast({ text }), requestSync: () => sync.soon() })
+  const children = childList.children
+  const activeChild = useMemo(
+    () => resolveActiveChild(children, activeChildId, childList.loaded),
+    [children, activeChildId, childList.loaded],
+  )
   const curBaby = activeChild.name
   const curBirth = activeChild.birth
   const curSex = toSex(activeChild.sex)
@@ -799,6 +801,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void loadSharedChoices()
     void store.listActivityTypes().then(setActivityTypes)
     void store.listTrackers().then(setTrackers)
+    void childList.reload()
   }
 
   async function reloadTrackers() {
@@ -1161,36 +1164,22 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     if ((await shareText(title, body)) === 'copied') setToast({ text: 'Copied to clipboard' })
   }
 
-  function saveChildrenList(next: ChildProfile[]) {
-    const raw = JSON.stringify(next)
-    setChildrenRaw(raw)
-    void store.setSetting('children', raw)
-  }
-
   function selectChild(id: string) {
     setActiveChildId(id)
     void store.setSetting('activeChildId', id)
   }
 
-  function addChild(input: NewChildInput) {
-    try {
-      const next = addChildProfile(children, input)
-      saveChildrenList(next)
-      const created = next.at(-1)
-      if (created) selectChild(created.id)
-    } catch (err) {
-      setToast({ text: err instanceof Error ? err.message : "Couldn't add child" })
-    }
+  async function addChild(input: NewChildInput) {
+    const created = await childList.add(input)
+    if (created) selectChild(created.id)
   }
 
-  function removeChild(id: string) {
-    const next = removeChildProfile(children, id)
-    saveChildrenList(next)
-    if (activeChildId === id) selectChild(DEFAULT_CHILD_ID)
+  async function removeChild(id: string) {
+    if ((await childList.remove(id)) && activeChildId === id) selectChild(DEFAULT_CHILD_ID)
   }
 
-  function patchActiveChild(patch: Partial<Omit<ChildProfile, 'id'>>) {
-    saveChildrenList(updateChildProfile(children, activeChild.id, patch))
+  function patchActiveChild(patch: ChildProfilePatch) {
+    void childList.update(activeChild.id, patch)
   }
 
   function setSetting(
@@ -1342,6 +1331,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     const raw = parseBackupJson(await file.text())
     const result = await store.importBackup(raw)
     reload()
+    void childList.reload()
     void loadShared()
     void loadSharedChoices()
     void reloadTrackers()
@@ -1475,11 +1465,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     onWidget.current = handleWidgetAction
   })
 
+  /** Changes once a local day, so the widget is pushed again after midnight. */
+  const widgetDay = dayKey(new Date(now))
   useEffect(() => {
     const labels = Object.fromEntries(todayCards.map((c) => [c.id, c.label]))
     const cards = selectedDashboardCards(todayCards, todayOrder)
     void updateWidget(buildWidgetSnapshot(childEvents, nowMs(), { cards, labels, schedule, trackers, tummyGoalMin: curTummyGoal }))
-  }, [childEvents, todayCards, todayOrder, schedule, trackers, curTummyGoal])
+  }, [childEvents, todayCards, todayOrder, schedule, trackers, curTummyGoal, widgetDay])
 
   useEffect(() => {
     const check = () => {

@@ -17,7 +17,6 @@ export const ChildProfileSchema = z.object({
 export type ChildProfile = z.infer<typeof ChildProfileSchema>
 
 export interface NewChildInput {
-  readonly id?: string
   readonly name: string
   readonly birth?: string
   readonly sex?: '' | 'girl' | 'boy'

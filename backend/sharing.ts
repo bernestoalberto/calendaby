@@ -2,6 +2,7 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { BabyEvent } from '../src/domain/events.js'
 import { PhotoSetting } from '../src/domain/photo.js'
+import { ChildChangeBatch } from '../src/domain/childSync.js'
 import { MAX_TRACKER_CHANGES, TrackerFieldChange } from '../src/domain/trackerSync.js'
 import { LEGACY_SHARED_KEYS, SettingChange } from '../src/domain/sharedSettings.js'
 import { HouseholdError, type SharedStore } from './household.js'
@@ -19,6 +20,12 @@ const PARTIAL_QUERY = 'partial'
 const PARTIAL_ON = '1'
 const INVALID_BATCH_MESSAGE = 'The batch has an event this server does not accept'
 const EventId = z.object({ id: z.string().min(1) })
+const HouseholdIdHint = z.string().min(1).max(MAX_HOUSEHOLD_ID_LENGTH).optional()
+
+/** Changes made for another family (the phone has not learned it moved yet) are not applied here. */
+function forThisHousehold<T>(changes: T[], household: string | undefined, householdId: string): T[] {
+  return household === undefined || household === householdId ? changes : []
+}
 
 /** A push from an app that did not opt in to partial acceptance, with an event that is not valid: refused whole. */
 class InvalidBatch extends Error {
@@ -169,13 +176,11 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
     z.strictObject({
       changes: z.array(SettingChange).max(MAX_SETTING_CHANGES),
       keys: z.array(z.string().min(1).max(40)).max(50).optional(),
-      household: z.string().min(1).max(MAX_HOUSEHOLD_ID_LENGTH).optional(),
+      household: HouseholdIdHint,
     }),
     async ({ store, householdId }, { changes, keys, household }) => {
       const allowed = new Set<string>(keys ?? LEGACY_SHARED_KEYS)
-      // Changes made for another family (the phone has not learned it moved yet) are not applied here.
-      const apply = household === undefined || household === householdId ? changes : []
-      const settings = await store.syncSettings(householdId, apply)
+      const settings = await store.syncSettings(householdId, forThisHousehold(changes, household, householdId))
       return { household: householdId, settings: settings.filter((s) => allowed.has(s.key)) }
     },
   )
@@ -193,11 +198,21 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
     'syncTrackers',
     z.strictObject({
       changes: z.array(TrackerFieldChange).max(MAX_TRACKER_CHANGES),
-      household: z.string().min(1).max(MAX_HOUSEHOLD_ID_LENGTH).optional(),
+      household: HouseholdIdHint,
     }),
     async ({ store, householdId }, { changes, household }) => {
-      const apply = household === undefined || household === householdId ? changes : []
-      return { household: householdId, fields: await store.syncTrackers(householdId, apply) }
+      return { household: householdId, fields: await store.syncTrackers(householdId, forThisHousehold(changes, household, householdId)) }
+    },
+  )
+
+  route(
+    'syncChildren',
+    z.strictObject({
+      changes: ChildChangeBatch,
+      household: HouseholdIdHint,
+    }),
+    async ({ store, householdId }, { changes, household }) => {
+      return { household: householdId, fields: await store.syncChildren(householdId, forThisHousehold(changes, household, householdId)) }
     },
   )
 }

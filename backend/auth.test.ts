@@ -43,3 +43,26 @@ describe('authorize', () => {
     expect((await authorize(req('Bearer dev_short'), verify))?.status).toBe(401)
   })
 })
+
+describe('authenticate on Vercel', () => {
+  const devToken = `dev_${'b'.repeat(64)}`
+
+  it('returns 503 without CLERK_SECRET_KEY or an injected verifier', async () => {
+    const result = await authenticate(req('Bearer good'), undefined, { isVercel: true })
+    expect(result).toBeInstanceOf(Response)
+    expect((result as Response).status).toBe(503)
+  })
+
+  it('returns 503 before accepting a dev_ device token', async () => {
+    const result = await authenticate(req(`Bearer ${devToken}`), undefined, { isVercel: true })
+    expect((result as Response).status).toBe(503)
+  })
+
+  it('works with an injected verifier', async () => {
+    expect(await authenticate(req('Bearer good'), verify, { isVercel: true })).toEqual({ userId: 'user_1' })
+  })
+
+  it('stays open off Vercel without a key', async () => {
+    expect(await authenticate(req(), undefined, { isVercel: false })).toEqual({ userId: null })
+  })
+})

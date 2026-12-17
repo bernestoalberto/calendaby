@@ -124,6 +124,11 @@ function valueProblem(key: SharedKey, value: string): boolean {
   return value.length > max || !RULES[key].safeParse(value).success
 }
 
+/** True when `value` passes the canonical rule for a shared setting (also used for extra baby profiles). */
+export function isValidSharedValue(key: SharedKey, value: string): boolean {
+  return !valueProblem(key, value)
+}
+
 function check(s: SettingValueDraft, ctx: z.RefinementCtx) {
   if (valueProblem(s.key, s.value)) ctx.addIssue({ code: 'custom', message: `Not a valid ${s.key}`, path: ['value'] })
 }

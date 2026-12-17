@@ -4,6 +4,8 @@ import { BabyEvent } from '../src/domain/events.js'
 import { EntitlementSource, EntitlementState, type Entitlement } from './entitlementTypes.js'
 import { mergeList } from '../src/domain/mergeList.js'
 import { PhotoSetting } from '../src/domain/photo.js'
+import { ChildFieldChangeSchema, planChildChanges } from '../src/domain/childSync.js'
+import type { ChildField, ChildFieldChange, ChildFieldRow } from '../src/domain/childSync.model.js'
 import { MAX_HOUSEHOLD_TRACKERS, TrackerFieldChange } from '../src/domain/trackerSync.js'
 import type { TrackerField, TrackerFieldRow } from '../src/domain/trackerSync.model.js'
 import { isListKey, MAX_LIST_ITEMS, parseListValue, SettingChange, type SharedSetting } from '../src/domain/sharedSettings.js'
@@ -89,6 +91,8 @@ export interface SharedStore {
   syncSettings(householdId: string, changes: SettingChange[]): Promise<SharedSetting[]>
   /** Applies tracker field updates (measure is insert-only; capped per household) and returns every stored field. */
   syncTrackers(householdId: string, changes: TrackerFieldChange[]): Promise<TrackerFieldRow[]>
+  /** Applies extra baby profile field updates (later save wins, `onlyIfMissing` never replaces; capped) and returns every stored field. */
+  syncChildren(householdId: string, changes: ChildFieldChange[]): Promise<ChildFieldRow[]>
   /** The household's shared baby photo as a JPEG data URL, or undefined when none is set. */
   getBabyPhoto(householdId: string): Promise<string | undefined>
   /** Saves or clears (`''`) the household's shared baby photo. */
@@ -154,6 +158,12 @@ const PUT_TRACKER_FIELD_SQL = `INSERT INTO household_tracker_field (household_id
   ON CONFLICT (household_id, tracker_id, field) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
 const LIST_TRACKER_FIELDS_SQL = 'SELECT tracker_id, field, value FROM household_tracker_field WHERE household_id = ? ORDER BY tracker_id, field'
 const LIST_TRACKER_IDS_SQL = 'SELECT DISTINCT tracker_id FROM household_tracker_field WHERE household_id = ?'
+const FILL_CHILD_FIELD_SQL =
+  'INSERT OR IGNORE INTO household_child_field (household_id, child_id, field, value, updated_at) VALUES (?, ?, ?, ?, ?)'
+const PUT_CHILD_FIELD_SQL = `INSERT INTO household_child_field (household_id, child_id, field, value, updated_at) VALUES (?, ?, ?, ?, ?)
+  ON CONFLICT (household_id, child_id, field) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+const LIST_CHILD_FIELDS_SQL = 'SELECT child_id, field, value FROM household_child_field WHERE household_id = ? ORDER BY child_id, field'
+const DELETE_CHILD_PHOTO_SQL = "DELETE FROM household_child_field WHERE household_id = ? AND child_id = ? AND field = 'photo'"
 
 const TOKEN_OWNER_SQL ='SELECT user_id FROM entitlement WHERE purchase_token = ?'
 const UPSERT_ENTITLEMENT_SQL = `INSERT INTO entitlement (user_id, product_id, purchase_token, state, expires_at, auto_renewing, updated_at, source)
@@ -189,6 +199,7 @@ const FORGET_HOUSEHOLD_SQL = [
   'DELETE FROM household_setting WHERE household_id = ?',
   'DELETE FROM household_photo WHERE household_id = ?',
   'DELETE FROM household_tracker_field WHERE household_id = ?',
+  'DELETE FROM household_child_field WHERE household_id = ?',
   'DELETE FROM invite WHERE household_id = ?',
   'DELETE FROM household WHERE id = ?',
 ]
@@ -287,6 +298,17 @@ const MIGRATIONS: string[][] = [
       scopes TEXT NOT NULL,
       email TEXT NOT NULL DEFAULT '',
       updated_at INTEGER NOT NULL
+    )`,
+  ],
+  [
+    // Extra baby profiles (not the first, which stays on shared settings), one row per field so concurrent edits merge.
+    `CREATE TABLE household_child_field (
+      household_id TEXT NOT NULL REFERENCES household(id),
+      child_id TEXT NOT NULL,
+      field TEXT NOT NULL,
+      value TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (household_id, child_id, field)
     )`,
   ],
 ]
@@ -412,6 +434,11 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
     if (result.rowsAffected > 0) return true
     if (attempt >= MAX_MERGE_ATTEMPTS) throw new Error(`Could not merge ${c.key}: too many concurrent writers`)
     return mergeListSetting(householdId, c, at, attempt + 1)
+  }
+
+  async function childFields(householdId: string): Promise<ChildFieldRow[]> {
+    const { rows } = await db.execute({ sql: LIST_CHILD_FIELDS_SQL, args: [householdId] })
+    return rows.map((r) => ({ childId: text(r.child_id), field: text(r.field) as ChildField, value: text(r.value) }))
   }
 
   return {
@@ -567,6 +594,23 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
       }
       const { rows } = await db.execute({ sql: LIST_TRACKER_FIELDS_SQL, args: [householdId] })
       return rows.map((r) => ({ trackerId: text(r.tracker_id), field: text(r.field) as TrackerField, value: text(r.value) }))
+    },
+
+    async syncChildren(householdId, changes) {
+      const valid = changes.map((c) => ChildFieldChangeSchema.parse(c))
+      if (valid.length > 0) {
+        const { accepted, clearPhotos } = planChildChanges(await childFields(householdId), valid)
+        const at = now()
+        const statements = [
+          ...accepted.map((c) => ({
+            sql: c.onlyIfMissing ? FILL_CHILD_FIELD_SQL : PUT_CHILD_FIELD_SQL,
+            args: [householdId, c.childId, c.field, c.value, at],
+          })),
+          ...clearPhotos.map((id) => ({ sql: DELETE_CHILD_PHOTO_SQL, args: [householdId, id] })),
+        ]
+        if (statements.length > 0) await db.batch(statements, 'write')
+      }
+      return childFields(householdId)
     },
 
     async getBabyPhoto(householdId) {

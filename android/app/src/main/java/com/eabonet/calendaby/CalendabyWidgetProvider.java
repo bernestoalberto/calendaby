@@ -1,5 +1,6 @@
 package com.eabonet.calendaby;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
@@ -25,6 +26,27 @@ public class CalendabyWidgetProvider extends AppWidgetProvider {
     private static final int REQUEST_FEED = 101;
     private static final int REQUEST_DIAPER = 102;
     private static final int REQUEST_SLEEP = 103;
+    private static final int REQUEST_REDRAW = 104;
+    private static final String ACTION_REDRAW = "com.eabonet.calendaby.WIDGET_REDRAW";
+    /** How often a running sleep total is redrawn (inexact). */
+    private static final long LIVE_REDRAW_MS = 15L * 60L * 1000L;
+    private static final long MS_PER_MINUTE = 60_000L;
+    private static final long MINUTES_PER_HOUR = 60L;
+    private static final long NO_MS = -1L;
+    private static final String KEY_DAY_TO = "dayTo";
+    private static final String KEY_LIVE = "live";
+    private static final String KEY_SINCE = "since";
+    private static final String KEY_BASE_MIN = "baseMin";
+    private static final String KEY_DAY_FROM = "dayFrom";
+    private static final String SLEEP = "sleep";
+    private static final String KEY_RESET = "reset";
+    private static final String KEY_TEXT = "text";
+    private static final String KEY_SHORT = "short";
+    private static final String KEY_DETAIL = "detail";
+    private static final String TODAY_SUFFIX = " today";
+    private static final int FIGURE_SHORT = 0;
+    private static final int FIGURE_DETAIL = 1;
+    private static final int FIGURE_TEXT = 2;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
@@ -39,6 +61,8 @@ public class CalendabyWidgetProvider extends AppWidgetProvider {
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, CalendabyWidgetProvider.class));
         if (ids != null && ids.length > 0) {
             renderWidgets(context, manager, ids);
+        } else {
+            scheduleRedraw(context, new JSONArray(), System.currentTimeMillis(), false);
         }
     }
 
@@ -103,16 +127,18 @@ public class CalendabyWidgetProvider extends AppWidgetProvider {
             }
             manager.updateAppWidget(appWidgetId, views);
         }
+        scheduleRedraw(context, tiles, nowMs, appWidgetIds.length > 0);
     }
 
     private static void bindTile(
         Context context, RemoteViews views, int slot, JSONObject tile, long nowMs, boolean tall
     ) {
         String label = tile.optString("label", "");
-        String detail = tile.optString("detail", "");
-        String shortText = tile.optString("short", "");
-        long at = tile.optLong("at", -1L);
-        String value = at > 0L ? formatTime(context, at, nowMs) : tile.optString("text", "");
+        String[] figure = dayFigure(tile, nowMs);
+        String shortText = figure[FIGURE_SHORT];
+        String detail = figure[FIGURE_DETAIL];
+        long at = tile.optLong("at", NO_MS);
+        String value = at > 0L ? formatTime(context, at, nowMs) : figure[FIGURE_TEXT];
         String tone = tile.optString("tone", "diaper");
         String action = tile.optString("action", "");
 
@@ -135,13 +161,121 @@ public class CalendabyWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(tileId, tileIntent(context, action, requestFor(action, slot)));
     }
 
+    /** The tile's short, detail and text at draw time: a running sleep total, and the published reset once the day has passed. */
+    private static String[] dayFigure(JSONObject tile, long nowMs) {
+        long dayTo = tile.optLong(KEY_DAY_TO, NO_MS);
+        boolean newDay = dayTo != NO_MS && nowMs >= dayTo;
+        JSONObject reset = tile.optJSONObject(KEY_RESET);
+        JSONObject source = newDay && reset != null ? reset : tile;
+        String text = source.optString(KEY_TEXT, "");
+        JSONObject live = tile.optJSONObject(KEY_LIVE);
+        if (live != null) {
+            String total = formatMinutes(sleepMinutes(live, newDay, nowMs));
+            return new String[] {total, total + TODAY_SUFFIX, text};
+        }
+        return new String[] {source.optString(KEY_SHORT, ""), source.optString(KEY_DETAIL, ""), text};
+    }
+
+    /** Local midnight starting the day of the given time; Calendar keeps it right across DST changes. */
+    private static long localMidnight(long epochMs) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(epochMs);
+        cal.set(Calendar.HOUR_OF_DAY, 0);
+        cal.set(Calendar.MINUTE, 0);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        return cal.getTimeInMillis();
+    }
+
+    /**
+     * Today's sleep minutes at draw time: base + the open part since max(since, day start).
+     * Once the published day has passed, the day start is the local midnight of now and the base is 0.
+     * The open part is rounded like summarizeDay in src/domain/summary.ts.
+     */
+    private static long sleepMinutes(JSONObject live, boolean newDay, long nowMs) {
+        long since = live.optLong(KEY_SINCE, nowMs);
+        long dayFrom = newDay ? localMidnight(nowMs) : live.optLong(KEY_DAY_FROM, since);
+        long base = newDay ? 0L : live.optLong(KEY_BASE_MIN, 0L);
+        long open = Math.max(0L, nowMs - Math.max(since, dayFrom));
+        return base + Math.round((double) open / MS_PER_MINUTE);
+    }
+
+    /** Same output as formatMinutes in src/domain/summary.ts: "45m", "2h", "2h 5m". */
+    private static String formatMinutes(long mins) {
+        long h = mins / MINUTES_PER_HOUR;
+        long m = mins % MINUTES_PER_HOUR;
+        if (h == 0L) {
+            return m + "m";
+        }
+        return m == 0L ? h + "h" : h + "h " + m + "m";
+    }
+
+    /** Next time the widget must redraw itself, or NO_MS: every few minutes while asleep, and at midnight. */
+    private static long nextRedraw(JSONArray tiles, long nowMs) {
+        long next = NO_MS;
+        for (int i = 0; i < tiles.length(); i++) {
+            JSONObject tile = tiles.optJSONObject(i);
+            if (tile == null) {
+                continue;
+            }
+            if (tile.optJSONObject(KEY_LIVE) != null) {
+                next = earliest(next, nowMs + LIVE_REDRAW_MS);
+            }
+            long dayTo = tile.optLong(KEY_DAY_TO, NO_MS);
+            if (dayTo != NO_MS && dayTo > nowMs) {
+                next = earliest(next, dayTo);
+            }
+        }
+        return next;
+    }
+
+    private static long earliest(long current, long candidate) {
+        return current == NO_MS ? candidate : Math.min(current, candidate);
+    }
+
+    private static PendingIntent redrawIntent(Context context) {
+        Intent intent = new Intent(context, CalendabyWidgetProvider.class).setAction(ACTION_REDRAW);
+        return PendingIntent.getBroadcast(
+            context, REQUEST_REDRAW, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Inexact alarm (no exact-alarm permission); cancelled when nothing on the widget changes by itself. */
+    private static void scheduleRedraw(Context context, JSONArray tiles, long nowMs, boolean hasWidgets) {
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        if (alarms == null) {
+            return;
+        }
+        PendingIntent pending = redrawIntent(context);
+        long next = hasWidgets ? nextRedraw(tiles, nowMs) : NO_MS;
+        if (next == NO_MS) {
+            alarms.cancel(pending);
+        } else {
+            alarms.set(AlarmManager.RTC, next, pending);
+        }
+    }
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (ACTION_REDRAW.equals(intent.getAction())) {
+            updateAll(context);
+            return;
+        }
+        super.onReceive(context, intent);
+    }
+
+    @Override
+    public void onDisabled(Context context) {
+        scheduleRedraw(context, new JSONArray(), System.currentTimeMillis(), false);
+        super.onDisabled(context);
+    }
+
     private static int requestFor(String action, int slot) {
         switch (action) {
             case "feed":
                 return REQUEST_FEED;
             case "diaper":
                 return REQUEST_DIAPER;
-            case "sleep":
+            case SLEEP:
                 return REQUEST_SLEEP;
             default:
                 return REQUEST_OPEN_BASE + slot;
@@ -152,7 +286,7 @@ public class CalendabyWidgetProvider extends AppWidgetProvider {
         switch (tone) {
             case "feed":
                 return R.drawable.widget_tile_feed;
-            case "sleep":
+            case SLEEP:
                 return R.drawable.widget_tile_sleep;
             default:
                 return R.drawable.widget_tile_diaper;
@@ -163,7 +297,7 @@ public class CalendabyWidgetProvider extends AppWidgetProvider {
         switch (tone) {
             case "feed":
                 return R.color.widget_feed_fg;
-            case "sleep":
+            case SLEEP:
                 return R.color.widget_sleep_fg;
             default:
                 return R.color.widget_diaper_fg;

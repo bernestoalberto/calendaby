@@ -402,6 +402,13 @@ export const SEEDS: Seed[] = [
     ],
   },
   {
+    id: 'whatsNew-v6',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, where_path, sort) VALUES ('shared-babies', 'Share every baby with your family', 'Babies you add in Profile > Baby show up on every phone signed in to your family, once it syncs. Each parent signs in on their own phone, so parents need no profile.', 'profile', 'Profile > Baby', 90)`,
+    ],
+  },
+  {
     id: 'trackers-v1',
     since: Infinity,
     statements: [

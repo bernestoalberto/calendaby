@@ -25,7 +25,7 @@ Calendaby helps a parent, especially a dad mid-shift, keep the baby's day straig
 
 Google Calendar write-back of predicted naps, gap detection for missed logs, Gmail ingestion of daycare reports, sign-in and sync between both parents' phones.
 
-Both parents' phones share the entries, the baby's profile, the day and nap schedule, the feed unit, the sleep goal and the quick-pick lists; look and reminders stay on each phone.
+Both parents' phones share the entries, every baby's profile (extra babies added in Profile > Baby belong to the household too), the day and nap schedule, the feed unit, the sleep goal and the quick-pick lists; look and reminders stay on each phone. Profiles are for babies only: a parent needs no profile, because each parent has their own login.
 
 On Android each phone chooses how alerts appear on the lock screen (Profile > Smart Reminders), default Show details:
 

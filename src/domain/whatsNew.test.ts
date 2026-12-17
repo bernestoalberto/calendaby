@@ -49,6 +49,13 @@ describe('whatsNew store', () => {
     expect(item).toMatchObject({ tab: 'calendar', target: 'visit-notes', seen: false })
   })
 
+  it('seeds the shared-babies highlight on the profile tab without a tour target', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const item = store.whatsNew().find((i) => i.id === 'shared-babies')
+    expect(item).toMatchObject({ tab: 'profile', where: 'Profile > Baby', seen: false })
+    expect(item?.target).toBeFalsy()
+  })
+
   it('welcomes new users with the app tour once when no events exist', () => {
     expect(shouldWelcomeWithTour({ eventCount: 0, tourDone: undefined, unseenCount: 3, hasJoinCode: false })).toBe(true)
     expect(shouldWelcomeWithTour({ eventCount: 2, tourDone: undefined, unseenCount: 3, hasJoinCode: false })).toBe(false)

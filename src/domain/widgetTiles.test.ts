@@ -49,6 +49,52 @@ describe('widget tiles', () => {
     expect(sleep.detail).toMatch(/today$/)
   })
 
+  it('gives the open sleep a live base that leaves the open part out', () => {
+    const log: BabyEvent[] = [
+      { id: 's0', kind: 'sleep', phase: 'start', at: at(9), loggedBy: 'Dad' },
+      { id: 'e0', kind: 'sleep', phase: 'end', at: at(10), loggedBy: 'Dad' },
+      { id: 's1', kind: 'sleep', phase: 'start', at: at(13), loggedBy: 'Dad' },
+    ]
+    const [sleep] = buildWidgetSnapshot(log, NOW, options(['sleep'])).tiles
+    expect(sleep.live).toEqual({ since: at(13), baseMin: 60, dayFrom: at(0) })
+    expect(sleep.dayTo).toBe(new Date(2026, 10, 6).getTime())
+  })
+
+  it('lets only the part after midnight count when the sleep began yesterday', () => {
+    const since = new Date(2026, 10, 4, 22).getTime()
+    const log: BabyEvent[] = [{ id: 's1', kind: 'sleep', phase: 'start', at: since, loggedBy: 'Dad' }]
+    const [sleep] = buildWidgetSnapshot(log, NOW, options(['sleep'])).tiles
+    expect(sleep.live).toEqual({ since, baseMin: 0, dayFrom: at(0) })
+  })
+
+  it('has no live sleep while awake', () => {
+    const [sleep] = buildWidgetSnapshot(events, NOW, options(['sleep'])).tiles
+    expect(sleep.live).toBeUndefined()
+  })
+
+  it('marks every day-figure tile with the midnight that ends the day', () => {
+    const tiles = buildWidgetSnapshot(events, NOW, options(['feed', 'diaper', 'sleep', 'med', 'activity', 'nap', 'trackers'])).tiles
+    const dayTo = new Date(2026, 10, 6).getTime()
+    const byId = Object.fromEntries(tiles.map((t) => [t.id, t.dayTo]))
+    expect(byId).toEqual({ feed: dayTo, diaper: dayTo, sleep: dayTo, med: dayTo, activity: dayTo, nap: undefined, trackers: dayTo })
+  })
+
+  it('publishes what every day-scoped tile shows once the day has passed', () => {
+    const done: BabyEvent[] = [...events, { id: 'a1', kind: 'activity', type: 'tummy', durationMin: 20, at: at(11), loggedBy: 'Dad' } as BabyEvent]
+    const pinned = [tracker({ id: 'a', label: 'Vit D' }), tracker({ id: 'b', label: 'Probiotic' }), tracker({ id: 'c', label: 'Iron' })]
+    const tiles = buildWidgetSnapshot(done, NOW, options(['feed', 'diaper', 'sleep', 'med', 'activity', 'nap', 'trackers'], pinned)).tiles
+    const byId = Object.fromEntries(tiles.map((t) => [t.id, t.reset]))
+    expect(byId).toEqual({
+      feed: { text: '—', short: '0', detail: '0 today' },
+      diaper: { text: '—', short: '0', detail: '0 today' },
+      sleep: { text: '—', short: '0m', detail: '0m today' },
+      med: { text: '—', short: '0', detail: '0 today' },
+      activity: { text: '0m', short: '', detail: 'of 30 min' },
+      nap: undefined,
+      trackers: { text: 'Vit D None today · Probiotic None today', short: '', detail: '+1 more' },
+    })
+  })
+
   it('names the first pinned trackers and counts the rest', () => {
     const pinned = [tracker({ id: 'a', label: 'Vit D' }), tracker({ id: 'b', label: 'Probiotic' }), tracker({ id: 'c', label: 'Iron' })]
     const [tile] = buildWidgetSnapshot(events, NOW, options(['trackers'], [...pinned, tracker({ id: 'x', pinned: false })])).tiles

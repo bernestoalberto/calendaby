@@ -4,6 +4,9 @@ import { join } from 'node:path'
 import { createClient } from '@libsql/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BabyEvent } from '../src/domain/events.js'
+import { DEFAULT_CHILD_ID } from '../src/domain/children.js'
+import { MAX_HOUSEHOLD_CHILDREN } from '../src/domain/childSync.js'
+import type { ChildFieldChange } from '../src/domain/childSync.model.js'
 import { openShared, type SharedStore } from './household.js'
 
 const feed = (id: string, at: number, extra: Partial<BabyEvent> = {}): BabyEvent =>
@@ -266,6 +269,97 @@ describe('deleting my data', () => {
     await store.putEvents(B, [feed('e2', 20)])
     await store.forget('user_nobody')
     expect(await ids(B)).toEqual(['e2'])
+  })
+})
+
+describe('shared baby profiles', () => {
+  const change = (childId: string, field: string, value: string, onlyIfMissing = false) =>
+    ({ childId, field, value, onlyIfMissing }) as ChildFieldChange
+  const fieldOf = (rows: { childId: string; field: string; value: string }[], childId: string, field: string) =>
+    rows.find((r) => r.childId === childId && r.field === field)?.value
+
+  it('merges per field so two phones editing different fields both keep their edit', async () => {
+    await store.syncChildren(A, [change('kid-2', 'name', 'Noa'), change('kid-2', 'birth', '2026-05-01')])
+    const rows = await store.syncChildren(A, [change('kid-2', 'sex', 'girl')])
+    expect(rows).toEqual([
+      { childId: 'kid-2', field: 'birth', value: '2026-05-01' },
+      { childId: 'kid-2', field: 'name', value: 'Noa' },
+      { childId: 'kid-2', field: 'sex', value: 'girl' },
+    ])
+  })
+
+  it('keeps a hidden state when the other phone later edits the name', async () => {
+    await store.syncChildren(A, [change('kid-2', 'name', 'Noa'), change('kid-2', 'state', 'active')])
+    await store.syncChildren(A, [change('kid-2', 'state', 'hidden')])
+    const rows = await store.syncChildren(A, [change('kid-2', 'name', 'Noah')])
+    expect(fieldOf(rows, 'kid-2', 'state')).toBe('hidden')
+    expect(fieldOf(rows, 'kid-2', 'name')).toBe('Noah')
+  })
+
+  it('never overwrites with onlyIfMissing', async () => {
+    await store.syncChildren(A, [change('kid-2', 'name', 'Noa')])
+    const rows = await store.syncChildren(A, [change('kid-2', 'name', 'Other', true), change('kid-2', 'tummyGoal', '45', true)])
+    expect(fieldOf(rows, 'kid-2', 'name')).toBe('Noa')
+    expect(fieldOf(rows, 'kid-2', 'tummyGoal')).toBe('45')
+  })
+
+  it('refuses the first baby and invalid values', async () => {
+    await expect(store.syncChildren(A, [change(DEFAULT_CHILD_ID, 'name', 'Ava')])).rejects.toThrow()
+    await expect(store.syncChildren(A, [change('kid-2', 'name', '   ')])).rejects.toThrow()
+    await expect(store.syncChildren(A, [change('kid-2', 'sex', 'other')])).rejects.toThrow()
+    await expect(store.syncChildren(A, [change('kid-2', 'state', 'gone')])).rejects.toThrow()
+    await expect(store.syncChildren(A, [change('kid-2', 'photo', 'data:image/png;base64,abc')])).rejects.toThrow()
+    expect(await store.syncChildren(A, [])).toEqual([])
+  })
+
+  it('caps how many extra babies a household keeps', async () => {
+    const many = Array.from({ length: MAX_HOUSEHOLD_CHILDREN + 1 }, (_, i) => change(`kid-${i}`, 'name', `Kid ${i}`))
+    const rows = await store.syncChildren(A, many)
+    expect(new Set(rows.map((r) => r.childId)).size).toBe(MAX_HOUSEHOLD_CHILDREN)
+  })
+
+  const fillActive = (count: number) => Array.from({ length: count }, (_, i) => change(`kid-${i}`, 'name', `Kid ${i}`))
+  const PHOTO = 'data:image/jpeg;base64,AAAA'
+
+  it('does not count hidden babies against the cap', async () => {
+    await store.syncChildren(A, fillActive(MAX_HOUSEHOLD_CHILDREN))
+    await store.syncChildren(A, [change('kid-0', 'state', 'hidden')])
+    const rows = await store.syncChildren(A, [change('kid-new', 'name', 'New')])
+    expect(fieldOf(rows, 'kid-new', 'name')).toBe('New')
+  })
+
+  it('refuses to re-activate a hidden baby when the active cap is full, and keeps a known baby editable', async () => {
+    await store.syncChildren(A, fillActive(MAX_HOUSEHOLD_CHILDREN))
+    await store.syncChildren(A, [change('kid-0', 'state', 'hidden')])
+    await store.syncChildren(A, [change('kid-new', 'name', 'New')])
+    const rows = await store.syncChildren(A, [change('kid-0', 'state', 'active'), change('kid-1', 'name', 'Renamed')])
+    expect(fieldOf(rows, 'kid-0', 'state')).toBe('hidden')
+    expect(fieldOf(rows, 'kid-1', 'name')).toBe('Renamed')
+  })
+
+  it('accepts a new baby only when its batch carries a name', async () => {
+    const rows = await store.syncChildren(A, [change('kid-2', 'sex', 'girl')])
+    expect(rows).toEqual([])
+  })
+
+  it('stores the trimmed name and refuses a bad birth date or clock', async () => {
+    const rows = await store.syncChildren(A, [change('kid-2', 'name', '  Noa  ')])
+    expect(fieldOf(rows, 'kid-2', 'name')).toBe('Noa')
+    await expect(store.syncChildren(A, [change('kid-2', 'birth', 'yesterday')])).rejects.toThrow()
+    await expect(store.syncChildren(A, [change('kid-2', 'dayStart', '25:00')])).rejects.toThrow()
+  })
+
+  it('clears the photo of a hidden baby', async () => {
+    await store.syncChildren(A, [change('kid-2', 'name', 'Noa'), change('kid-2', 'photo', PHOTO)])
+    const rows = await store.syncChildren(A, [change('kid-2', 'state', 'hidden'), change('kid-2', 'photo', PHOTO)])
+    expect(fieldOf(rows, 'kid-2', 'photo')).toBeUndefined()
+  })
+
+  it('keeps households apart and removes the rows when the household is forgotten', async () => {
+    await store.syncChildren(A, [change('kid-2', 'name', 'Noa')])
+    expect(await store.syncChildren(B, [])).toEqual([])
+    await store.forget('user_a')
+    expect(await store.syncChildren(A, [])).toEqual([])
   })
 })
 

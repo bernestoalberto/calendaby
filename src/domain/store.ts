@@ -42,6 +42,26 @@ import {
   setTrackerPinned as saveTrackerPinned,
   updateTrackerField as saveTrackerField,
 } from './trackerStore'
+import {
+  addStoredChild,
+  CHILDREN_SETTING_KEY,
+  applyRemoteChildren as applyRemoteChildRows,
+  confirmChildren as confirmChildRows,
+  exportStoredChildrenJson,
+  importBackupChildren,
+  importLegacyChildren,
+  listStoredChildren,
+  MIGRATE_CHILDREN_34_SQL,
+  pendingChildChanges as listPendingChildren,
+  removeStoredChild,
+  resetChildSync,
+  updateStoredChild,
+} from './childStore'
+import type { ChildFieldChange, ChildFieldRow } from './childSync.model'
+import { randomId } from './randomId'
+import { inOrder } from './inOrder'
+import type { ChildProfile, NewChildInput } from './children.model'
+import type { ChildProfilePatch } from './childStore.model'
 import type { MeasureTypeOption, NewTrackerInput, TrackerColor, TrackerDef, TrackerIcon } from './trackerStore.model'
 import type { TrackerFieldChange } from './trackerSync'
 import type { TrackerField, TrackerFieldRow } from './trackerSync.model'
@@ -77,17 +97,9 @@ export class DuplicateEventError extends Error {
   }
 }
 
-// crypto.randomUUID exists only on https or localhost; getRandomValues works everywhere.
-function randomId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
-}
-
-/** Runs one step per item, each only after the one before finished; the first failure stops the rest. */
-async function inOrder<T>(items: Iterable<T>, step: (item: T) => Promise<unknown>): Promise<void> {
-  await [...items].reduce<Promise<unknown>>((done, item) => done.then(() => step(item)), Promise.resolve())
-}
-
-const SCHEMA_VERSION = 33
+const SCHEMA_VERSION = 34
+/** Data copied during a schema step, idempotent because it reruns if the app stops before the version is saved. */
+const MIGRATION_DATA_STEPS: Partial<Record<number, (db: SqlDriver) => Promise<void>>> = { 34: importLegacyChildren }
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
 // PRAGMA takes no bound parameters.
 const setSchemaVersionSql = (version: number) => `PRAGMA user_version = ${version}`
@@ -372,6 +384,7 @@ const MIGRATIONS: Record<number, string[]> = {
   31: MIGRATE_TRACKERS_31_SQL,
   32: MIGRATE_TRACKERS_32_SQL,
   33: MIGRATE_TRACKERS_33_SQL,
+  34: MIGRATE_CHILDREN_34_SQL,
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
@@ -480,6 +493,8 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     const missing = Array.from({ length: SCHEMA_VERSION - user_version }, (_, i) => user_version + 1 + i)
     await inOrder(missing, async (v) => {
       await inOrder(MIGRATIONS[v], (sql) => this.runStep(sql))
+      // Data steps run before the version is saved, so an app killed midway redoes them on the next open.
+      await MIGRATION_DATA_STEPS[v]?.(this.db)
       await this.db.exec(setSchemaVersionSql(v))
     })
     return user_version
@@ -812,6 +827,7 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     await inOrder(SHARED_LIST_IDS.filter((id) => this.isCustomized(id)), (id) => this.db.exec(ADD_SYNCED_SETTING_SQL, [`list.${id}`]))
     await this.db.exec(RESEND_SETTINGS_SQL)
     await resetTrackerSync(this.db)
+    await resetChildSync(this.db)
     await this.putSetting('babyPhotoDirty', this.settings.get('babyPhoto') ? 'fill' : '0')
     await this.setSyncState(household, 0)
   }
@@ -919,6 +935,7 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     for (const [key, value] of this.settings) {
       if (!isExcludedBackupSetting(key)) settings[key] = value
     }
+    settings[CHILDREN_SETTING_KEY] = await exportStoredChildrenJson(this.db)
     const [activityTypes, vaccineTypes, reminders] = await Promise.all([
       this.listActivityTypes(),
       this.listVaccineTypes(),
@@ -943,6 +960,7 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     const data = parsed.data
     const { addedEvents, skippedEvents } = await this.importBackupEvents(data.events)
     const restoredSettings = await this.importBackupSettings(data.settings)
+    await importBackupChildren(this.db, data.settings)
     await this.importBackupOptions(data.optionLists)
     await this.importBackupCatalogs(data)
     await this.reloadEvents()
@@ -1074,6 +1092,35 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
 
   applyRemoteTrackerFields(fields: readonly TrackerFieldRow[]): Promise<boolean> {
     return applyRemoteTrackerFields(this.db, fields)
+  }
+
+  /** Every visible baby, the first built from the shared settings. */
+  listChildren(primary: ChildProfile): Promise<ChildProfile[]> {
+    return listStoredChildren(this.db, primary)
+  }
+
+  addChild(input: NewChildInput): Promise<ChildProfile> {
+    return addStoredChild(this.db, input)
+  }
+
+  updateChild(id: string, patch: ChildProfilePatch): Promise<void> {
+    return updateStoredChild(this.db, id, patch)
+  }
+
+  removeChild(id: string): Promise<void> {
+    return removeStoredChild(this.db, id)
+  }
+
+  pendingChildChanges(skip?: ReadonlySet<string>): Promise<ChildFieldChange[]> {
+    return listPendingChildren(this.db, skip)
+  }
+
+  confirmChildren(sent: readonly ChildFieldChange[], stored: readonly ChildFieldRow[]): Promise<boolean> {
+    return confirmChildRows(this.db, sent, stored)
+  }
+
+  applyRemoteChildren(rows: readonly ChildFieldRow[]): Promise<boolean> {
+    return applyRemoteChildRows(this.db, rows)
   }
 
   async listVaccineTypes(): Promise<VaccineType[]> {

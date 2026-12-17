@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { BabyEvent } from '../src/domain/events.js'
 import { createApp } from './app.js'
 import { openDb } from './db.js'
+import { PAID_ROUTES } from './entitlement.js'
 import { openShared } from './household.js'
 
 const users: Record<string, string> = { tok_mom: 'user_mom', tok_dad: 'user_dad', tok_gran: 'user_gran' }
@@ -81,6 +82,53 @@ describe('household routes', () => {
     const { body } = await call<{ role: string; members: { name: string; you: boolean }[] }>('tok_mom', 'householdInfo', { name: 'Mom' })
     expect(body.role).toBe('owner')
     expect(body.members).toMatchObject([{ name: 'Mom', you: true }])
+  })
+})
+
+describe('syncChildren route', () => {
+  type ChildRows = { household: string; fields: { childId: string; field: string; value: string }[] }
+
+  it('shares extra baby profiles with the household and not with others', async () => {
+    await join('tok_mom', 'tok_dad', 'Dad')
+    await call('tok_mom', 'syncChildren', { changes: [{ childId: 'kid-2', field: 'name', value: 'Noa' }] })
+    const dad = await call<ChildRows>('tok_dad', 'syncChildren', { changes: [{ childId: 'kid-2', field: 'state', value: 'hidden' }] })
+    expect(dad.status).toBe(200)
+    expect(dad.body.fields).toEqual([
+      { childId: 'kid-2', field: 'name', value: 'Noa' },
+      { childId: 'kid-2', field: 'state', value: 'hidden' },
+    ])
+    expect((await call<ChildRows>('tok_gran', 'syncChildren', { changes: [] })).body.fields).toEqual([])
+  })
+
+  it('ignores changes made for another household id', async () => {
+    const res = await call<ChildRows>('tok_mom', 'syncChildren', {
+      household: 'other-household',
+      changes: [{ childId: 'kid-2', field: 'name', value: 'Noa' }],
+    })
+    expect(res.body.fields).toEqual([])
+  })
+
+  it('refuses the first baby, unknown fields and oversized batches', async () => {
+    expect((await call('tok_mom', 'syncChildren', { changes: [{ childId: 'default', field: 'name', value: 'Ava' }] })).status).toBe(400)
+    expect((await call('tok_mom', 'syncChildren', { changes: [{ childId: 'kid-2', field: 'colour', value: 'x' }] })).status).toBe(400)
+    const tooMany = Array.from({ length: 101 }, (_, i) => ({ childId: `kid-${i % 9}`, field: 'name', value: `K${i}` }))
+    expect((await call('tok_mom', 'syncChildren', { changes: tooMany })).status).toBe(400)
+  })
+
+  it('is a paid route', () => {
+    expect(PAID_ROUTES).toContain('/syncChildren')
+  })
+
+  it('refuses more photos in one request than there are extra babies', async () => {
+    const photos = Array.from({ length: 10 }, (_, i) => ({ childId: `kid-${i}`, field: 'photo', value: 'data:image/jpeg;base64,AAAA' }))
+    expect((await call('tok_mom', 'syncChildren', { changes: photos })).status).toBe(400)
+  })
+
+  it('leaves older clients that never call it unaffected', async () => {
+    expect((await call('tok_mom', 'syncChildren', { changes: [{ childId: 'kid-2', field: 'name', value: 'Noa' }] })).status).toBe(200)
+    const settings = await call<{ settings: unknown[] }>('tok_mom', 'syncSettings', { changes: [] })
+    expect(settings.status).toBe(200)
+    expect(settings.body.settings).toEqual([])
   })
 })
 
