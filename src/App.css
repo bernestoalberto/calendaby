@@ -2881,3 +2881,79 @@ details.profile-section:not([open])::details-content {
   display: grid;
   gap: 0.25rem;
 }
+
+/*
+ * Foldables, tablets and landscape phones (600px and wider): the bottom nav becomes a side rail,
+ * the page fills the screen, and Today lays its cards out in more columns.
+ */
+main {
+  container: main / inline-size;
+}
+
+@media (min-width: 600px) {
+  .app {
+    max-width: none;
+    padding-inline-start: calc(88px + env(safe-area-inset-left));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+
+  main {
+    max-width: 760px;
+    margin-inline: auto;
+  }
+
+  main:has(.today-grid) {
+    max-width: 1160px;
+  }
+
+  .nav {
+    top: 0;
+    right: auto;
+    width: calc(88px + env(safe-area-inset-left));
+    grid-auto-flow: row;
+    grid-auto-rows: max-content;
+    grid-auto-columns: auto;
+    align-content: center;
+    gap: 12px;
+    margin: 0;
+    padding: calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom))
+      calc(8px + env(safe-area-inset-left));
+    box-shadow: 1px 0 12px rgb(0 0 0 / 0.04);
+  }
+
+  .toast {
+    left: calc(50% + 44px);
+    bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .save-bar {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .agent-composer {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+}
+
+@container main (width >= 52rem) {
+  .today-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .today-grid > .slot {
+    grid-column: span 2;
+  }
+
+  .today-grid > .slot.small-card {
+    grid-column: span 1;
+  }
+
+  .today-grid > :not([data-card]),
+  .today-grid > [data-card='sayIt'] {
+    grid-column: 1 / -1;
+  }
+
+  .today-grid > .customize-open {
+    justify-self: start;
+  }
+}
