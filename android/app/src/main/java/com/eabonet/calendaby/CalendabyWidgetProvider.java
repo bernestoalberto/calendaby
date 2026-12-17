@@ -10,11 +10,13 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.format.DateFormat;
+import android.util.Log;
 import android.view.View;
 import android.widget.RemoteViews;
-import java.text.SimpleDateFormat;
-import java.util.Calendar;
-import java.util.Date;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -47,6 +49,11 @@ public class CalendabyWidgetProvider extends AppWidgetProvider {
     private static final int FIGURE_SHORT = 0;
     private static final int FIGURE_DETAIL = 1;
     private static final int FIGURE_TEXT = 2;
+    private static final String TAG = "CalendabyWidget";
+    /** The same skeletons android.text.format.DateFormat.getTimeFormat uses. */
+    private static final String SKELETON_24_HOUR = "Hm";
+    private static final String SKELETON_12_HOUR = "hm";
+    private static final String WEEKDAY_PATTERN = "EEE";
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
@@ -95,6 +102,7 @@ public class CalendabyWidgetProvider extends AppWidgetProvider {
         try {
             return new JSONArray(prefs.getString(WidgetPlugin.KEY_TILES, "[]"));
         } catch (JSONException e) {
+            Log.w(TAG, "Stored widget tiles are not valid JSON", e);
             return new JSONArray();
         }
     }
@@ -176,15 +184,14 @@ public class CalendabyWidgetProvider extends AppWidgetProvider {
         return new String[] {source.optString(KEY_SHORT, ""), source.optString(KEY_DETAIL, ""), text};
     }
 
-    /** Local midnight starting the day of the given time; Calendar keeps it right across DST changes. */
-    private static long localMidnight(long epochMs) {
-        Calendar cal = Calendar.getInstance();
-        cal.setTimeInMillis(epochMs);
-        cal.set(Calendar.HOUR_OF_DAY, 0);
-        cal.set(Calendar.MINUTE, 0);
-        cal.set(Calendar.SECOND, 0);
-        cal.set(Calendar.MILLISECOND, 0);
-        return cal.getTimeInMillis();
+    private static ZonedDateTime localTime(long epochMs) {
+        return Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault());
+    }
+
+    /** Local midnight starting the day of the given time; atStartOfDay keeps it right across DST changes. */
+    static long localMidnight(long epochMs) {
+        ZonedDateTime time = localTime(epochMs);
+        return time.toLocalDate().atStartOfDay(time.getZone()).toInstant().toEpochMilli();
     }
 
     /**
@@ -308,22 +315,15 @@ public class CalendabyWidgetProvider extends AppWidgetProvider {
         if (epochMs <= 0L) {
             return context.getString(R.string.widget_none);
         }
-        Date date = new Date(epochMs);
-        String timeText = DateFormat.getTimeFormat(context).format(date);
-
-        Calendar thenCal = Calendar.getInstance();
-        thenCal.setTimeInMillis(epochMs);
-        Calendar nowCal = Calendar.getInstance();
-        nowCal.setTimeInMillis(nowMs);
-
-        if (
-            thenCal.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR) &&
-            thenCal.get(Calendar.DAY_OF_YEAR) == nowCal.get(Calendar.DAY_OF_YEAR)
-        ) {
+        ZonedDateTime then = localTime(epochMs);
+        Locale locale = Locale.getDefault();
+        String skeleton = DateFormat.is24HourFormat(context) ? SKELETON_24_HOUR : SKELETON_12_HOUR;
+        String timePattern = DateFormat.getBestDateTimePattern(locale, skeleton);
+        String timeText = DateTimeFormatter.ofPattern(timePattern, locale).format(then);
+        if (then.toLocalDate().equals(localTime(nowMs).toLocalDate())) {
             return timeText;
         }
-        String dayText = new SimpleDateFormat("EEE", Locale.getDefault()).format(date);
-        return dayText + " " + timeText;
+        return DateTimeFormatter.ofPattern(WEEKDAY_PATTERN, locale).format(then) + " " + timeText;
     }
 
     private static PendingIntent tileIntent(Context context, String action, int requestCode) {

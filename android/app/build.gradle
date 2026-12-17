@@ -16,6 +16,10 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    compileOptions {
+        // java.time needs API 26; desugaring provides it down to minSdk 24.
+        coreLibraryDesugaringEnabled true
+    }
     signingConfigs {
         release {
             def propsFile = rootProject.file('keystore.properties')
@@ -55,6 +59,7 @@ repositories {
 }
 
 dependencies {
+    coreLibraryDesugaring libs.desugar.jdk.libs
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation libs.androidx.appcompat
     implementation libs.androidx.coordinatorlayout
