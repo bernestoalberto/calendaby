@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { Slug } from '../core/pack.model.ts'
 
-export const GOAL_PATTERN = /^\d{8}(-[a-z0-9]+)+$/
-export const TASK_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
+export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
-export const GoalId = z.string().max(64).regex(GOAL_PATTERN, 'must match YYYYMMDD-slug')
-export const TaskSlug = z.string().max(64).regex(TASK_PATTERN, 'must be a lowercase task slug')
+/** Master control names goals YYYYMMDD-slug; any lowercase slug is accepted. */
+export const GoalId = z.string().max(64).regex(SLUG_PATTERN, 'must be a lowercase goal slug')
+export const TaskSlug = z.string().max(64).regex(SLUG_PATTERN, 'must be a lowercase task slug')
 
 export const RememberRequestSchema = z.strictObject({
   agent: Slug,

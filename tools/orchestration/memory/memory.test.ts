@@ -105,3 +105,23 @@ describe('memory policy and InMemoryStore', () => {
     if (after.ok) assert.deepEqual(after.entries.map((e) => e.entry.kind), ['draft'])
   })
 })
+
+describe('memory goal ids', () => {
+  it('accepts a goal id without a date prefix, and keeps the dated form', async () => {
+    const store = createInMemoryStore(businessPack())
+    for (const goal of ['household-sync', '20261203-acme']) {
+      assert.equal((await store.remember({ agent: 'drafter', goal, kind: 'draft', body: 'Plan.' })).ok, true)
+      const recalled = await store.recall({ agent: 'drafter', goal })
+      assert.equal(recalled.ok && recalled.entries.length, 1)
+    }
+  })
+
+  it('names the bad argument when it refuses a request', async () => {
+    const store = createInMemoryStore(businessPack())
+    for (const goal of ['Household Sync', '-sync', 'sync-', '', 'a'.repeat(65)]) {
+      const refused = await store.recall({ agent: 'drafter', goal })
+      assert.equal(refused.ok, false)
+      if (!refused.ok) assert.match(refused.reason, /^invalid arguments: goal /)
+    }
+  })
+})

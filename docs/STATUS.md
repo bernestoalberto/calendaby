@@ -119,7 +119,6 @@ In PowerShell, `npm run dev -- --host` fails; use `npx vite --host`.
 
 - Vercel firewall rules (none set yet): allow `POST /api/backend/*` and `/api/agent` only with an `Authorization: Bearer` header; allow `OPTIONS` on the same paths; open `/api/stripe/webhook` only after its signature check is confirmed; add a rate limit.
 - Android Clerk sign-in: a spike first, then slices 2a, 2b and 2c. Until then the Android app cannot sync with a Clerk session, so Android sync stays blocked.
-- Orchestration memory: `node tools/orchestration/cli.ts memory recall ...` returns "Refused: invalid arguments" (seen 2026-12-17 with `--agent`, `--goal` and `--query`); recall does not work until that is fixed.
 
 ## Known gaps
 

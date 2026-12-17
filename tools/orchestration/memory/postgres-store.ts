@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { DomainPack } from '../core/pack.model.ts'
 import { createMemoryPolicy } from './access.ts'
-import { compileGuardRules, guardBody } from './guard.ts'
+import { compileGuardRules, guardBody, invalidArguments } from './guard.ts'
 import {
   ExpireRequestSchema,
   RecallRequestSchema,
@@ -84,7 +84,7 @@ export function createPostgresMemoryStore(pack: DomainPack, deps: PostgresMemory
 
   const remember = async (input: unknown): Promise<RememberResult> => {
     const parsed = RememberRequestSchema.safeParse(input)
-    if (!parsed.success) return { ok: false, reason: 'invalid arguments' }
+    if (!parsed.success) return invalidArguments(parsed.error)
     const { agent, goal, kind, task, to, body } = parsed.data
     const artifact = policy.artifactOf(kind)
     if (!policy.agentOf(agent) || !artifact) return { ok: false, reason: 'unknown agent or artifact kind' }
@@ -109,7 +109,7 @@ export function createPostgresMemoryStore(pack: DomainPack, deps: PostgresMemory
 
   const recall = async (input: unknown): Promise<RecallResult> => {
     const parsed = RecallRequestSchema.safeParse(input)
-    if (!parsed.success) return { ok: false, reason: 'invalid arguments' }
+    if (!parsed.success) return invalidArguments(parsed.error)
     const { agent, goal, limit } = parsed.data
     if (!policy.agentOf(agent)) return { ok: false, reason: `unknown agent "${agent}"` }
 
@@ -145,7 +145,7 @@ export function createPostgresMemoryStore(pack: DomainPack, deps: PostgresMemory
 
   const expire = async (input: unknown): Promise<ExpireResult> => {
     const parsed = ExpireRequestSchema.safeParse(input)
-    if (!parsed.success) return { ok: false, reason: 'invalid arguments' }
+    if (!parsed.success) return invalidArguments(parsed.error)
     if (!policy.canExpire(parsed.data.agent)) return { ok: false, reason: `${parsed.data.agent} may not expire memory` }
     try {
       const { rows } = await deps.db.query(EXPIRE_SQL, [parsed.data.goal])

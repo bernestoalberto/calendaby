@@ -1,5 +1,6 @@
+import type { z } from 'zod'
 import type { GuardRule } from '../core/pack.model.ts'
-import type { GuardResult, SecretPattern } from './memory.model.ts'
+import type { GuardResult, Refusal, SecretPattern } from './memory.model.ts'
 
 const API_KEYS: readonly RegExp[] = [
   /\bsk-[\w-]{20,}/,
@@ -52,4 +53,10 @@ export function guardBody(body: string, maxLength: number, extraPatterns: readon
   const all = extraPatterns.length > 0 ? [...BASE_SECRET_PATTERNS, ...extraPatterns] : BASE_SECRET_PATTERNS
   const found = all.find((secret) => matchesSecret(secret, body))
   return found ? { ok: false, reason: `body looks like it contains ${found.label}` } : { ok: true }
+}
+
+/** Says which argument failed and why, without echoing its value. */
+export function invalidArguments(error: z.ZodError): Refusal {
+  const details = error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`.trim())
+  return { ok: false, reason: `invalid arguments: ${details.join('; ')}` }
 }

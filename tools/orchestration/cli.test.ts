@@ -86,6 +86,24 @@ describe('cli validate', () => {
     assert.match(dirty.output, /Drift detected/)
   })
 
+  it('recalls with the command form the agent definitions give, and says which argument is wrong', async () => {
+    const io = {
+      readFile: () => Promise.resolve(VALID_JSON),
+      env: { MINI_OPS_MEMORY_DB_URL_COORD: 'postgresql://mini_ops_coord:x@127.0.0.1:5439/mini_ops_memory' },
+      openDb: () => Promise.resolve({ query: () => Promise.resolve({ rows: [], rowCount: 0 }), close: () => Promise.resolve() }),
+      embed: () => Promise.resolve([0.1, 0.2]),
+    }
+    const args = ['memory', 'recall', '--pack', 'pack.json', '--agent', 'lead', '--query', 'sync the household']
+
+    const found = await runCli([...args, '--goal', 'household-sync'], io)
+    assert.equal(found.code, 0)
+    assert.match(found.output, /nothing matched/)
+
+    const refused = await runCli([...args, '--goal', 'Household_Sync'], io)
+    assert.equal(refused.code, 2)
+    assert.match(refused.output, /Refused: invalid arguments: goal /)
+  })
+
   it('handles memory remember, seed-lessons, and missing env gracefully via CLI', async () => {
     const missingEnv = await runCli(['memory', 'recall', '--pack', 'pack.json', '--agent', 'lead', '--goal', '20261203-test'], {
       readFile: () => Promise.resolve(VALID_JSON),
