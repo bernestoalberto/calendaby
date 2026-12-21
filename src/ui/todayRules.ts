@@ -101,6 +101,7 @@ const HAS_CONTENT: Record<CardId, (p: TodayProps) => boolean> = {
   logGap: (p) => Boolean(p.logGap),
   solidsTip: (p) => Boolean(p.solidsTip),
   // Only an upcoming row is nothing due: the card stays hidden.
+  course: (p) => (p.courses ?? []).length > 0,
   scheduled: (p) => (p.scheduledRows ?? []).some(needsAttention),
   addWidget: (p) => Boolean(p.widgetPrompt),
   feed: ALWAYS,

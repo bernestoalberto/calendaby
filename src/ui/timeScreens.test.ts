@@ -27,6 +27,7 @@ const logger: ComponentProps<typeof Logger> = {
   tab: 'feed',
   onTab: nothing,
   logTimers: {},
+  onStartCourse: nothing,
   onLogTimer: nothing,
   onUnit: nothing,
   asleep: false,

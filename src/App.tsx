@@ -64,6 +64,9 @@ import {
 } from './domain/trackerTimers'
 import type { TrackerTimerMap } from './domain/trackerTimers.model'
 import type { LogTimerKind } from './domain/logTimers.model'
+import { activeCourseViews, buildCourse, COURSE_SETTING, courseDoseDraft, MAX_COURSES, parseCourses } from './domain/medCourse'
+import type { MedCourse, MedCourseInput } from './domain/medCourse.model'
+import { randomId } from './domain/randomId'
 import { feverNote } from './domain/temperature'
 import { LOG_TIMERS_SETTING, logTimerKey, parseLogTimers } from './domain/logTimers'
 import { diaperForecast, feedForecast, sleepForecast } from './domain/predictions'
@@ -313,6 +316,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [feedBands, setFeedBands] = useState<FeedAgeBand[]>([])
   const [timer, setTimer] = useState<NursingTimer>(EMPTY_TIMER)
   const [trackerTimers, setTrackerTimers] = useState<TrackerTimerMap>(() => parseTrackerTimers(store.setting('trackerTimers')))
+  const [courses, setCourses] = useState<MedCourse[]>(() => parseCourses(store.setting(COURSE_SETTING)))
   const [logTimerMap, setLogTimerMap] = useState<TrackerTimerMap>(() => parseLogTimers(store.setting(LOG_TIMERS_SETTING)))
   // Only the name of the screen, and only once a parent has turned sharing on (track does nothing otherwise).
   useEffect(() => track('screen_opened', { screen: tab }), [tab])
@@ -538,6 +542,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const announcedSleep = useRef<Set<string>>(new Set(JSON.parse(store.setting(SLEEP_NOTIFIED_KEY) ?? '[]') as string[]))
   const quiet = useMemo(() => logGap(childEvents, logGapSetting, now, schedule), [childEvents, logGapSetting, now, schedule])
 
+  const myCourses = useMemo(() => courses.filter((c) => c.childId === activeChild.id), [courses, activeChild.id])
+  const courseViews = useMemo(() => activeCourseViews(myCourses, activeChild.id, now), [myCourses, activeChild.id, now])
+
   useAlertSync(appState, {
     baby: curBaby,
     events: childEvents,
@@ -552,6 +559,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     timing,
     trackers,
     trackerTimers,
+    courses: myCourses,
   })
 
   const vibratedTimers = useRef<Set<string>>(new Set())
@@ -827,6 +835,32 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   function saveTrackerTimers(next: TrackerTimerMap) {
     setTrackerTimers(next)
     void store.setSetting('trackerTimers', JSON.stringify(next))
+  }
+
+  function saveCourses(next: MedCourse[]) {
+    setCourses(next)
+    void store.setSetting(COURSE_SETTING, JSON.stringify(next))
+  }
+
+  /** Starts a course and logs its first dose now. At most MAX_COURSES run at once. */
+  function startCourse(input: MedCourseInput) {
+    const course = buildCourse(input, activeChild.id, nowMs(), randomId())
+    if (!course) return
+    if (courses.length >= MAX_COURSES) {
+      setToast({ text: `You can run ${MAX_COURSES} courses at once. Stop one first.` })
+      return
+    }
+    saveCourses([...courses, course])
+    void quickLog(courseDoseDraft(course, course.startedAt))
+  }
+
+  function giveCourseDose(courseId: string) {
+    const course = courses.find((c) => c.id === courseId)
+    if (course) void quickLog(courseDoseDraft(course, nowMs()))
+  }
+
+  function stopCourse(courseId: string) {
+    saveCourses(courses.filter((c) => c.id !== courseId))
   }
 
   function changeLogTimer(kind: LogTimerKind, action: 'start' | 'cancel') {
@@ -1577,6 +1611,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             lastMed={lastOf('med')}
             lastActivity={lastOf('activity')}
             lastPump={lastOf('pump')}
+            courses={courseViews}
+            onCourseDose={giveCourseDose}
+            onCourseStop={stopCourse}
             activityTypes={activityTypes}
             brief={brief}
             text={text}
@@ -1628,6 +1665,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         )}
         {tab === 'log' && (
           <Logger
+            onStartCourse={startCourse}
             logTimers={runningLogTimers}
             onLogTimer={changeLogTimer}
             limits={timing}

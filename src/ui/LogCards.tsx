@@ -7,6 +7,7 @@ import { bodyUnits } from '../domain/growth'
 import { elapsed, lastSide, switchSide, toggle, EMPTY_TIMER, type NursingTimer, type Side } from '../domain/nursing'
 import { timerMinutes } from '../domain/logTimers'
 import type { LogLimits } from '../domain/timingConfig.model'
+import type { MedCourseInput } from '../domain/medCourse.model'
 import type { LogTimerKind } from '../domain/logTimers.model'
 import type { ListId } from '../domain/options'
 import type { SolidsAdvice } from '../domain/solids.model'
@@ -65,6 +66,7 @@ export interface LogCardProps {
   solidsAdvice?: SolidsAdvice
   /** The pediatric red flags, to note black, red or white stool picked on a diaper. */
   redFlags?: readonly RedFlag[]
+  onStartCourse: (input: MedCourseInput) => void
   tab: LogTab
   onTab: (t: LogTab) => void
   /** Whether the pumping feature is on, so Breastfeeding offers its Nursing | Pumping switch. */
@@ -477,7 +479,42 @@ function DiaperCard({ lists, form, set, ageWeeks, redFlags }: Readonly<LogCardPr
   )
 }
 
-function MedCard({ lists, form, set }: Readonly<LogCardProps>) {
+const COURSE_DEFAULT_DAYS = '10'
+const COURSE_DEFAULT_PER_DAY = '3'
+const COURSE_PER_DAY_OPTIONS = ['1', '2', '3', '4'].map((n) => ({ value: n, label: `${n}×` }))
+
+/** Starts a course for the medicine and dose typed above: days, doses a day and a note such as "with food". */
+function CourseStart({ form, onStartCourse }: Readonly<Pick<LogCardProps, 'form' | 'onStartCourse'>>) {
+  const [days, setDays] = useState(COURSE_DEFAULT_DAYS)
+  const [perDay, setPerDay] = useState(COURSE_DEFAULT_PER_DAY)
+  const [note, setNote] = useState('')
+  const dose = Number(form.dose)
+  const ready = form.med.trim().length > 0 && Number(days) >= 1
+
+  return (
+    <details className="section-style">
+      <summary>
+        <span>
+          <b>Start a prescription course</b>
+          <small className="muted">Reminders for each dose and a card on Today. Uses the medicine and dose above.</small>
+        </span>
+      </summary>
+      <TextField label="Days" inputMode="numeric" value={days} onChange={setDays} />
+      <Segmented variant="pills" label="Doses a day" value={perDay} onChange={setPerDay} options={COURSE_PER_DAY_OPTIONS} />
+      <TextField label="Note (optional)" value={note} onChange={setNote} placeholder="with food" />
+      <button
+        type="button"
+        className="pill primary"
+        disabled={!ready}
+        onClick={() => onStartCourse({ name: form.med, doseMl: dose > 0 ? dose : undefined, days: Number(days), perDay: Number(perDay), note })}
+      >
+        Start course and log dose 1
+      </button>
+    </details>
+  )
+}
+
+function MedCard({ lists, form, set, onStartCourse }: Readonly<LogCardProps>) {
   return (
     <section className="card">
       <div className="card-head">
@@ -489,6 +526,7 @@ function MedCard({ lists, form, set }: Readonly<LogCardProps>) {
       <TextField label="Name" value={form.med} onChange={(med) => set({ med })} />
       <TextField label="Dose in ml (optional)" inputMode="decimal" value={form.dose} onChange={(dose) => set({ dose })} placeholder="2.5" />
       <NoteField form={form} set={set} placeholder="e.g. Temp 100.2°F before dose" />
+      <CourseStart form={form} onStartCourse={onStartCourse} />
     </section>
   )
 }

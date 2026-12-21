@@ -1,3 +1,4 @@
+import type { MedCourseView } from '../domain/medCourse.model'
 import type { ReactNode } from 'react'
 import type { HandoffBrief } from '../agents/handoff'
 import type { FeedChipMilk } from '../domain/feedChips.model'
@@ -68,6 +69,10 @@ export interface TodayProps {
   lastMed?: BabyEvent
   lastActivity?: BabyEvent
   lastPump?: BabyEvent
+  /** The active child's running prescription courses. */
+  courses?: readonly MedCourseView[]
+  onCourseDose?: (courseId: string) => void
+  onCourseStop?: (courseId: string) => void
   activityTypes?: readonly { id: string; label: string }[]
   brief: HandoffBrief
   text: string
@@ -132,6 +137,7 @@ export interface ScheduledCardProps {
   readonly onSkip?: (key: string) => void
 }
 
+export type CourseCardProps = Pick<TodayProps, 'courses' | 'onCourseDose' | 'onCourseStop'>
 export type SolidsTipCardProps = Pick<TodayProps, 'baby' | 'onQuick'> & { tip: SolidsTip }
 export type NapCardProps = Pick<TodayProps, 'baby' | 'forecast' | 'napDropped' | 'now' | 'onToggleSleep'>
 export type SleepIssuesProps = Pick<TodayProps, 'sleepIssues' | 'onReviewSleep'>

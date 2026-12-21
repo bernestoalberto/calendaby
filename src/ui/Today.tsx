@@ -15,6 +15,7 @@ import { DashboardSettingsContext } from "./dashboardSettingsContext";
 import { Rearrange } from "./Rearrange";
 import { SayItCard } from "./SayItCard";
 import { HandoffCard, LogGapCard, SolidsTipCard } from "./TipCards";
+import { CourseCard } from "./CourseCard";
 import { ScheduledCard } from "./ScheduledCard";
 import { LAST_CARD_KEYS, type TodayProps } from "./today.model";
 import { visibleCards } from "./todayRules";
@@ -34,6 +35,7 @@ const CARDS: Record<CardId, (p: TodayProps) => ReactNode> = {
   sayIt: (p) => <SayItCard {...p} />,
   logGap: (p) => p.logGap && <LogGapCard {...p} gap={p.logGap} />,
   solidsTip: (p) => p.solidsTip && <SolidsTipCard {...p} tip={p.solidsTip} />,
+  course: (p) => <CourseCard {...p} />,
   scheduled: (p) => (
     <ScheduledCard
       rows={p.scheduledRows ?? []}

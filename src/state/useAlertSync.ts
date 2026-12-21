@@ -14,7 +14,7 @@ export function useAlertSync(appState: AppStateStore, sources: AlertSyncSources)
   const reminders = useAppSelector(appState, (s) => s.reminders)
   const notifAccess = useAppSelector(appState, (s) => s.notifAccess)
   const reminderList = useAppSelector(appState, (s) => s.reminderList)
-  const { baby, events, appointments, schedule, on, briefingTime, nightBriefingTime, todaySummary, tonight, logGapSetting, timing } = sources
+  const { baby, events, appointments, schedule, on, briefingTime, nightBriefingTime, todaySummary, tonight, logGapSetting, timing, trackers, trackerTimers, courses } = sources
   const resync = useRef<() => void>(() => undefined)
 
   useEffect(() => {
@@ -37,6 +37,9 @@ export function useAlertSync(appState: AppStateStore, sources: AlertSyncSources)
           tonight,
           logGapSetting,
           timing,
+          trackers,
+          trackerTimers,
+          courses,
         },
         syncNapNotifications,
         () => appState.setToast({ text: ALERTS_NOT_UPDATED_TOAST }),
@@ -60,6 +63,9 @@ export function useAlertSync(appState: AppStateStore, sources: AlertSyncSources)
     tonight,
     logGapSetting,
     timing,
+    trackers,
+    trackerTimers,
+    courses,
   ])
 
   // Native alarms ring on their own; a page timer only reaches alerts armed within its window, so web re-syncs.

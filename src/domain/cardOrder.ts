@@ -7,6 +7,7 @@ export const CARD_IDS = [
   'addWidget',
   'solidsTip',
   'scheduled',
+  'course',
   'feed',
   'diaper',
   'sleep',

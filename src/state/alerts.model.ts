@@ -8,6 +8,7 @@ import type { Schedule } from '../domain/schedule'
 import type { DaySummary } from '../domain/summary'
 import type { TimingConfig } from '../domain/timingConfig.model'
 import type { TrackerDef } from '../domain/trackerStore.model'
+import type { MedCourse } from '../domain/medCourse.model'
 import type { TrackerTimerMap } from '../domain/trackerTimers.model'
 import type { NotificationAccess, WebAlertWatcher } from '../notifications.model'
 import type { AppStateStore } from './appState.model'
@@ -38,6 +39,8 @@ export type ScheduledAlertsInput = {
   readonly timing?: TimingConfig
   readonly trackers?: readonly TrackerDef[]
   readonly trackerTimers?: TrackerTimerMap
+  /** The active child's running prescription courses. */
+  readonly courses?: readonly MedCourse[]
 }
 
 export type AlertSyncInput = ScheduledAlertsInput & {

@@ -9,6 +9,9 @@ export const TODAY_CARDS_V8: readonly TodayCardSeedRow[] = [{ sort: 36, id: 'sch
 /** todayCards-v9: the last pump, for parents who pump. Hidden until something is pumped and while pumping is off. */
 export const TODAY_CARDS_V9: readonly TodayCardSeedRow[] = [{ sort: 76, id: 'pump', label: 'Last pump', size: 'half', features: 'pumping' }]
 
+/** todayCards-v10: a running prescription course (day, next dose), after the due-now card. Hidden while there is none. */
+export const TODAY_CARDS_V10: readonly TodayCardSeedRow[] = [{ sort: 37, id: 'course', label: 'Prescription course', size: 'full', features: '' }]
+
 /**
  * The Today cards a fresh phone starts with, planted into `today_card` by the todayCards-v1 seed.
  * Frozen once shipped: a new card goes in a NEW seed with a new id (see seeds.ts), never into this list.

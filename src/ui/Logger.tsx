@@ -19,6 +19,7 @@ import { CheckIcon, MoonIcon } from './icons'
 import { LogCards, type LogCardProps } from './LogCards'
 import type { SolidsAdvice } from '../domain/solids.model'
 import type { RedFlag } from '../knowledge/red-flags.model'
+import type { MedCourseInput } from '../domain/medCourse.model'
 import type { LogTimerKind } from '../domain/logTimers.model'
 import type { LogLimits } from '../domain/timingConfig.model'
 import { keepsForm, stopSavedLogTimer, tabChanged } from './logEntry'
@@ -64,6 +65,7 @@ interface Props {
   /** Age advice on the Solids tab; a note only, never a reason to block Save. */
   solidsAdvice?: SolidsAdvice
   redFlags?: readonly RedFlag[]
+  onStartCourse: (input: MedCourseInput) => void
   logTimers: Partial<Record<LogTimerKind, number>>
   onLogTimer: (kind: LogTimerKind, action: 'start' | 'cancel') => void
   /** The longest nursing, pump and activity entries, read from the database. */

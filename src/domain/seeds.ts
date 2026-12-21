@@ -20,7 +20,7 @@ import type { FeedMax } from './feedMax.model'
 import { DEFAULT_LISTS, DEFAULT_SETTINGS, OPTION_LISTS } from './options'
 import { DASHBOARD_CARD_IDS, MAX_DASHBOARD_CARDS } from './dashboardCards'
 import type { TodayCardSeedRow } from './todayCards.model'
-import { DEFAULT_TODAY_CARDS, TODAY_CARDS_V7, TODAY_CARDS_V8, TODAY_CARDS_V9 } from './todayCards.seed'
+import { DEFAULT_TODAY_CARDS, TODAY_CARDS_V7, TODAY_CARDS_V8, TODAY_CARDS_V9, TODAY_CARDS_V10 } from './todayCards.seed'
 import type { UiChoiceLabelRename, UiChoiceSeedRow } from './choices.model'
 import { DEFAULT_UI_CHOICES, UI_CHOICE_RENAMES_V1, UI_CHOICE_RENAMES_V2, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4, UI_CHOICES_V5, UI_CHOICES_V6 } from './choices.seed'
 import { TEMPERATURE_QUICK_PICKS, TEMPERATURE_TRACKER_ID } from './temperature'
@@ -321,6 +321,14 @@ export const SEEDS: Seed[] = [
     id: 'todayCards-v9',
     since: Infinity,
     statements: TODAY_CARDS_V9.map(insertTodayCardSql),
+  },
+  {
+    id: 'todayCards-v10',
+    since: Infinity,
+    statements: [
+      ...TODAY_CARDS_V10.map(insertTodayCardSql),
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('med-course', 'Prescription courses', 'Start a course for a medicine: how many days and how many times a day. Today shows the day and the next dose, you get a reminder for each dose, and one tap logs it.', 'log', '', 'Log > Meds & Health > Start a prescription course', 150)`,
+    ],
   },
   {
     id: 'timingDefaults-v1',
