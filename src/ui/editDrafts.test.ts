@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BabyEvent } from '../domain/events'
+import { DEFAULT_FEED_MAX } from '../domain/feedMax'
 import { editDrafts, editedSleep, editForm, sanitizeDecimalInput, sleepContext } from './editDrafts'
 
 const NOW = 2_000_000_000
@@ -8,7 +9,7 @@ const ev = (e: Record<string, unknown>) => ({ id: 'a', at: 1000, loggedBy: 'dad'
 /** Opening an entry and saving it untouched must write back what was there. */
 function roundTrip(e: BabyEvent, unit: 'oz' | 'ml' = 'ml') {
   const { id: _id, loggedBy: _by, ...draft } = e
-  expect(editDrafts([e], [e.at], editForm(e, unit), NOW)).toEqual([{ id: 'a', draft }])
+  expect(editDrafts([e], [e.at], editForm(e, unit), NOW, undefined, DEFAULT_FEED_MAX)).toEqual([{ id: 'a', draft }])
 }
 
 describe('editDrafts', () => {
@@ -27,36 +28,44 @@ describe('editDrafts', () => {
 
   it('keeps the visit link when a visit note text is edited', () => {
     const e = ev({ kind: 'note', note: 'old', visit: { appointmentId: 'appt-1', title: 'Checkup' } })
-    const edits = editDrafts([e], [e.at], { ...editForm(e, 'ml'), note: 'new text' }, NOW)
+    const edits = editDrafts([e], [e.at], { ...editForm(e, 'ml'), note: 'new text' }, NOW, undefined, DEFAULT_FEED_MAX)
     expect(typeof edits === 'string' ? edits : edits[0]?.draft).toMatchObject({ kind: 'note', note: 'new text', visit: { appointmentId: 'appt-1', title: 'Checkup' } })
   })
 
   it('saves an amount in the unit the form was opened with, even if the household unit changed since', () => {
     const e = ev({ kind: 'feed', method: 'bottle', milk: 'formula', amountMl: 120 })
     const form = { ...editForm(e, 'oz'), amount: '4' }
-    const [edit] = editDrafts([e], [e.at], form, NOW) as { draft: { amountMl: number } }[]
+    const [edit] = editDrafts([e], [e.at], form, NOW, undefined, DEFAULT_FEED_MAX) as { draft: { amountMl: number } }[]
     expect(edit.draft.amountMl).toBeCloseTo(4 * 29.5735, 1)
   })
 
   it('drops the amount from solids and the sides from a bottle', () => {
     const e = ev({ kind: 'feed', method: 'breast', side: 'left', leftMin: 5 })
-    const edits = editDrafts([e], [e.at], { ...editForm(e, 'ml'), method: 'solids', amount: '30' }, NOW)
+    const edits = editDrafts([e], [e.at], { ...editForm(e, 'ml'), method: 'solids', amount: '30' }, NOW, undefined, DEFAULT_FEED_MAX)
     expect(edits).toEqual([{ id: 'a', draft: { kind: 'feed', at: 1000, method: 'solids' } }])
   })
 
   it('says why it cannot save', () => {
     const e = ev({ kind: 'diaper', contents: 'wet' })
-    expect(editDrafts([e], [undefined], editForm(e, 'ml'), NOW)).toBe('Enter a valid time')
+    expect(editDrafts([e], [undefined], editForm(e, 'ml'), NOW, undefined, DEFAULT_FEED_MAX)).toBe('Enter a valid time')
     const med = ev({ kind: 'med', name: 'tylenol' })
-    expect(typeof editDrafts([med], [med.at], { ...editForm(med, 'ml'), name: ' ' }, NOW)).toBe('string')
+    expect(typeof editDrafts([med], [med.at], { ...editForm(med, 'ml'), name: ' ' }, NOW, undefined, DEFAULT_FEED_MAX)).toBe('string')
   })
 
   it('rejects negative or out-of-range bottle feed amounts when editing', () => {
     const feed = ev({ kind: 'feed', method: 'bottle', milk: 'formula', amountMl: 120 })
-    expect(editDrafts([feed], [feed.at], { ...editForm(feed, 'oz'), amount: '-2' }, NOW)).toBe('Bottle amount must be between 1 and 8 oz')
-    expect(editDrafts([feed], [feed.at], { ...editForm(feed, 'oz'), amount: '9.5' }, NOW)).toBe('Bottle amount must be between 1 and 8 oz')
-    expect(editDrafts([feed], [feed.at], { ...editForm(feed, 'ml'), amount: '260' }, NOW)).toBe('Bottle amount must be between 30 and 240 mL')
-    expect(Array.isArray(editDrafts([feed], [feed.at], { ...editForm(feed, 'oz'), amount: '8' }, NOW))).toBe(true)
+    expect(editDrafts([feed], [feed.at], { ...editForm(feed, 'oz'), amount: '-2' }, NOW, undefined, DEFAULT_FEED_MAX)).toBe('Bottle amount must be between 1 and 12 oz')
+    expect(editDrafts([feed], [feed.at], { ...editForm(feed, 'oz'), amount: '13' }, NOW, undefined, DEFAULT_FEED_MAX)).toBe('Bottle amount must be between 1 and 12 oz')
+    expect(editDrafts([feed], [feed.at], { ...editForm(feed, 'ml'), amount: '400' }, NOW, undefined, DEFAULT_FEED_MAX)).toBe('Bottle amount must be between 30 and 360 mL')
+    expect(Array.isArray(editDrafts([feed], [feed.at], { ...editForm(feed, 'oz'), amount: '12' }, NOW, undefined, DEFAULT_FEED_MAX))).toBe(true)
+  })
+
+  it('still saves a note-only edit when the largest bottle was lowered below the logged amount', () => {
+    const feed = ev({ kind: 'feed', method: 'bottle', milk: 'formula', amountMl: 300 })
+    const limit = { oz: 8, ml: 240 }
+    const form = { ...editForm(feed, 'oz'), note: 'spit up' }
+    expect(Array.isArray(editDrafts([feed], [feed.at], form, NOW, undefined, limit))).toBe(true)
+    expect(editDrafts([feed], [feed.at], { ...form, amount: '11' }, NOW, undefined, limit)).toBe('Bottle amount must be between 1 and 8 oz')
   })
 
   it('strips non-numeric characters from feed amount input', () => {
@@ -68,14 +77,14 @@ describe('editDrafts', () => {
   it('refuses a wake-up at or before its sleep', () => {
     const pair = [ev({ kind: 'sleep', phase: 'start' }), ev({ id: 'b', at: 5000, kind: 'sleep', phase: 'end' })]
     const form = editForm(pair[0], 'ml')
-    expect(editDrafts(pair, [5000, 5000], form, NOW)).toBe('The wake-up has to be after falling asleep')
-    expect(editDrafts(pair, [1000, 5000], form, NOW)).toHaveLength(2)
+    expect(editDrafts(pair, [5000, 5000], form, NOW, undefined, DEFAULT_FEED_MAX)).toBe('The wake-up has to be after falling asleep')
+    expect(editDrafts(pair, [1000, 5000], form, NOW, undefined, DEFAULT_FEED_MAX)).toHaveLength(2)
   })
 })
 
 describe('editDrafts on one half of a sleep', () => {
   const half = (phase: 'start' | 'end', at: number) => ev({ kind: 'sleep', phase, at })
-  const save = (e: BabyEvent, at: number, partner?: Parameters<typeof editDrafts>[4]) => editDrafts([e], [at], editForm(e, 'ml'), NOW, partner)
+  const save = (e: BabyEvent, at: number, partner?: Parameters<typeof editDrafts>[4]) => editDrafts([e], [at], editForm(e, 'ml'), NOW, partner, DEFAULT_FEED_MAX)
 
   it('refuses a wake-up at or before the start of its sleep', () => {
     const e = half('end', 5000)

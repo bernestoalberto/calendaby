@@ -14,6 +14,9 @@ export interface LogForm {
   milk: 'breastmilk' | 'formula'
   amount: number | null
   contents: 'wet' | 'dirty' | 'both' | null
+  /** The poop's colour and consistency, from the Quick picks lists; '' when not chosen. */
+  stoolColor: string
+  stoolTexture: string
   med: string
   dose: string
   activity: string

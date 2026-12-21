@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { DraftEvent } from '../domain/events'
 import { startingMilk } from '../domain/feedChips'
-import { MAX_FEED, MIN_FEED } from '../domain/feedGuidance'
+import { MIN_FEED } from '../domain/feedGuidance'
+import { useFeedMax } from './feedMaxContext'
 import {
   ACTIVITY_GOOD_MS,
   ACTIVITY_WARN_MS,
@@ -27,11 +28,12 @@ const DEFAULT_MILK = 'formula'
 
 function FeedQuickChips({ today }: Readonly<{ today: TodayProps }>) {
   const { lastMilk = DEFAULT_MILK, unit, now, bottleAmounts = [], onQuickLog, feedMilk = 'last', feedMilkButton = true } = today
+  const feedMax = useFeedMax()
   const [picked, setPicked] = useState<'formula' | 'breastmilk'>()
   const milk = picked ?? startingMilk(feedMilk, lastMilk)
   const validAmounts = bottleAmounts.filter((amt) => {
     const n = Number(amt)
-    return Number.isFinite(n) && n >= MIN_FEED[unit] && n <= MAX_FEED[unit]
+    return Number.isFinite(n) && n >= MIN_FEED[unit] && n <= feedMax[unit]
   })
   if (!onQuickLog || validAmounts.length === 0) return null
   return (

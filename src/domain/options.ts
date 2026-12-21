@@ -6,6 +6,8 @@
 export const OPTION_LISTS = [
   { id: 'feedTags', label: 'Feed tags', hint: 'Quick notes on a feed', kind: 'text' },
   { id: 'diaperTags', label: 'Diaper tags', hint: 'Quick notes on a diaper change', kind: 'text' },
+  { id: 'stoolColors', label: 'Poop colours', hint: 'Colour choices on a dirty diaper', kind: 'text' },
+  { id: 'stoolTextures', label: 'Poop consistency', hint: 'Consistency choices on a dirty diaper', kind: 'text' },
   { id: 'meds', label: 'Medicines', hint: 'The choices when you log a medicine', kind: 'text' },
   { id: 'amountsOz', label: 'Bottle amounts (oz)', hint: 'Quick amounts when units are ounces', kind: 'number' },
   { id: 'amountsMl', label: 'Bottle amounts (mL)', hint: 'Quick amounts when units are millilitres', kind: 'number' },
@@ -19,7 +21,9 @@ export type ListId = (typeof OPTION_LISTS)[number]['id']
 
 export const DEFAULT_LISTS: Record<ListId, string[]> = {
   feedTags: ['Fussy', 'Spit-up', 'Gassy', 'Burped', 'Hiccups'],
-  diaperTags: ['Normal', 'Rash', 'Barrier cream', 'Blowout'],
+  diaperTags: ['Normal', 'Rash'],
+  stoolColors: ['Yellow', 'Green', 'Brown', 'Black', 'Red', 'White/grey'],
+  stoolTextures: ['Runny', 'Liquid', 'Seedy', 'Soft', 'Solid', 'Mucus'],
   meds: ['Vitamin D', 'Tylenol', 'Ibuprofen', 'Gripe water', 'Gas drops'],
   amountsOz: ['2', '4', '5', '6', '8'],
   amountsMl: ['60', '90', '120', '150', '180'],

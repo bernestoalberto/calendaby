@@ -1,10 +1,26 @@
 import { mo } from './guidance.js'
+import { STOOL_COLOUR_FLAG_ID } from './red-flags.js'
 import type { RedFlag } from './red-flags.model.js'
 
 const FEVER_PATTERNS: readonly string[] = [
   String.raw`fever|temp(?:erature)?\b|feels? hot`,
   String.raw`\b(?:10[0-5]|3[89]|40)(?:[.,]\d)? ?(?:°|deg)? ?[fc]\b`,
 ]
+
+/** redFlags-v2: black, red or white stool, written as "Black poop" by the diaper form or typed by a parent. */
+export const STOOL_COLOUR_RED_FLAG: RedFlag = {
+  id: STOOL_COLOUR_FLAG_ID,
+  urgency: 'call-now',
+  from: 0,
+  to: mo(36),
+  patterns: [
+    String.raw`\b(?:black|red|white|gr[ae]y|chalky|clay)\b.{0,40}\b(?:poop|poo|stool|stools|bowel)\b`,
+    String.raw`\b(?:poop|poo|stool|stools)\b.{0,40}\b(?:black|red|white|gr[ae]y|chalky)\b`,
+  ],
+  say: 'Black, red or white or grey stool: call the pediatrician.',
+  source: 'medlineDiarrhea',
+  sort: 10,
+}
 
 /** Seed rows for the `red_flag` table (device SQLite schema v17 and backend SQLite). Never imported by runtime logic. */
 export const DEFAULT_RED_FLAGS: readonly RedFlag[] = [
@@ -108,4 +124,5 @@ export const DEFAULT_RED_FLAGS: readonly RedFlag[] = [
     source: 'cdcMilestones',
     sort: 9,
   },
+  STOOL_COLOUR_RED_FLAG,
 ]

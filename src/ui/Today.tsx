@@ -92,15 +92,6 @@ export function Today(p: Readonly<TodayProps>) {
   return (
     <DashboardSettingsContext value={p.onDashboardSettings}>
       <div className="today-grid">
-        {p.onCustomize && (
-          <button
-            type="button"
-            className="chip-button customize-open"
-            onClick={p.onCustomize}
-          >
-            Customize cards
-          </button>
-        )}
         {p.duplicateWarnings && p.duplicateWarnings.length > 0 && (
           <div className="slot">
             <DuplicateWarningsCard

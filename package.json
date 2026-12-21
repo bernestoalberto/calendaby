@@ -16,6 +16,7 @@
     "cap:ios": "npm run cap:sync && cap open ios",
     "lint": "oxlint",
     "quality": "node scripts/quality-gate.mjs",
+    "feedback": "node --env-file-if-exists=.env.local scripts/feedback.mjs",
     "preview": "vite preview",
     "check": "npm run lint && npm run quality && npm run build && npm test",
     "prepare": "husky",

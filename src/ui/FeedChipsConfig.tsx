@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { feedChipAmounts, MAX_FEED_CHIPS, parseTypedAmounts } from '../domain/feedChips'
 import type { FeedChipMilk } from '../domain/feedChips.model'
 import type { FeedChipsSettings } from './dashboardCardsConfig.model'
+import { useFeedMax } from './feedMaxContext'
 
 const MILK_CHOICES: readonly { value: FeedChipMilk; label: string }[] = [
   { value: 'last', label: 'The milk used last' },
@@ -11,14 +12,22 @@ const MILK_CHOICES: readonly { value: FeedChipMilk; label: string }[] = [
 
 /** Settings for the quick amounts under the Last Feed card: which amounts, how many, and which milk they start on. */
 export function FeedChipsConfig({ config, unit, quickPicks, onChange }: Readonly<FeedChipsSettings>) {
+  const feedMax = useFeedMax()
   const custom = unit === 'oz' ? config.customOz : config.customMl
   const unitLabel = unit === 'oz' ? 'oz' : 'mL'
-  const [draft, setDraft] = useState(custom.join(', '))
+  const customText = custom.join(', ')
+  const [draft, setDraft] = useState(customText)
+  // The stored amounts changed under the box (a lower largest bottle drops some): show what is really kept.
+  const [syncedText, setSyncedText] = useState(customText)
+  if (syncedText !== customText) {
+    setSyncedText(customText)
+    setDraft(customText)
+  }
   const [error, setError] = useState<string>()
-  const shown = feedChipAmounts(config, unit, quickPicks)
+  const shown = feedChipAmounts(config, unit, quickPicks, feedMax)
 
   function saveAmounts() {
-    const checked = parseTypedAmounts(draft, unit)
+    const checked = parseTypedAmounts(draft, unit, feedMax)
     if (!checked.ok) {
       setError(checked.error)
       return

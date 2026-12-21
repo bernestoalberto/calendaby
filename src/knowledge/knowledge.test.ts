@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CHECKUPS } from './checkups.js'
 import { GUIDES, mo } from './guidance.js'
 import { guide, nextCheckups, screen, TOPIC_NAMES, weeksOld } from './index.js'
-import { DEFAULT_RED_FLAGS } from './red-flags.seed.js'
+import { DEFAULT_RED_FLAGS, STOOL_COLOUR_RED_FLAG } from './red-flags.seed.js'
 import { SOURCES } from './sources.js'
 
 const now = new Date('2026-10-24T12:00:00').getTime()
@@ -101,6 +101,15 @@ describe('screen', () => {
   it('stays quiet for routine questions', () => {
     expect(screen('how long should she nap at 4 months?', 17, DEFAULT_RED_FLAGS)).toEqual({ flags: [], dosing: false })
     expect(screen('he finished 120 ml and burped', 8, DEFAULT_RED_FLAGS)).toEqual({ flags: [], dosing: false })
+  })
+
+  it('flags black, red or white stool as the diaper form writes it, and not a yellow seedy one', () => {
+    for (const poop of ['Black poop', 'Red poop', 'White/grey poop', 'my baby has white stools']) {
+      expect(screen(poop, 10, DEFAULT_RED_FLAGS).flags.map((f) => f.id)).toContain(STOOL_COLOUR_RED_FLAG.id)
+    }
+    for (const poop of ['Yellow Seedy poop', 'Green Runny poop', 'Brown Solid poop', 'red face while pooping']) {
+      expect(screen(poop, 10, DEFAULT_RED_FLAGS).flags.map((f) => f.id)).not.toContain(STOOL_COLOUR_RED_FLAG.id)
+    }
   })
 
   it('uses database-supplied red flags when passed', () => {

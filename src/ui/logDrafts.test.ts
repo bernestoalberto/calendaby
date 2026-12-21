@@ -22,6 +22,14 @@ describe('logDrafts', () => {
     expect(save('activity', { activity: '' })).toEqual([])
   })
 
+  it('puts the poop colour and consistency first in the note of a dirty diaper only', () => {
+    const poop = { stoolColor: 'Yellow', stoolTexture: 'Seedy', tags: ['Rash'], note: 'big one' }
+    expect(save('diaper', { ...poop, contents: 'dirty' })[0]).toMatchObject({ note: 'Yellow, Seedy, Rash. big one' })
+    expect(save('diaper', { ...poop, contents: 'both' })[0]).toMatchObject({ note: 'Yellow, Seedy, Rash. big one' })
+    expect(save('diaper', { stoolColor: 'Green', contents: 'dirty' })[0]).toMatchObject({ note: 'Green' })
+    expect(save('diaper', { ...poop, contents: 'wet' })[0]).toMatchObject({ note: 'Rash. big one' })
+  })
+
   it('saves solids as a feed with what they tried, at any age', () => {
     expect(save('solids')).toEqual([])
     expect(save('solids', { note: ' mashed pear ' })).toEqual([{ kind: 'feed', at: NOW - 60_000, method: 'solids', note: 'mashed pear' }])

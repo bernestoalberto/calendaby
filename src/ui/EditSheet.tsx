@@ -3,6 +3,7 @@ import type { ActivityType } from '../domain/activities'
 import type { BabyEvent } from '../domain/events'
 import { resolveWhen, type When } from '../domain/when'
 import { sleepLengthWarning } from '../domain/sleepWhen'
+import { useFeedMax } from './feedMaxContext'
 import { Sheet, SleepWarning } from './controls'
 import { editDrafts, editedSleep, editForm } from './editDrafts'
 import type { EditForm, EventEdit, SaveButtonProps, SleepPartner, SleepSpan } from './editDrafts.model'
@@ -72,6 +73,7 @@ function EditTimes({ events, whens, times, now, onChange }: Readonly<{ events: B
 }
 
 export function EditSheet({ events, now, unit, types, trackers = [], partner, running, limitH, onSave, onClose }: Readonly<Props>) {
+  const feedMax = useFeedMax()
   const [first] = events
   // An untouched time keeps the exact moment, seconds and all.
   const [whens, setWhens] = useState<When[]>(() => events.map((e) => ({ at: e.at })))
@@ -81,11 +83,11 @@ export function EditSheet({ events, now, unit, types, trackers = [], partner, ru
   const times = events.map((e, i) => resolveWhen(whens[i], now, { day: e.at }))
   const set = (patch: Partial<EditForm>) => setForm((current) => ({ ...current, ...patch }))
 
-  const checked = editDrafts(events, times, form, now, partner)
+  const checked = editDrafts(events, times, form, now, partner, feedMax)
   const warning = editWarning(checked, editedSleep(events, times, now, partner, running), limitH)
 
   async function save() {
-    const edits = editDrafts(events, times, form, now, partner)
+    const edits = editDrafts(events, times, form, now, partner, feedMax)
     if (typeof edits === 'string') return setError(edits)
     setSaving(true)
     const problem = await onSave(edits)

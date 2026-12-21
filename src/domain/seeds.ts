@@ -10,10 +10,13 @@ import { DEFAULT_MILESTONES } from '../knowledge/milestones'
 import { CHECKUPS } from '../knowledge/checkups'
 import type { Checkup } from '../knowledge/checkups.model'
 import { DEFAULT_STOP_WORDS } from '../agents/offlineKnowledge.seed'
-import { DEFAULT_RED_FLAGS } from '../knowledge/red-flags.seed'
+import { DEFAULT_RED_FLAGS, STOOL_COLOUR_RED_FLAG } from '../knowledge/red-flags.seed'
+import type { RedFlag } from '../knowledge/red-flags.model'
 import { GUIDES } from '../knowledge/guidance'
 import type { Guide } from '../knowledge/guidance.model'
 import { WHO_GROWTH_REFERENCE } from './growthReference'
+import { DEFAULT_FEED_MAX, FEED_MAX_KEYS } from './feedMax'
+import type { FeedMax } from './feedMax.model'
 import { DEFAULT_LISTS, DEFAULT_SETTINGS, OPTION_LISTS } from './options'
 import { DASHBOARD_CARD_IDS, MAX_DASHBOARD_CARDS } from './dashboardCards'
 import type { TodayCardSeedRow } from './todayCards.model'
@@ -45,6 +48,8 @@ export interface Seed {
 }
 
 const sqlText = (v: string) => `'${v.replaceAll("'", "''")}'`
+const insertRedFlagSql = (f: RedFlag): string =>
+  `INSERT OR IGNORE INTO red_flag (id, urgency, from_weeks, to_weeks, patterns, say, source, sort) VALUES (${sqlText(f.id)}, ${sqlText(f.urgency)}, ${f.from}, ${f.to}, ${sqlText(JSON.stringify(f.patterns))}, ${sqlText(f.say)}, ${sqlText(f.source)}, ${f.sort})`
 const INSERT_SETTING_SQL = 'INSERT OR IGNORE INTO settings (key, value) VALUES'
 
 /** todayCards-v2: the sort Last medicine had, which Next Nap takes over. */
@@ -248,10 +253,23 @@ export const SEEDS: Seed[] = [
   {
     id: 'redFlags-v1',
     since: Infinity,
-    statements: DEFAULT_RED_FLAGS.map(
-      (f) =>
-        `INSERT OR IGNORE INTO red_flag (id, urgency, from_weeks, to_weeks, patterns, say, source, sort) VALUES (${sqlText(f.id)}, ${sqlText(f.urgency)}, ${f.from}, ${f.to}, ${sqlText(JSON.stringify(f.patterns))}, ${sqlText(f.say)}, ${sqlText(f.source)}, ${f.sort})`,
-    ),
+    statements: DEFAULT_RED_FLAGS.map(insertRedFlagSql),
+  },
+  // redFlags-v1 already ran on phones that update: the stool colour flag reaches them here.
+  {
+    id: 'redFlags-v2',
+    since: Infinity,
+    statements: [STOOL_COLOUR_RED_FLAG].map(insertRedFlagSql),
+  },
+  // lists-v1 ran before the poop lists existed. Old diaper tags stay: a seed cannot tell a seeded tag from one a parent typed.
+  {
+    id: 'stoolLists-v1',
+    since: Infinity,
+    statements: [
+      ...(['stoolColors', 'stoolTextures'] as const).flatMap((list) =>
+        DEFAULT_LISTS[list].map((v, i) => `INSERT OR IGNORE INTO option_list (list, value, sort) VALUES (${sqlText(list)}, ${sqlText(v)}, ${i})`),
+      ),
+    ],
   },
   {
     id: 'todayCards-v1',
@@ -407,6 +425,26 @@ export const SEEDS: Seed[] = [
     statements: [
       `INSERT OR IGNORE INTO whats_new (id, title, body, tab, where_path, sort) VALUES ('shared-babies', 'Share every baby with your family', 'Babies you add in Profile > Baby show up on every phone signed in to your family, once it syncs. Each parent signs in on their own phone, so parents need no profile.', 'profile', 'Profile > Baby', 90)`,
     ],
+  },
+  {
+    id: 'whatsNew-v7',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('log-poop-details', 'Describe the poop, bigger bottles', 'A dirty diaper now offers a colour and a consistency, saved in the note. The bottle stepper goes up to 12 oz (360 mL). Edit the choices in Quick picks.', 'log', 'log-tab-diaper', 'Top bar > + > Diaper', 100)`,
+    ],
+  },
+  {
+    id: 'whatsNew-v8',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('send-feedback', 'Send us feedback', 'Write a title and a message and send it straight to us. You need to be signed in.', 'profile', 'feedback', 'Profile > Help improve Calendaby', 110)`,
+    ],
+  },
+  // The largest bottle a parent can log, per phone, starting at 12 oz / 360 mL.
+  {
+    id: 'feedMax-v1',
+    since: Infinity,
+    statements: Object.entries(FEED_MAX_KEYS).map(([unit, key]) => `${INSERT_SETTING_SQL} (${sqlText(key)}, ${sqlText(String(DEFAULT_FEED_MAX[unit as keyof FeedMax]))})`),
   },
   {
     id: 'trackers-v1',

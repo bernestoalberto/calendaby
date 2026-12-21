@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { LOG_GAP_CHOICES, parseLogGap, type LogGapSetting } from '../domain/logReminder'
 import { OPTION_LISTS, parseSwatch, type ListId } from '../domain/options'
+import { FEED_MAX_CEILING, parseFeedMaxInput, SMALLEST_FEED_MAX } from '../domain/feedMax'
+import type { FeedMax } from '../domain/feedMax.model'
 import { parseSleepLimit } from '../domain/sleepWhen'
+import type { Unit } from './time'
 
 interface Props {
   lists: Record<ListId, string[]>
@@ -9,6 +12,8 @@ interface Props {
   onSleepGoal: (hours: number) => void
   sleepLimitH: number
   onSleepLimit: (hours: number) => void
+  feedMax: FeedMax
+  onFeedMax: (unit: Unit, value: number) => void
   /** The goal follows the baby's age and recent log instead of the number below. */
   sleepAuto: boolean
   onSleepAuto: (auto: boolean) => void
@@ -18,6 +23,59 @@ interface Props {
   onAdd: (list: ListId, value: string) => Promise<string | undefined>
   onRemove: (list: ListId, value: string) => void
   onRestore: (list: ListId) => void
+}
+
+const logGapLabel = (c: LogGapSetting): string => {
+  if (c === 'auto') return 'Learn from our logs'
+  return c === 'off' ? 'Never' : `${c} hours`
+}
+
+/** Where the arrows start: the floor is a multiple of the step, so the stored limits sit on a step. */
+const FEED_MAX_STEP: Record<Unit, number> = { oz: 0.5, ml: 10 }
+const FEED_MAX_UNIT_LABEL: Record<Unit, string> = { oz: 'oz', ml: 'mL' }
+
+function FeedMaxField({ unit, label, feedMax, onFeedMax }: Readonly<Pick<Props, 'feedMax' | 'onFeedMax'> & { unit: Unit; label: string }>) {
+  const problemId = useId()
+  // What is typed until it is saved or refused; undefined means the box shows the saved limit.
+  const [draft, setDraft] = useState<string>()
+  const [problem, setProblem] = useState<string>()
+
+  function commit(raw: string) {
+    const value = parseFeedMaxInput(raw, unit)
+    if (value === undefined) {
+      setProblem(`Enter ${SMALLEST_FEED_MAX[unit]} to ${FEED_MAX_CEILING[unit]} ${FEED_MAX_UNIT_LABEL[unit]}. The limit stays at ${feedMax[unit]}.`)
+      return
+    }
+    setProblem(undefined)
+    setDraft(undefined)
+    onFeedMax(unit, value)
+  }
+
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <input
+        type="number"
+        inputMode="decimal"
+        min={SMALLEST_FEED_MAX[unit]}
+        max={FEED_MAX_CEILING[unit]}
+        step={FEED_MAX_STEP[unit]}
+        value={draft ?? String(feedMax[unit])}
+        aria-invalid={problem !== undefined}
+        aria-describedby={problem ? problemId : undefined}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          setProblem(undefined)
+        }}
+        onBlur={(e) => commit(e.target.value)}
+      />
+      {problem && (
+        <span id={problemId} className="warning" role="alert">
+          {problem}
+        </span>
+      )}
+    </label>
+  )
 }
 
 function ListEditor({ id, label, hint, lists, onAdd, onRemove, onRestore }: Readonly<Pick<Props, 'lists' | 'onAdd' | 'onRemove' | 'onRestore'> & { id: ListId; label: string; hint: string }>) {
@@ -113,12 +171,14 @@ export function Customize(p: Readonly<Props>) {
           }}
         />
       </label>
+      <FeedMaxField unit="oz" label="Largest bottle (oz)" {...p} />
+      <FeedMaxField unit="ml" label="Largest bottle (mL)" {...p} />
       <label className="field">
         <span className="field-label">Remind me when nothing is logged for</span>
         <select value={String(p.logGap)} onChange={(e) => p.onLogGap(parseLogGap(e.target.value))}>
           {LOG_GAP_CHOICES.map((c) => (
             <option key={c} value={String(c)}>
-              {c === 'auto' ? 'Learn from our logs' : c === 'off' ? 'Never' : `${c} hours`}
+              {logGapLabel(c)}
             </option>
           ))}
         </select>

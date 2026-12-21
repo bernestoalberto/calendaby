@@ -1,5 +1,6 @@
 import { DraftEventSchema, type BabyEvent, type DraftEvent } from '../domain/events'
-import { MAX_FEED, MIN_FEED } from '../domain/feedGuidance'
+import { MIN_FEED } from '../domain/feedGuidance'
+import type { FeedMax } from '../domain/feedMax.model'
 import { bodyUnits, EMPTY_MEASURE_TEXT, measureDraft, measureInputText } from '../domain/growth'
 import { sleepTimeProblem } from '../domain/sleepWhen'
 import { sleepPairs } from '../domain/summary'
@@ -115,14 +116,14 @@ export function editForm(e: BabyEvent, unit: Unit): EditForm {
   return { ...BLANK, unit, note: e.note ?? '', ...kindOf(e)?.read(e, unit) }
 }
 
-/** Validate that edited bottle amounts stay within the 1-8 oz (30-240 mL) bounds. */
-function bottleAmountProblem(e: BabyEvent, form: EditForm | undefined): string | undefined {
+/** Validate that edited bottle amounts stay within the minimum and the parent's maximum; an amount left as logged is not rechecked. */
+function bottleAmountProblem(e: BabyEvent, form: EditForm | undefined, limit: FeedMax): string | undefined {
   if (!form || e.kind !== 'feed' || form.method !== 'bottle') return undefined
   const raw = form.amount.trim()
-  if (raw === '') return undefined
+  if (raw === '' || (e.kind === 'feed' && raw === toDisplay(e.amountMl, form.unit))) return undefined
   const n = Number(raw)
   const min = MIN_FEED[form.unit]
-  const max = MAX_FEED[form.unit]
+  const max = limit[form.unit]
   if (!Number.isFinite(n) || n < min || n > max) {
     return `Bottle amount must be between ${min} and ${max} ${form.unit === 'oz' ? 'oz' : 'mL'}`
   }
@@ -130,9 +131,9 @@ function bottleAmountProblem(e: BabyEvent, form: EditForm | undefined): string |
 }
 
 /** The entry with its new time; the first one also takes the boxes. A string says why it cannot be saved. */
-function editOne(e: BabyEvent, at: number | undefined, form: EditForm | undefined): EventEdit | string {
+function editOne(e: BabyEvent, at: number | undefined, form: EditForm | undefined, limit: FeedMax): EventEdit | string {
   if (at === undefined) return 'Enter a valid time'
-  const bottleError = bottleAmountProblem(e, form)
+  const bottleError = bottleAmountProblem(e, form, limit)
   if (bottleError) return bottleError
   const changed = form ? { note: form.note.trim() || undefined, ...kindOf(e)?.write(form, form.unit) } : {}
   const parsed = DraftEventSchema.safeParse({ ...toDraft(e), at, ...changed })
@@ -171,10 +172,10 @@ export function editedSleep(events: BabyEvent[], times: (number | undefined)[], 
 }
 
 /** What to write for one entry, or the start and end of a sleep; a string says what is wrong. */
-export function editDrafts(events: BabyEvent[], times: (number | undefined)[], form: EditForm, now: number, partner?: SleepPartner): EventEdit[] | string {
+export function editDrafts(events: BabyEvent[], times: (number | undefined)[], form: EditForm, now: number, partner: SleepPartner | undefined, limit: FeedMax): EventEdit[] | string {
   const edits: EventEdit[] = []
   for (const [i, e] of events.entries()) {
-    const edit = editOne(e, times[i], i === 0 ? form : undefined)
+    const edit = editOne(e, times[i], i === 0 ? form : undefined, limit)
     if (typeof edit === 'string') return edit
     edits.push(edit)
   }

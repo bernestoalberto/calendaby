@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import type { ActivityType } from '../domain/activities'
-import { clampFeedAmount, feedGuidance, MAX_FEED, MIN_FEED } from '../domain/feedGuidance'
+import { clampFeedAmount, feedGuidance, MIN_FEED } from '../domain/feedGuidance'
 import type { FeedAgeBand } from '../domain/feedGuidance.model'
+import type { FeedMax } from '../domain/feedMax.model'
 import { bodyUnits } from '../domain/growth'
 import { elapsed, lastSide, switchSide, toggle, EMPTY_TIMER, type NursingTimer, type Side } from '../domain/nursing'
 import type { ListId } from '../domain/options'
 import type { SolidsAdvice } from '../domain/solids.model'
+import type { RedFlag } from '../knowledge/red-flags.model'
 import type { SleepSession } from '../domain/summary'
 import { SOURCES } from '../knowledge/sources'
 import { sleepLengthWarning } from '../domain/sleepWhen'
@@ -14,6 +16,8 @@ import type { MeasureType } from '../domain/trackerSync.model'
 import type { VaccineType } from '../domain/vaccines'
 import type { When } from '../domain/when'
 import { useChoices } from './choicesContext'
+import { stoolFlag } from './stoolFlag'
+import { useFeedMax } from './feedMaxContext'
 import { Badge, Segmented, SleepWarning, TagChips } from './controls'
 import { BottleIcon, BreastIcon, ClockIcon, DiaperIcon, FaceIcon, MinusIcon, PauseIcon, PillIcon, PlayIcon, PlusIcon, PumpIcon, RulerIcon, StopIcon, SwapIcon } from './icons'
 import { clock } from './kinds'
@@ -56,6 +60,8 @@ export interface LogCardProps {
   limitH: number
   /** Age advice on the Solids tab; a note only, never a reason to block Save. */
   solidsAdvice?: SolidsAdvice
+  /** The pediatric red flags, to note black, red or white stool picked on a diaper. */
+  redFlags?: readonly RedFlag[]
   onHeadSteady?: () => void
   pastSleep: {
     fell: When | null
@@ -190,7 +196,7 @@ function NursingCard({ baby, now, lists, form, set, timer, onTimer }: Readonly<L
         </div>
       </section>
 
-      <TagsCard title="Symptoms & Tags" options={lists.feedTags} form={form} set={set} placeholder={`e.g. ${baby} latched well, drifted off quickly…`} />
+      <TagsCard title="Tags & notes" options={lists.feedTags} form={form} set={set} placeholder={`e.g. ${baby} latched well, drifted off quickly…`} />
     </>
   )
 }
@@ -198,9 +204,9 @@ function NursingCard({ baby, now, lists, form, set, timer, onTimer }: Readonly<L
 const other = (unit: Unit): Unit => (unit === 'oz' ? 'ml' : 'oz')
 
 /** The same bottle in the other unit, rounded to what the stepper can show. */
-function convert(amount: number, to: Unit): number {
+function convert(amount: number, to: Unit, max: FeedMax): number {
   const raw = to === 'oz' ? Math.round((amount / OZ) * 2) / 2 : Math.round((amount * OZ) / 5) * 5
-  return clampFeedAmount(raw, to)
+  return clampFeedAmount(raw, to, max)
 }
 
 function equivalent(amount: number | null, unit: Unit): string {
@@ -214,12 +220,13 @@ function shownAmount(amount: number | null, unit: Unit): string | number {
 }
 
 function BottleStepper({ unit, suggested, form, set, onUnit }: Readonly<Pick<LogCardProps, 'unit' | 'form' | 'set' | 'onUnit'> & { suggested: number }>) {
+  const feedMax = useFeedMax()
   const min = MIN_FEED[unit]
-  const max = MAX_FEED[unit]
-  const step = (by: number) => set({ amount: clampFeedAmount((form.amount ?? suggested) + by, unit) })
+  const max = feedMax[unit]
+  const step = (by: number) => set({ amount: clampFeedAmount((form.amount ?? suggested) + by, unit, feedMax) })
 
   function switchUnit() {
-    if (form.amount !== null) set({ amount: convert(form.amount, other(unit)) })
+    if (form.amount !== null) set({ amount: convert(form.amount, other(unit), feedMax) })
     onUnit(other(unit))
   }
 
@@ -245,9 +252,10 @@ function BottleStepper({ unit, suggested, form, set, onUnit }: Readonly<Pick<Log
 }
 
 function BottleCard({ baby, unit, ageWeeks, weightG, feedBands, lists, form, set, onUnit }: Readonly<LogCardProps>) {
+  const feedMax = useFeedMax()
   const min = MIN_FEED[unit]
-  const max = MAX_FEED[unit]
-  const guidance = feedGuidance({ ageWeeks, weightG, unit, bands: feedBands })
+  const max = feedMax[unit]
+  const guidance = feedGuidance({ ageWeeks, weightG, unit, bands: feedBands, max: feedMax })
   const presets = (unit === 'oz' ? lists.amountsOz : lists.amountsMl).map(Number).filter((v) => Number.isFinite(v) && v >= min && v <= max)
   return (
     <>
@@ -278,7 +286,7 @@ function BottleCard({ baby, unit, ageWeeks, weightG, feedBands, lists, form, set
         <p className="muted small">{guidance.note}</p>
       </section>
 
-      <TagsCard title="Symptoms & Tags" options={lists.feedTags} form={form} set={set} placeholder={`e.g. ${baby} burped twice, drifted off quickly…`} />
+      <TagsCard title="Tags & notes" options={lists.feedTags} form={form} set={set} placeholder={`e.g. ${baby} burped twice, drifted off quickly…`} />
     </>
   )
 }
@@ -344,7 +352,42 @@ function SleepCards(p: Readonly<LogCardProps>) {
   )
 }
 
-function DiaperCard({ lists, form, set }: Readonly<LogCardProps>) {
+const isDirty = (contents: LogForm['contents']): boolean => contents === 'dirty' || contents === 'both'
+
+function StoolFlagNote({ flag }: Readonly<{ flag: RedFlag | undefined }>) {
+  if (!flag) return null
+  const source = SOURCES[flag.source]
+  return (
+    <p className="hint" role="note">
+      {flag.say}{' '}
+      <a href={source.url} target="_blank" rel="noopener noreferrer">
+        {source.org}
+      </a>
+    </p>
+  )
+}
+
+/** One row of poop chips; tapping the chosen one again clears it. */
+function StoolRow({ label, options, value, onPick }: Readonly<{ label: string; options: string[]; value: string; onPick: (value: string) => void }>) {
+  return (
+    <div>
+      <span className="field-label">{label}</span>
+      <Chips label={label} options={options.map((o) => ({ value: o, label: o }))} value={value} onPick={(v) => onPick(v === value ? '' : v)} />
+    </div>
+  )
+}
+
+function StoolDetails({ lists, form, set, ageWeeks, redFlags }: Readonly<Pick<LogCardProps, 'lists' | 'form' | 'set' | 'ageWeeks' | 'redFlags'>>) {
+  return (
+    <>
+      <StoolRow label="Colour" options={lists.stoolColors} value={form.stoolColor} onPick={(stoolColor) => set({ stoolColor })} />
+      <StoolRow label="Consistency" options={lists.stoolTextures} value={form.stoolTexture} onPick={(stoolTexture) => set({ stoolTexture })} />
+      <StoolFlagNote flag={stoolFlag(form, ageWeeks, redFlags)} />
+    </>
+  )
+}
+
+function DiaperCard({ lists, form, set, ageWeeks, redFlags }: Readonly<LogCardProps>) {
   const contents = useChoices('diaperContents')
   return (
     <>
@@ -361,6 +404,7 @@ function DiaperCard({ lists, form, set }: Readonly<LogCardProps>) {
             </button>
           ))}
         </div>
+        {isDirty(form.contents) && <StoolDetails lists={lists} form={form} set={set} ageWeeks={ageWeeks} redFlags={redFlags} />}
       </section>
       <TagsCard title="Details" options={lists.diaperTags} form={form} set={set} placeholder="e.g. Mild redness, applied cream" />
     </>
@@ -556,7 +600,7 @@ function NoteCard({ form, set }: Readonly<LogCardProps>) {
   )
 }
 
-const SOLIDS_PLACEHOLDER = 'Mashed pear, two spoons, made a face…'
+const SOLIDS_PLACEHOLDER = 'Mashed pear, two spoons…'
 
 function SolidsCard({ form, set, solidsAdvice, onHeadSteady }: Readonly<LogCardProps>) {
   const source = solidsAdvice ? SOURCES[solidsAdvice.source] : undefined

@@ -67,14 +67,14 @@ describe('SqliteEventStore', () => {
     const db = new NodeSqlDriver()
     const store = await SqliteEventStore.open(db)
     const flags = await store.listRedFlags()
-    expect(flags).toHaveLength(10)
+    expect(flags).toHaveLength(11)
     expect(flags[0]).toMatchObject({ id: 'breathing', urgency: 'emergency' })
 
     await db.exec("UPDATE red_flag SET say = 'Updated advice' WHERE id = 'jaundice'")
     await db.exec("INSERT INTO red_flag (id, urgency, from_weeks, to_weeks, patterns, say, source, sort) VALUES ('bad', 'emergency', 0, 10, 'not-json', 'x', 'medlineFever', 99)")
     const again = await SqliteEventStore.open(db)
     const reloaded = await again.listRedFlags()
-    expect(reloaded).toHaveLength(10)
+    expect(reloaded).toHaveLength(11)
     expect(reloaded.find((f) => f.id === 'jaundice')?.say).toBe('Updated advice')
   })
 
@@ -799,6 +799,19 @@ describe('seeding', () => {
     await updated.setSetting('nightStartHour', '20')
     const again = await SqliteEventStore.open(driver, undefined, undefined, [...SEEDS, later])
     expect(again.setting('nightStartHour')).toBe('20')
+  })
+
+  it('gives an existing phone the poop lists and keeps every diaper tag it has', async () => {
+    const driver = new NodeSqlDriver()
+    const store = await SqliteEventStore.open(driver)
+    await store.addOption('diaperTags', 'Cream')
+    driver.db.exec(
+      "DELETE FROM seed_applied WHERE id = 'stoolLists-v1'; DELETE FROM option_list WHERE list IN ('stoolColors', 'stoolTextures'); INSERT OR IGNORE INTO option_list (list, value, sort) VALUES ('diaperTags', 'Barrier cream', 8), ('diaperTags', 'Blowout', 9)",
+    )
+    const upgraded = await SqliteEventStore.open(driver)
+    expect(upgraded.options('diaperTags')).toEqual(['Normal', 'Rash', 'Cream', 'Barrier cream', 'Blowout'])
+    expect(upgraded.options('stoolColors')).toEqual(DEFAULT_LISTS.stoolColors)
+    expect(upgraded.options('stoolTextures')).toContain('Seedy')
   })
 
   it('does not plant a seed again where the old migrations already did', async () => {

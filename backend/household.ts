@@ -8,6 +8,8 @@ import { ChildFieldChangeSchema, planChildChanges } from '../src/domain/childSyn
 import type { ChildField, ChildFieldChange, ChildFieldRow } from '../src/domain/childSync.model.js'
 import { MAX_HOUSEHOLD_TRACKERS, TrackerFieldChange } from '../src/domain/trackerSync.js'
 import type { TrackerField, TrackerFieldRow } from '../src/domain/trackerSync.model.js'
+import { FEEDBACK_DAILY_LIMIT } from '../src/domain/feedback.js'
+import type { FeedbackEntry, FeedbackInput, FeedbackResult } from '../src/domain/feedback.model.js'
 import { isListKey, MAX_LIST_ITEMS, parseListValue, SettingChange, type SharedSetting } from '../src/domain/sharedSettings.js'
 
 /** A stored event body, or undefined when it is not valid JSON or no longer a known event. */
@@ -118,8 +120,18 @@ export interface SharedStore {
   getGoogleToken(userId: string): Promise<{ refreshToken: string; scopes: string; email: string } | undefined>
   /** Deletes any stored Google OAuth refresh token for a user. */
   deleteGoogleToken(userId: string): Promise<void>
+  /** Keeps a message for the owner, unless the sender already sent their daily allowance. */
+  addFeedback(userId: string, input: FeedbackInput): Promise<FeedbackResult>
+  /** The newest messages first, for the owner script. Never served over HTTP. */
+  listFeedback(limit: number): Promise<FeedbackEntry[]>
 }
 
+const DAY_MS = 24 * 3_600_000
+// One statement: the count and the insert cannot be split by a concurrent request.
+const INSERT_FEEDBACK_SQL = `INSERT INTO feedback (id, user_id, title, body, created_at)
+  SELECT ?1, ?2, ?3, ?4, ?5
+  WHERE (SELECT COUNT(*) FROM feedback WHERE user_id = ?2 AND created_at > ?6) < ?7`
+const LIST_FEEDBACK_SQL = 'SELECT id, user_id, title, body, created_at FROM feedback ORDER BY created_at DESC LIMIT ?'
 const INVITE_TTL_MS = 48 * 3_600_000
 const MAX_FAILED_TRIES = 5
 const TRY_WINDOW_MS = 10 * 60_000
@@ -193,6 +205,7 @@ const FORGET_USER_SQL = [
   'DELETE FROM google_token WHERE user_id = ?',
   'DELETE FROM invite WHERE created_by = ?',
   'DELETE FROM failed_try WHERE user_id = ?',
+  'DELETE FROM feedback WHERE user_id = ?',
 ]
 const FORGET_HOUSEHOLD_SQL = [
   'DELETE FROM event WHERE household_id = ?',
@@ -311,18 +324,46 @@ const MIGRATIONS: string[][] = [
       PRIMARY KEY (household_id, child_id, field)
     )`,
   ],
+  [
+    // Messages parents send the owner from the app. Read only with the owner script (scripts/feedback.mjs).
+    `CREATE TABLE feedback (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    )`,
+    'CREATE INDEX feedback_by_user ON feedback (user_id, created_at)',
+  ],
 ]
+
+const APPLIED_VERSION_SQL = 'SELECT MAX(version) AS v FROM schema_version'
+
+async function appliedVersion(db: Client): Promise<number> {
+  const { rows } = await db.execute(APPLIED_VERSION_SQL)
+  return Number(rows[0]?.v ?? 0)
+}
 
 async function migrate(db: Client): Promise<void> {
   await db.execute('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)')
-  const { rows } = await db.execute('SELECT MAX(version) AS v FROM schema_version')
-  const done = Number(rows[0]?.v ?? 0)
+  const done = await appliedVersion(db)
   // One ordered batch (a single transaction): either every pending migration applies or none does.
   const pending = MIGRATIONS.slice(done).flatMap((statements, i) => [
     ...statements,
     { sql: 'INSERT INTO schema_version (version) VALUES (?)', args: [done + i + 1] },
   ])
-  if (pending.length) await db.batch(pending, 'write')
+  if (pending.length === 0) return
+  try {
+    await db.batch(pending, 'write')
+  } catch (err) {
+    // Two server instances starting together both saw the old version; the loser's batch was rolled back, and the winner's
+    // tables are there. Only that case is fine, so check the version again before giving up.
+    if ((await appliedVersion(db)) >= MIGRATIONS.length) {
+      console.warn('Migration batch failed, but another instance already applied every version:', err instanceof Error ? err.message : err)
+      return
+    }
+    throw err
+  }
 }
 
 // Phones and messaging apps swap the hyphen for an en dash, a non-breaking hyphen or a space, so only letters and digits count.
@@ -640,6 +681,20 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
       })
       const lastSeq = page.at(-1)?.seq
       return { changes, seq: lastSeq === undefined ? since : Number(lastSeq), more: rows.length > limit, skipped: page.length - changes.length }
+    },
+
+    async addFeedback(userId, { title, body }) {
+      const at = now()
+      const { rowsAffected } = await db.execute({
+        sql: INSERT_FEEDBACK_SQL,
+        args: [crypto.randomUUID(), userId, title, body, at, at - DAY_MS, FEEDBACK_DAILY_LIMIT],
+      })
+      return rowsAffected > 0 ? 'saved' : 'too_many'
+    },
+
+    async listFeedback(limit) {
+      const { rows } = await db.execute({ sql: LIST_FEEDBACK_SQL, args: [limit] })
+      return rows.map((r) => ({ id: text(r.id), userId: text(r.user_id), title: text(r.title), body: text(r.body), createdAt: Number(r.created_at) }))
     },
 
     async putEntitlement(e, purchaseToken) {

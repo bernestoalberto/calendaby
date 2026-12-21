@@ -68,6 +68,7 @@ test('works over a plain http LAN address with a warning', async ({ page, baseUR
   const lan = Object.values(networkInterfaces())
     .flat()
     .find((i) => i?.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.'))
+  // Conditional, not a disabled test: a machine with no non-loopback IPv4 address (CI, offline laptop) has no LAN URL to open.
   test.skip(!lan, 'no LAN address')
   await page.goto(`http://${lan?.address}:${new URL(baseURL ?? '').port}`)
   await expect(page.locator('.warning')).toBeVisible()

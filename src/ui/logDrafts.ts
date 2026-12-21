@@ -13,6 +13,8 @@ export const emptyForm = (med: string, activity: string): LogForm => ({
   milk: 'breastmilk',
   amount: null,
   contents: null,
+  stoolColor: '',
+  stoolTexture: '',
   med,
   dose: '',
   activity,
@@ -76,7 +78,12 @@ const bottle: Build = (form, at, { unit }) => {
 
 const breast: Build = (form, at, { nursing }) => (nursing ? { ...nursing, at, ...withNote(form.note, form.tags) } : undefined)
 
-const diaper: Build = (form, at) => (form.contents ? { kind: 'diaper', at, contents: form.contents, ...withNote(form.note, form.tags) } : undefined)
+/** "Yellow, Seedy" leads the note of a dirty diaper; a wet one never carries poop details. */
+const stoolDetails = (form: LogForm): string[] =>
+  form.contents === 'dirty' || form.contents === 'both' ? [form.stoolColor, form.stoolTexture].filter(Boolean) : []
+
+const diaper: Build = (form, at) =>
+  form.contents ? { kind: 'diaper', at, contents: form.contents, ...withNote(form.note, [...stoolDetails(form), ...form.tags]) } : undefined
 
 const med: Build = (form, at) => {
   const name = form.med.trim().toLowerCase()

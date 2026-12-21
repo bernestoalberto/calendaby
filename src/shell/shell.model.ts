@@ -8,7 +8,6 @@ import type { Theme } from '../domain/theme'
 import type { MeasureTypeOption, NewTrackerInput, TrackerColor, TrackerDef, TrackerIcon } from '../domain/trackerStore.model'
 import type { TrackerField } from '../domain/trackerSync.model'
 import type { WhatsNewItem } from '../domain/whatsNew.model'
-import type { DashboardCardsConfigProps } from '../ui/dashboardCardsConfig.model'
 import type { Tab, Toast } from '../app.model'
 import type { SheetId } from '../state/appState.model'
 import type { EventEdit } from '../ui/EditSheet'
@@ -54,7 +53,6 @@ export type OverlaysProps = Readonly<{
   editPartner: ReturnType<typeof sleepContext>['partner']
   editRunning: boolean
   /** The same settings as Profile > Dashboard cards, opened from Today. */
-  dashboardCards?: DashboardCardsConfigProps
   onSaveEdit: (edits: EventEdit[]) => Promise<string | undefined>
   onCloseEdit: () => void
   sheet: SheetId

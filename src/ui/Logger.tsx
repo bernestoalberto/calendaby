@@ -18,6 +18,7 @@ import { Badge, Segmented } from './controls'
 import { CheckIcon, MoonIcon } from './icons'
 import { LogCards, type LogCardProps } from './LogCards'
 import type { SolidsAdvice } from '../domain/solids.model'
+import type { RedFlag } from '../knowledge/red-flags.model'
 import { tabChanged } from './logEntry'
 import { clearedForm, holdsAmount, logDrafts, logTimes, prefilledForm, sleepRangeOk, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
 import { duration, type Unit } from './time'
@@ -60,6 +61,7 @@ interface Props {
   limitH: number
   /** Age advice on the Solids tab; a note only, never a reason to block Save. */
   solidsAdvice?: SolidsAdvice
+  redFlags?: readonly RedFlag[]
   onHeadSteady?: () => void
 }
 

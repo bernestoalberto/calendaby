@@ -7,6 +7,7 @@ import type { BabyEvent } from '../src/domain/events.js'
 import { DEFAULT_CHILD_ID } from '../src/domain/children.js'
 import { MAX_HOUSEHOLD_CHILDREN } from '../src/domain/childSync.js'
 import type { ChildFieldChange } from '../src/domain/childSync.model.js'
+import { FEEDBACK_DAILY_LIMIT } from '../src/domain/feedback.js'
 import { openShared, type SharedStore } from './household.js'
 
 const feed = (id: string, at: number, extra: Partial<BabyEvent> = {}): BabyEvent =>
@@ -22,6 +23,26 @@ beforeEach(async () => {
   store = await openShared({ url: ':memory:', now: () => clock++ })
   A = await store.ensureHousehold('user_a')
   B = await store.ensureHousehold('user_b')
+})
+
+describe('feedback', () => {
+  it('keeps messages for the owner, newest first, and stops a sender at the daily allowance', async () => {
+    for (let i = 0; i < FEEDBACK_DAILY_LIMIT; i++) expect(await store.addFeedback('user_a', { title: `t${i}`, body: 'b' })).toBe('saved')
+    expect(await store.addFeedback('user_a', { title: 'one more', body: 'b' })).toBe('too_many')
+    expect(await store.addFeedback('user_b', { title: 'mine', body: 'hello' })).toBe('saved')
+    const all = await store.listFeedback(50)
+    expect(all).toHaveLength(FEEDBACK_DAILY_LIMIT + 1)
+    expect(all[0]).toMatchObject({ userId: 'user_b', title: 'mine', body: 'hello' })
+    expect(await store.listFeedback(2)).toHaveLength(2)
+  })
+
+  it('allows more once a day has passed, and erases a user\'s messages with their data', async () => {
+    for (let i = 0; i < FEEDBACK_DAILY_LIMIT; i++) await store.addFeedback('user_a', { title: 't', body: 'b' })
+    clock += 24 * 3_600_000
+    expect(await store.addFeedback('user_a', { title: 'again', body: 'b' })).toBe('saved')
+    await store.forget('user_a')
+    expect((await store.listFeedback(50)).filter((f) => f.userId === 'user_a')).toEqual([])
+  })
 })
 
 const ids = async (household: string, since = 0) => (await store.changesSince(household, since)).changes.map((c) => c.event.id)
@@ -445,3 +466,11 @@ describe('shared lists', () => {
   })
 })
 
+
+describe('opening the shared store', () => {
+  it('survives two server instances setting up the same new database at once', async () => {
+    const url = `file:${join(tmpdir(), `calendaby-race-${randomUUID()}.db`)}`
+    const opened = await Promise.allSettled([openShared({ url }), openShared({ url }), openShared({ url })])
+    expect(opened.map((o) => o.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled'])
+  })
+})

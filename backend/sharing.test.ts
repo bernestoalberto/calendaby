@@ -35,6 +35,21 @@ async function join(owner: string, joiner: string, name: string) {
   return call(joiner, 'joinHousehold', { code: body.code, name })
 }
 
+describe('sendFeedback', () => {
+  it('needs a sign-in, a title and a message', async () => {
+    expect((await call(undefined, 'sendFeedback', { title: 'a', body: 'b' })).status).toBe(401)
+    expect((await call('tok_mom', 'sendFeedback', { title: '', body: 'b' })).status).toBe(400)
+    expect((await call('tok_mom', 'sendFeedback', { title: 'a', body: 'b', extra: 1 })).status).toBe(400)
+  })
+
+  it('saves a message without creating a household, and answers 429 after the daily allowance', async () => {
+    expect((await call('tok_mom', 'sendFeedback', { title: 'Idea', body: 'More naps' })).body).toEqual({ ok: true })
+    for (let i = 1; i < 5; i++) await call('tok_mom', 'sendFeedback', { title: 'Idea', body: 'More' })
+    expect((await call('tok_mom', 'sendFeedback', { title: 'Idea', body: 'More' })).status).toBe(429)
+    expect((await call('tok_mom', 'householdInfo')).body).toMatchObject({ members: [{ you: true }] })
+  })
+})
+
 describe('household routes', () => {
   it('needs a sign-in for every route', async () => {
     for (const op of ['householdInfo', 'createInvite', 'pullChanges', 'deleteMyData']) {

@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ChildProfile, NewChildInput } from '../domain/children.model'
+import type { FeedMax } from '../domain/feedMax.model'
 import type { FeatureRow } from '../domain/features'
 import { parseSchedule, type WakeWindows } from '../domain/schedule'
 import { blurName, changedNapLength, changedWakeWindows, hoursError, hoursMessage, syncDraft } from './scheduleDrafts'
@@ -26,6 +27,8 @@ import { DEFAULT_SETTINGS, type ListId } from '../domain/options'
 import type { LogGapSetting } from '../domain/logReminder'
 import { Badge, Segmented } from './controls'
 import { analyticsAvailable } from '../analytics'
+import { isAndroidNative } from '../platform'
+import { FeedbackForm } from './FeedbackForm'
 import { Family } from './Family'
 import type { SyncStatus } from '../domain/sync.model'
 import { FaceIcon, MoonIcon, ShareIcon } from './icons'
@@ -68,6 +71,8 @@ interface Props {
   onSleepGoal: (hours: number) => void
   sleepLimitH: number
   onSleepLimit: (hours: number) => void
+  feedMax: FeedMax
+  onFeedMax: (unit: Unit, value: number) => void
   logGap: LogGapSetting
   onLogGap: (next: LogGapSetting) => void
   onAddOption: (list: ListId, value: string) => Promise<string | undefined>
@@ -116,25 +121,28 @@ function reminderStatusLabel(reminders: boolean, access: NotificationAccess): st
 const PRIVACY_URL = Capacitor.isNativePlatform() ? 'https://calendaby.vercel.app/privacy.html' : '/privacy.html'
 const TERMS_URL = Capacitor.isNativePlatform() ? 'https://calendaby.vercel.app/terms.html' : '/terms.html'
 
-function visibleSectionIds(showAccount: boolean, showFamily: boolean, hasDashboard: boolean, hasWhatsNew: boolean): string[] {
+function visibleSectionIds(showAccount: boolean, showFamily: boolean, hasDashboard: boolean, hasWhatsNew: boolean, hasWidget: boolean): string[] {
   return [
     'baby',
     'sleep',
     ...(showAccount ? ['account'] : []),
     ...(showFamily ? ['family'] : []),
     'caregiver',
-    ...(analyticsAvailable ? ['analytics'] : []),
+    'analytics',
     'reminders',
     ...(hasDashboard ? ['dashboard'] : []),
     'features',
     'appearance',
     'customize',
     'units',
-    'widget',
+    ...(hasWidget ? ['widget'] : []),
     ...(hasWhatsNew ? ['whatsNew'] : []),
     'data',
   ]
 }
+
+/** The widget is Android code; a browser cannot place one, so the section is left out there. */
+const widgetAvailable = isAndroidNative()
 
 export function Profile(p: Readonly<Props>) {
   const { signedIn, householdReady } = useAccount()
@@ -149,7 +157,7 @@ export function Profile(p: Readonly<Props>) {
   }, [p.openSection])
   const showAccount = Boolean(clerkPublishableKey())
   const showFamily = Boolean(householdReady || signedIn)
-  const sectionIds = visibleSectionIds(showAccount, showFamily, Boolean(p.dashboardCards), Boolean(p.onOpenWhatsNew))
+  const sectionIds = visibleSectionIds(showAccount, showFamily, Boolean(p.dashboardCards), Boolean(p.onOpenWhatsNew), widgetAvailable)
   const allOpen = sectionIds.every((id) => Boolean(openSections[id]))
   const isOpen = (id: string) => Boolean(openSections[id])
   const toggleSection = (id: string, open: boolean) => setOpenSections((prev) => ({ ...prev, [id]: open }))
@@ -210,26 +218,30 @@ export function Profile(p: Readonly<Props>) {
         )}
       </ProfileSection>
 
-      {analyticsAvailable && (
-        <ProfileSection
-          id="analytics"
-          title="Help improve Calendaby"
-          badge={<Badge tone={p.analytics ? 'sage' : 'oat'}>{p.analytics ? 'On' : 'Off'}</Badge>}
-          open={isOpen('analytics')}
-          onToggle={toggleSection}
-        >
-          <p className="muted">
-            Share which screens are opened and what kinds of entries are logged, so we know what to improve. Nothing about {p.baby} or
-            your family is sent: no names, dates, amounts, notes or invite codes. Uses Google Tag Manager and Analytics, and you can turn
-            it off at any time.
-          </p>
-          <div className="card-foot">
-            <button type="button" className={p.analytics ? 'pill quiet' : 'pill primary'} onClick={p.onToggleAnalytics}>
-              {p.analytics ? 'Turn off sharing' : 'Share anonymous usage'}
-            </button>
-          </div>
-        </ProfileSection>
-      )}
+      <ProfileSection
+        id="analytics"
+        title="Help improve Calendaby"
+        dataTour="feedback"
+        badge={analyticsAvailable ? <Badge tone={p.analytics ? 'sage' : 'oat'}>{p.analytics ? 'On' : 'Off'}</Badge> : undefined}
+        open={isOpen('analytics')}
+        onToggle={toggleSection}
+      >
+        {analyticsAvailable && (
+          <>
+            <p className="muted">
+              Share which screens are opened and what kinds of entries are logged, so we know what to improve. Nothing about {p.baby} or
+              your family is sent: no names, dates, amounts, notes or invite codes. Uses Google Tag Manager and Analytics, and you can
+              turn it off at any time.
+            </p>
+            <div className="card-foot">
+              <button type="button" className={p.analytics ? 'pill quiet' : 'pill primary'} onClick={p.onToggleAnalytics}>
+                {p.analytics ? 'Turn off sharing' : 'Share anonymous usage'}
+              </button>
+            </div>
+          </>
+        )}
+        <FeedbackForm signedIn={Boolean(signedIn)} />
+      </ProfileSection>
 
       <RemindersSection profile={p} open={isOpen('reminders')} onToggle={toggleSection} />
 
@@ -257,6 +269,8 @@ export function Profile(p: Readonly<Props>) {
           onSleepGoal={p.onSleepGoal}
           sleepLimitH={p.sleepLimitH}
           onSleepLimit={p.onSleepLimit}
+          feedMax={p.feedMax}
+          onFeedMax={p.onFeedMax}
           sleepAuto={p.sleepAuto}
           onSleepAuto={p.onSleepAuto}
           logGap={p.logGap}
@@ -288,9 +302,11 @@ export function Profile(p: Readonly<Props>) {
         </div>
       </ProfileSection>
 
-      <ProfileSection id="widget" title="Home screen widget" open={isOpen('widget')} onToggle={toggleSection}>
-        <AddWidgetSection />
-      </ProfileSection>
+      {widgetAvailable && (
+        <ProfileSection id="widget" title="Home screen widget" open={isOpen('widget')} onToggle={toggleSection}>
+          <AddWidgetSection />
+        </ProfileSection>
+      )}
 
       {p.onOpenWhatsNew && (
         <ProfileSection id="whatsNew" title="What's new" open={isOpen('whatsNew')} onToggle={toggleSection}>

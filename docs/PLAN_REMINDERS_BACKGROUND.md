@@ -44,3 +44,19 @@ Browser reminders today ring only while the app is open. To ring with the browse
 - Deletion: turning it off removes the subscription; delete-all removes every subscription and scheduled send for that user.
 
 None of this exists yet.
+
+## Later: new-feature push notifications (owner request 2026-12-21, not built)
+
+When a release adds a feature, parents who turned this on get one push notification pointing at it, in addition to the What's new card the app already shows on open (`whatsNew-vN` seeds, `where_path` and `target`).
+
+Decisions:
+
+- **Opt-in, off by default.** A switch under Profile > Smart Reminders ("Tell me about new features"), per phone. Nothing is sent without it, and turning it off removes that phone's push subscription from the server. Delete all my data removes every subscription for the user.
+- **No push on the web for iPhone.** Safari and the home-screen PWA on iOS never offer push: the switch is not shown there and no subscription is made (detected with the platform and user agent, in one helper beside `src/platform.ts`, with a test). iPhone users still see the What's new card when they open the app. This is a product choice, not a bug: iOS web push needs an installed PWA and a separate permission flow, and the owner does not want it. A native iOS app can add APNs later without changing this rule for the browser.
+- **Where push does work:** the Android app (Firebase Cloud Messaging through a Capacitor push plugin) and desktop or Android browsers (Web Push with VAPID, the design in the section above). Check each plugin and its size, licence and Windows/macOS/Linux build before installing it (working rule 8).
+- **What is sent:** only a fixed title and a one-line body written by the owner for that release (a `feature_announcement` row: id, title, body, `tab`, `target`, `since_version`), never anything about the family. Tapping it opens the same What's new item as the card. The content is data in the database, not code (working rule 9).
+- **Once per feature per phone.** The phone records the announcement ids it has shown or been sent, so a feature never notifies twice and a phone that was offline does not get a pile.
+- **Quiet hours:** follows the baby's night hours (no push at night) and the lock screen choice (hide shows generic text), like every other notification.
+- **Server:** an owner-only command (like `npm run feedback`) publishes an announcement to the subscriptions that opted in; the server sends in batches and drops dead subscriptions on a 404 or 410.
+
+Success: with the switch on, publishing an announcement shows one notification on an Android phone and a desktop browser, and tapping it opens the matching What's new item; with the switch off, or on an iPhone browser, nothing is sent and the switch is absent on iPhone; a second publish of the same id sends nothing.

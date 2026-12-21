@@ -24,6 +24,7 @@ import { useChildList } from './state/useChildList'
 import { findCoParentDuplicates } from './domain/duplicateEvents'
 import { checkLogRule } from './domain/logRules'
 import { parseTimingConfig } from './domain/timingConfig'
+import { FEED_MAX_KEYS, parseFeedMax } from './domain/feedMax'
 import { feedChipAmounts, FEED_CHIP_KEYS, parseFeedChips } from './domain/feedChips'
 import type { FeedChipConfig } from './domain/feedChips.model'
 import { parseNightSleepConfig, NIGHT_SLEEP_NOTE, planNightSleep } from './domain/nightSleep'
@@ -117,6 +118,7 @@ import type { RedFlag } from './knowledge/red-flags.model'
 import type { LogTab } from './ui/Logger'
 import { applyTheme, ThemeContext } from './ui/themeContext'
 import { ChoicesContext, storeChoicesReader } from './ui/choicesContext'
+import { FeedMaxContext } from './ui/feedMaxContext'
 import { babyAge, localDay, type Unit } from './ui/time'
 import { useSync } from './ui/useSync'
 import { useWidgetPrompt } from './ui/useWidgetPrompt'
@@ -241,7 +243,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [insights, setInsights] = useState<StoredInsight[]>([])
   const [unit, setUnit] = useState<Unit>(() => (store.setting('unit') === 'ml' ? 'ml' : 'oz'))
   const [lists, setLists] = useState(() => store.allOptions())
-  const [feedChips, setFeedChips] = useState(() => parseFeedChips((key) => store.setting(key)))
+  const [feedMax, setFeedMax] = useState(() => parseFeedMax((key) => store.setting(key)))
+  const [feedChips, setFeedChips] = useState(() => parseFeedChips((key) => store.setting(key), feedMax))
   const [nightAuto, setNightAuto] = useState(() => store.setting('autoNightSleep') !== 'off')
   const [sleepGoalHours, setSleepGoalHours] = useState(() => numberSetting(store.setting('sleepGoalHours'), DEFAULT_SETTINGS.sleepGoalHours, 1))
   const [sleepLimitH, setSleepLimitH] = useState(() => numberSetting(store.setting('longestSleepHours'), DEFAULT_SLEEP_LIMIT_HOURS, 1))
@@ -1400,6 +1403,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.setSetting('sleepGoalHours', String(hours)).then(sync.soon)
   }
 
+  function changeFeedMax(forUnit: Unit, value: number) {
+    const next = { ...feedMax, [forUnit]: value }
+    setFeedMax(next)
+    setFeedChips(parseFeedChips((key) => store.setting(key), next))
+    void store.setSetting(FEED_MAX_KEYS[forUnit], String(value))
+  }
+
   function changeSleepLimit(hours: number) {
     setSleepLimitH(hours)
     void store.setSetting('longestSleepHours', String(hours))
@@ -1492,6 +1502,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   return (
     <ThemeContext.Provider value={theme}>
     <ChoicesContext value={choicesReader}>
+    <FeedMaxContext value={feedMax}>
     <div className="app">
       <a className="skip-link" href="#main">
         Skip to main content
@@ -1558,7 +1569,6 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onOrder={changeTodayOrder}
             onResetOrder={resetTodayOrder}
             onQuick={openLog}
-            onCustomize={() => setSheet('dashboard')}
             onDashboardSettings={openDashboardSettings}
             trackers={trackers}
             trackerTimers={trackerTimers}
@@ -1569,7 +1579,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             events={childEvents}
             tummyGoalMin={curTummyGoal}
             onOpenActivity={() => setTab('activity')}
-            bottleAmounts={feedChipAmounts(feedChips, unit, unit === 'ml' ? lists.amountsMl : lists.amountsOz)}
+            bottleAmounts={feedChipAmounts(feedChips, unit, unit === 'ml' ? lists.amountsMl : lists.amountsOz, feedMax)}
             feedMilk={feedChips.milk}
             feedMilkButton={feedChips.showMilkButton}
             onQuickLog={(draft) => void quickLog(draft)}
@@ -1625,6 +1635,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onSave={(drafts) => void quickLog(...drafts)}
             onToggleSleep={toggleSleep}
             solidsAdvice={currentSolidsAdvice}
+            redFlags={redFlags}
             onHeadSteady={() => {
               const head = milestones.find((m) => m.id === HEAD_CONTROL_MILESTONE_ID)
               if (head) void markMilestone(head, 'yes')
@@ -1781,6 +1792,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onSleepGoal={changeSleepGoal}
             sleepLimitH={sleepLimitH}
             onSleepLimit={changeSleepLimit}
+            feedMax={feedMax}
+            onFeedMax={changeFeedMax}
             sleepAuto={sleepAuto}
             onSleepAuto={changeSleepAuto}
             logGap={logGapSetting}
@@ -1837,7 +1850,6 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         onCloseEdit={() => setEditing(null)}
         sheet={sheet}
         onCloseSheet={() => setSheet(null)}
-        dashboardCards={dashboardCardsProps}
         caregiver={caregiver}
         brief={brief}
         onShareHandoff={() => void share('Baby handoff', handoffText(brief))}
@@ -1866,6 +1878,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         onShareYearReview={(body) => void share(`${curBaby}'s Year in Review`, body)}
       />
     </div>
+    </FeedMaxContext>
     </ChoicesContext>
     </ThemeContext.Provider>
   )

@@ -5,6 +5,7 @@ import { PhotoSetting } from '../src/domain/photo.js'
 import { ChildChangeBatch } from '../src/domain/childSync.js'
 import { MAX_TRACKER_CHANGES, TrackerFieldChange } from '../src/domain/trackerSync.js'
 import { LEGACY_SHARED_KEYS, SettingChange } from '../src/domain/sharedSettings.js'
+import { FeedbackInputSchema } from '../src/domain/feedback.js'
 import { HouseholdError, type SharedStore } from './household.js'
 import type { RouteContext } from './sharing.model.js'
 
@@ -18,6 +19,7 @@ const MAX_SETTING_CHANGES = 50
 const MAX_HOUSEHOLD_ID_LENGTH = 64
 const PARTIAL_QUERY = 'partial'
 const PARTIAL_ON = '1'
+const INVALID_FEEDBACK_MESSAGE = 'Add a title and a message, each within its length limit.'
 const INVALID_BATCH_MESSAGE = 'The batch has an event this server does not accept'
 const EventId = z.object({ id: z.string().min(1) })
 const HouseholdIdHint = z.string().min(1).max(MAX_HOUSEHOLD_ID_LENGTH).optional()
@@ -116,6 +118,22 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
       members: members.map((m) => ({ userId: m.userId, name: m.name, role: m.role, you: m.userId === userId })),
     }
   }, (b) => b.name)
+
+  // Title and body are stored as typed and may hold HTML: anything that shows them later must escape them.
+  // Needs a sign-in but no household, so sending feedback never creates one.
+  app.post('/sendFeedback', async (c) => {
+    const userId = c.get('userId')
+    if (!userId) return c.json({ error: 'Sign in required' }, 401)
+    const input = FeedbackInputSchema.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: INVALID_FEEDBACK_MESSAGE }, 400)
+    try {
+      const result = await (await provider()).addFeedback(userId, input.data)
+      if (result === 'too_many') return c.json({ error: 'You have sent a lot of feedback today. Try again tomorrow.' }, 429)
+      return c.json({ ok: true })
+    } catch (err) {
+      return failure(c, err)
+    }
+  })
 
   route('createInvite', None, ({ store, userId, householdId }) => store.createInvite(householdId, userId))
 
