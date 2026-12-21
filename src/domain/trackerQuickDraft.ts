@@ -1,3 +1,4 @@
+import { MEASURE } from './trackerSync.model'
 import type { DraftEvent } from './events.js'
 import type { TrackerDef } from './trackerStore.model.js'
 
@@ -9,14 +10,14 @@ const DONE_VALUE = 1
 /** The quick amounts for a tracker: its own chips, else the measure's defaults. */
 export function quickChips(t: TrackerDef): readonly number[] {
   if (t.quick.length > 0) return t.quick
-  if (t.measure === 'minutes') return MINUTES_DEFAULT_CHIPS
-  if (t.measure === 'count') return COUNT_DEFAULT_CHIPS
+  if (t.measure === MEASURE.minutes) return MINUTES_DEFAULT_CHIPS
+  if (t.measure === MEASURE.count) return COUNT_DEFAULT_CHIPS
   return NO_CHIPS
 }
 
 /** The entry for `value` of a tracker: minutes trackers log an activity with the tracker id as type, others a track entry. */
 export function trackerDraft(t: TrackerDef, value: number, at: number): DraftEvent {
-  if (t.measure === 'minutes') return { kind: 'activity', at, type: t.id, durationMin: value }
+  if (t.measure === MEASURE.minutes) return { kind: 'activity', at, type: t.id, durationMin: value }
   return { kind: 'track', at, trackerId: t.id, label: t.label, measure: t.measure, value, unit: t.unit || undefined }
 }
 
@@ -25,7 +26,7 @@ export function trackerDraft(t: TrackerDef, value: number, at: number): DraftEve
  * no sensible default amount, so they return undefined and need the log sheet.
  */
 export function defaultQuickDraft(t: TrackerDef, at: number): DraftEvent | undefined {
-  if (t.measure === 'done') return trackerDraft(t, DONE_VALUE, at)
-  if (t.measure === 'count') return trackerDraft(t, quickChips(t)[0], at)
+  if (t.measure === MEASURE.done) return trackerDraft(t, DONE_VALUE, at)
+  if (t.measure === MEASURE.count) return trackerDraft(t, quickChips(t)[0], at)
   return undefined
 }

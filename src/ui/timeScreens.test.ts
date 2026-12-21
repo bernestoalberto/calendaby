@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { BabyEvent } from '../domain/events'
 import { EMPTY_TIMER } from '../domain/nursing'
 import { DEFAULT_LISTS } from '../domain/options'
+import { DEFAULT_TIMING_CONFIG } from '../domain/timingConfig'
 import { EditSheet } from './EditSheet'
 import { Logger, type LogTab } from './Logger'
 import { SleepWhen } from './SleepWhen'
@@ -25,6 +26,8 @@ const logger: ComponentProps<typeof Logger> = {
   onAddVaccineType: none,
   tab: 'feed',
   onTab: nothing,
+  logTimers: {},
+  onLogTimer: nothing,
   onUnit: nothing,
   asleep: false,
   timer: EMPTY_TIMER,
@@ -32,6 +35,7 @@ const logger: ComponentProps<typeof Logger> = {
   onSave: nothing,
   onToggleSleep: nothing,
   limitH: 13,
+  limits: DEFAULT_TIMING_CONFIG,
 }
 const log = (over: Partial<ComponentProps<typeof Logger>>) => renderToStaticMarkup(createElement(Logger, { ...logger, ...over }))
 

@@ -21,7 +21,7 @@ import type { Checkup } from '../knowledge/checkups'
 import type { SpeechControl } from './speech.model'
 import type { Unit } from './time'
 
-type QuickKind = 'feed' | 'breast' | 'diaper' | 'med' | 'activity' | 'note' | 'solids'
+type QuickKind = 'feed' | 'breast' | 'diaper' | 'med' | 'activity' | 'pump' | 'note' | 'solids'
 
 export interface TodayProps {
   on: (feature: string) => boolean
@@ -67,6 +67,7 @@ export interface TodayProps {
   lastDiaper?: BabyEvent
   lastMed?: BabyEvent
   lastActivity?: BabyEvent
+  lastPump?: BabyEvent
   activityTypes?: readonly { id: string; label: string }[]
   brief: HandoffBrief
   text: string
@@ -187,9 +188,9 @@ export interface LastText {
   detail: string
 }
 
-export type LastCardKey = 'feed' | 'diaper' | 'sleep' | 'med' | 'activity'
+export type LastCardKey = 'feed' | 'diaper' | 'sleep' | 'med' | 'activity' | 'pump'
 
-export const LAST_CARD_KEYS: readonly LastCardKey[] = ['feed', 'diaper', 'sleep', 'med', 'activity']
+export const LAST_CARD_KEYS: readonly LastCardKey[] = ['feed', 'diaper', 'sleep', 'med', 'activity', 'pump']
 
 export interface ConfiguredLastCardProps {
   id: LastCardKey

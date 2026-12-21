@@ -44,6 +44,9 @@ describe('parseTimingConfig', () => {
       activityHistoryDays: 7,
       wakeWindowMaxHours: 8,
       recentLookbackDays: 3,
+      nursingMaxMin: 240,
+      pumpMaxMin: 240,
+      activityMaxMin: 600,
     })
 
     const tooLow = parseTimingConfig((key) =>
@@ -97,5 +100,15 @@ describe('calendarMargin-v2 seed', () => {
     await customDb.exec("UPDATE settings SET value = '45' WHERE key = 'calendarMarginMin'")
     const kept = await SqliteEventStore.open(customDb)
     expect(kept.setting('calendarMarginMin')).toBe('45')
+  })
+})
+
+describe('log entry limits', () => {
+  it('reads the stored nursing, pump and activity limits and never lets them pass the event schema', () => {
+    const stored: Record<string, string> = { nursingMaxMin: '90', pumpMaxMin: '241', activityMaxMin: '600' }
+    const config = parseTimingConfig((key) => stored[key])
+    expect(config.nursingMaxMin).toBe(90)
+    expect(config.pumpMaxMin).toBe(240)
+    expect(config.activityMaxMin).toBe(600)
   })
 })

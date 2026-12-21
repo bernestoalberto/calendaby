@@ -1,18 +1,29 @@
+import { MEASURE } from '../domain/trackerSync.model'
 import type { DraftEvent } from '../domain/events'
 import { bodyUnits, EMPTY_MEASURE_TEXT, hasMeasure, measureDraft } from '../domain/growth'
 import type { LogDefaults } from '../domain/logDefaults.model'
 import type { TrackerDef } from '../domain/trackerStore.model'
 import { resolveWhen } from '../domain/when'
-import type { Build, ChosenTimes, LogContext, LogForm, LogTab } from './logDrafts.model'
+import { BREAST_TABS, type BreastTab, type Build, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts.model'
 import { OZ, type Unit } from './time'
 
 export type { ChosenTimes, LogContext, LogForm, LogTab } from './logDrafts.model'
+export { BREAST_TABS } from './logDrafts.model'
+
+/** True for the nursing and pumping tabs, which share one Breastfeeding card. */
+export const isBreastTab = (tab: LogTab): tab is BreastTab => tab === BREAST_TABS.nursing || tab === BREAST_TABS.pumping
+
+/** The tab whose pill is lit: pumping lights the Breastfeeding pill. */
+export const pillTab = (tab: LogTab): LogTab => (tab === BREAST_TABS.pumping ? BREAST_TABS.nursing : tab)
+
 export const emptyForm = (med: string, activity: string): LogForm => ({
   tags: [],
   note: '',
   milk: 'breastmilk',
   amount: null,
   contents: null,
+  leftMin: '',
+  rightMin: '',
   stoolColor: '',
   stoolTexture: '',
   med,
@@ -39,7 +50,7 @@ export const prefilledForm = (defaults: LogDefaults, tab: LogTab): LogForm => ({
   milk: defaults.milk,
   amount: defaults.amount,
   dose: defaults.dose,
-  minutes: tab === 'pump' ? defaults.pumpMinutes : defaults.minutes,
+  minutes: tab === BREAST_TABS.pumping ? defaults.pumpMinutes : defaults.minutes,
   pumpAmount: defaults.pumpAmount,
   pumpSide: defaults.pumpSide,
 })
@@ -76,7 +87,19 @@ const bottle: Build = (form, at, { unit }) => {
   return { kind: 'feed', at, method: 'bottle', milk: form.milk, amountMl: amountMl > 0 ? amountMl : undefined, ...withNote(form.note, form.tags) }
 }
 
-const breast: Build = (form, at, { nursing }) => (nursing ? { ...nursing, at, ...withNote(form.note, form.tags) } : undefined)
+/** Nursing typed in by hand: left and right minutes for an earlier session, at the time chosen. */
+function typedNursing(form: LogForm, at: number, maxMin: number): DraftEvent | undefined {
+  const left = toMinutes(form.leftMin) ?? 0
+  const right = toMinutes(form.rightMin) ?? 0
+  if (left + right === 0) return undefined
+  let side: 'both' | 'left' | 'right' = 'right'
+  if (left && right) side = 'both'
+  else if (left) side = 'left'
+  const cap = (n: number) => Math.min(maxMin, n)
+  return { kind: 'feed', at, method: 'breast', side, durationMin: cap(left + right), leftMin: cap(left), rightMin: cap(right), ...withNote(form.note, form.tags) }
+}
+
+const breast: Build = (form, at, { nursing, limits }) => (nursing ? { ...nursing, at, ...withNote(form.note, form.tags) } : typedNursing(form, at, limits.nursingMaxMin))
 
 /** "Yellow, Seedy" leads the note of a dirty diaper; a wet one never carries poop details. */
 const stoolDetails = (form: LogForm): string[] =>
@@ -99,11 +122,11 @@ const note: Build = (form, at) => (form.note.trim() ? { kind: 'note', at, note: 
 
 function trackDraft(form: LogForm, at: number, tracker: TrackerDef): DraftEvent | undefined {
   const unit = tracker.unit || undefined
-  if (tracker.measure === 'done') {
+  if (tracker.measure === MEASURE.done) {
     return { kind: 'track', at, trackerId: tracker.id, label: tracker.label, measure: 'done', value: 1, unit, ...withNote(form.note) }
   }
   const raw = form.trackValue.trim()
-  if (tracker.measure === 'count') {
+  if (tracker.measure === MEASURE.count) {
     const val = raw === '' ? 1 : Math.round(Number(raw))
     if (!Number.isFinite(val) || val <= 0) return undefined
     return { kind: 'track', at, trackerId: tracker.id, label: tracker.label, measure: 'count', value: val, unit, ...withNote(form.note) }
@@ -116,7 +139,7 @@ function trackDraft(form: LogForm, at: number, tracker: TrackerDef): DraftEvent 
 const activity: Build = (form, at, { trackers }) => {
   if (!form.activity) return undefined
   const tracker = trackers?.find((t) => t.id === form.activity)
-  if (!tracker || tracker.measure === 'minutes') {
+  if (!tracker || tracker.measure === MEASURE.minutes) {
     return { kind: 'activity', at, type: form.activity, durationMin: toMinutes(form.minutes), ...withNote(form.note) }
   }
   return trackDraft(form, at, tracker)

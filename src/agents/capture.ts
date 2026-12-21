@@ -1,3 +1,4 @@
+import { MEASURE } from '../domain/trackerSync.model.js'
 import type { DiaperContents, FeedMethod, FeedSide } from './capture.model.js'
 import { DraftEventSchema, type DraftEvent } from '../domain/events.js'
 import type { TrackerDef } from '../domain/trackerStore.model.js'
@@ -210,17 +211,17 @@ const REGEX_META = /[.*+?^${}()|[\]\\]/g
 const BARE_NUMBER = /(?:^|\D)(\d+(?:[.,]\d+)?)(?!\s*(?:am|pm|:|\d))/
 
 function buildTrackDraft(t: TrackerDef, c: string, at: number): DraftEvent | undefined {
-  if (t.measure === 'minutes') {
+  if (t.measure === MEASURE.minutes) {
     return { kind: 'activity', at, type: t.id, durationMin: parseDurationMin(c) }
   }
   const unit = t.unit || undefined
-  if (t.measure === 'done') {
+  if (t.measure === MEASURE.done) {
     return { kind: 'track', at, trackerId: t.id, label: t.label, measure: 'done', value: 1, unit }
   }
   const withoutTime = c.replace(AGO, ' ').replace(CLOCK, ' ')
   const numMatch = BARE_NUMBER.exec(withoutTime)
   const parsed = numMatch ? Number(numMatch[1].replace(',', '.')) : undefined
-  if (t.measure === 'count') {
+  if (t.measure === MEASURE.count) {
     const val = parsed !== undefined && Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 1
     return { kind: 'track', at, trackerId: t.id, label: t.label, measure: 'count', value: val, unit }
   }

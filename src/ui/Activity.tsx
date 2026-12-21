@@ -1,3 +1,4 @@
+import { MEASURE } from '../domain/trackerSync.model'
 import { useMemo, useState } from 'react'
 import { activityLabel } from '../domain/activities'
 import { activityDays, trackerDays } from '../domain/activity'
@@ -47,7 +48,7 @@ function QuickTrackerRow({
   onCancel?: () => void
   onLog: ActivityProps['onLog']
 }>) {
-  if (t.measure === 'done') {
+  if (t.measure === MEASURE.done) {
     return (
       <div className="row-field">
         <QuickTrackerLabel label={t.label} alertMin={t.alertMin} timerMs={timerMs} />
@@ -65,7 +66,7 @@ function QuickTrackerRow({
       </div>
     )
   }
-  if (t.measure === 'minutes') {
+  if (t.measure === MEASURE.minutes) {
     const mins = t.quick.length > 0 ? t.quick : quickMinutes
     return (
       <div className="row-field">
@@ -81,10 +82,10 @@ function QuickTrackerRow({
       </div>
     )
   }
-  const defaultValues = t.measure === 'count' ? [1, 2, 3] : []
+  const defaultValues = t.measure === MEASURE.count ? [1, 2, 3] : []
   const values = t.quick.length > 0 ? t.quick : defaultValues
   if (values.length === 0 && !onStart) return null
-  const prefix = t.measure === 'count' ? '+' : ''
+  const prefix = t.measure === MEASURE.count ? '+' : ''
   const suffix = t.unit ? ` ${t.unit}` : ''
   return (
     <div className="row-field">
@@ -135,7 +136,7 @@ function RecentActivityRow({ e, types, trackers, onEdit }: Readonly<RecentActivi
 }
 
 function formatGoalValue(value: number, measure: TrackerDef['measure'], unit: string): string {
-  if (measure === 'minutes') return formatMinutes(value)
+  if (measure === MEASURE.minutes) return formatMinutes(value)
   return unit ? `${value} ${unit}` : String(value)
 }
 
@@ -148,13 +149,13 @@ function CustomGoalCards({
   events: ActivityProps['events']
   now: number
 }>) {
-  const withGoal = trackers.filter((t) => t.id !== 'tummy' && t.state === 'active' && t.goal !== null && t.goal > 0 && (t.measure === 'minutes' || t.measure === 'count'))
+  const withGoal = trackers.filter((t) => t.id !== 'tummy' && t.state === 'active' && t.goal !== null && t.goal > 0 && (t.measure === MEASURE.minutes || t.measure === MEASURE.count))
   return (
     <>
       {withGoal.map((t) => {
         const goal = t.goal ?? 1
         const today = trackerDays(events, t, 1, now)[0]?.value ?? 0
-        const goalUnit = t.measure === 'minutes' ? 'min' : t.unit
+        const goalUnit = t.measure === MEASURE.minutes ? 'min' : t.unit
         const goalText = goalUnit ? `${goal} ${goalUnit}` : String(goal)
         return (
           <section key={t.id} className="card">
@@ -176,25 +177,25 @@ function CustomGoalCards({
 }
 
 function formatDayValue(d: TrackerDay, measure: TrackerDef['measure']): string {
-  if (measure === 'done') return d.count > 0 ? 'Done' : '–'
-  if (d.count === 0 && measure === 'number') return '–'
-  if (measure === 'minutes') return d.value > 0 ? `${d.value}m` : '0'
+  if (measure === MEASURE.done) return d.count > 0 ? 'Done' : '–'
+  if (d.count === 0 && measure === MEASURE.number) return '–'
+  if (measure === MEASURE.minutes) return d.value > 0 ? `${d.value}m` : '0'
   return String(d.value)
 }
 
 function weekBadgeText(tDays: readonly TrackerDay[], tracker: TrackerDef): string {
-  if (tracker.measure === 'done') {
+  if (tracker.measure === MEASURE.done) {
     const doneDays = tDays.filter((d) => d.count > 0).length
     return `${doneDays}/${tDays.length} days`
   }
-  if (tracker.measure === 'number') {
+  if (tracker.measure === MEASURE.number) {
     const latest = [...tDays].reverse().find((d) => d.count > 0)
     if (!latest) return 'No readings'
     const unit = latest.unit ? ` ${latest.unit}` : ''
     return `Latest: ${latest.value}${unit}`
   }
   const total = tDays.reduce((sum, d) => sum + d.value, 0)
-  if (tracker.measure === 'minutes') return `${formatMinutes(total)} total`
+  if (tracker.measure === MEASURE.minutes) return `${formatMinutes(total)} total`
   const unit = tracker.unit ? ` ${tracker.unit}` : ''
   return `${total}${unit} total`
 }
@@ -308,7 +309,7 @@ export function Activity({
   const activeTrackers = trackers ?? []
   const quickRows = trackers
     ? trackers.filter((t) => t.state === 'active')
-    : types.map((t) => ({ id: t.id, label: t.label, measure: 'minutes' as const, unit: '', quick: [] as number[] }))
+    : types.map((t) => ({ id: t.id, label: t.label, measure: MEASURE.minutes, unit: '', quick: [] as number[] }))
 
   return (
     <div className="stack">

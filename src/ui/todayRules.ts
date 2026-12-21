@@ -56,6 +56,11 @@ export function lastActivityText(
   return { value, detail: `${clock(activity.at)}${mins}` }
 }
 
+export function lastPumpText(pump: BabyEvent | undefined, unit: Unit): LastText {
+  if (pump?.kind !== 'pump') return { value: NOTHING, detail: 'No pumping logged' }
+  return { value: pump.amountMl ? formatAmount(pump.amountMl, unit) : 'Pumped', detail: `${clock(pump.at)} • ${eventDetail(pump, unit)}` }
+}
+
 /** Sleep or Wake, whichever comes next; it opens the sheet that asks when. */
 export function sleepAction(asleep: boolean, onToggleSleep: () => void, card: SleepSource): CardAction {
   const label = asleep ? 'Wake' : 'Sleep'
@@ -103,6 +108,8 @@ const HAS_CONTENT: Record<CardId, (p: TodayProps) => boolean> = {
   sleep: ALWAYS,
   med: ALWAYS,
   activity: ALWAYS,
+  // Shown once something was pumped; the row's `pumping` feature switch hides it for everyone else.
+  pump: (p) => p.lastPump !== undefined,
   // The Last Sleep card already shows a running sleep and its Wake button.
   nap: (p) => !(p.asleep && p.current),
   trackers: ALWAYS,

@@ -1,3 +1,4 @@
+import { MEASURE } from './trackerSync.model'
 import type { ActivityDay, TrackerDay } from './activity.model.js'
 import { eachDay } from './analytics.js'
 import type { BabyEvent } from './events.js'
@@ -46,11 +47,11 @@ function summarizeTrackDay(
   for (const e of events) {
     if (e.kind !== 'track' || e.trackerId !== tracker.id || e.at < day || e.at >= next) continue
     count++
-    if (tracker.measure === 'count') value += e.value
-    else if (tracker.measure === 'done') value = 1
+    if (tracker.measure === MEASURE.count) value += e.value
+    else if (tracker.measure === MEASURE.done) value = 1
     if (e.at >= latestAt) {
       latestAt = e.at
-      if (tracker.measure === 'number') value = e.value
+      if (tracker.measure === MEASURE.number) value = e.value
       if (e.unit !== undefined) unit = e.unit
     }
   }
@@ -65,7 +66,7 @@ export function trackerDays(
   now: number,
 ): TrackerDay[] {
   const summarize =
-    tracker.measure === 'minutes'
+    tracker.measure === MEASURE.minutes
       ? (day: number, next: number) => summarizeMinutesDay(day, next, events, tracker)
       : (day: number, next: number) => summarizeTrackDay(day, next, events, tracker)
   return eachDay(days, now, summarize)

@@ -12,6 +12,7 @@ export const CARD_IDS = [
   'sleep',
   'med',
   'activity',
+  'pump',
   'nap',
   'trackers',
   'insights',

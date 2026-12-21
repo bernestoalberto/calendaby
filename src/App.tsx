@@ -25,6 +25,7 @@ import { findCoParentDuplicates } from './domain/duplicateEvents'
 import { checkLogRule } from './domain/logRules'
 import { parseTimingConfig } from './domain/timingConfig'
 import { FEED_MAX_KEYS, parseFeedMax } from './domain/feedMax'
+import { wakeForFeed } from './domain/feedWake'
 import { feedChipAmounts, FEED_CHIP_KEYS, parseFeedChips } from './domain/feedChips'
 import type { FeedChipConfig } from './domain/feedChips.model'
 import { parseNightSleepConfig, NIGHT_SLEEP_NOTE, planNightSleep } from './domain/nightSleep'
@@ -62,6 +63,9 @@ import {
   trackerTimerKey,
 } from './domain/trackerTimers'
 import type { TrackerTimerMap } from './domain/trackerTimers.model'
+import type { LogTimerKind } from './domain/logTimers.model'
+import { feverNote } from './domain/temperature'
+import { LOG_TIMERS_SETTING, logTimerKey, parseLogTimers } from './domain/logTimers'
 import { diaperForecast, feedForecast, sleepForecast } from './domain/predictions'
 import { parseSchedule } from './domain/schedule'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START, isSharedKey } from './domain/sharedSettings'
@@ -309,6 +313,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [feedBands, setFeedBands] = useState<FeedAgeBand[]>([])
   const [timer, setTimer] = useState<NursingTimer>(EMPTY_TIMER)
   const [trackerTimers, setTrackerTimers] = useState<TrackerTimerMap>(() => parseTrackerTimers(store.setting('trackerTimers')))
+  const [logTimerMap, setLogTimerMap] = useState<TrackerTimerMap>(() => parseLogTimers(store.setting(LOG_TIMERS_SETTING)))
   // Only the name of the screen, and only once a parent has turned sharing on (track does nothing otherwise).
   useEffect(() => track('screen_opened', { screen: tab }), [tab])
   useEffect(() => {
@@ -824,6 +829,18 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.setSetting('trackerTimers', JSON.stringify(next))
   }
 
+  function changeLogTimer(kind: LogTimerKind, action: 'start' | 'cancel') {
+    const key = logTimerKey(activeChild.id, kind)
+    const next = action === 'start' ? startTrackerTimer(logTimerMap, key, nowMs()) : cancelTrackerTimer(logTimerMap, key)
+    setLogTimerMap(next)
+    void store.setSetting(LOG_TIMERS_SETTING, JSON.stringify(next))
+  }
+
+  const runningLogTimers: Partial<Record<LogTimerKind, number>> = {
+    pump: logTimerMap[logTimerKey(activeChild.id, 'pump')]?.startedAt,
+    activity: logTimerMap[logTimerKey(activeChild.id, 'activity')]?.startedAt,
+  }
+
   function startCustomTimer(trackerId: string) {
     const key = trackerTimerKey(activeChild.id, trackerId)
     saveTrackerTimers(startTrackerTimer(trackerTimers, key, nowMs()))
@@ -940,11 +957,14 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   }
 
   async function quickLog(...drafts: DraftEvent[]) {
-    const { added, problems } = await logAll(drafts)
+    // A feed given in the day ends the sleep in progress; the toast names the wake-up and Undo takes both back.
+    const wake = wakeForFeed({ drafts, asleepSince: asleep ? current?.start : undefined, now: nowMs(), schedule })
+    const { added, problems } = await logAll([...drafts, ...wake])
+    const fever = drafts.map((d) => feverNote(d, weeks, redFlags)).find(Boolean)
     setToast(
       added.length
         ? {
-            text: `Logged: ${added.map((e) => eventTitle(e, unit, activityTypes, trackers)).join(', ')}`,
+            text: `Logged: ${added.map((e) => eventTitle(e, unit, activityTypes, trackers)).join(', ')}${fever ? `. ${fever.say}` : ''}`,
             undo: added,
           }
         : { text: problems[0] ?? 'Nothing to log' },
@@ -1556,6 +1576,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             lastDiaper={lastOf('diaper')}
             lastMed={lastOf('med')}
             lastActivity={lastOf('activity')}
+            lastPump={lastOf('pump')}
             activityTypes={activityTypes}
             brief={brief}
             text={text}
@@ -1607,6 +1628,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         )}
         {tab === 'log' && (
           <Logger
+            logTimers={runningLogTimers}
+            onLogTimer={changeLogTimer}
+            limits={timing}
             limitH={sleepLimitH}
             baby={curBaby}
             now={now}

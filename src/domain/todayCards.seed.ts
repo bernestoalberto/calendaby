@@ -6,6 +6,9 @@ export const TODAY_CARDS_V7: readonly TodayCardSeedRow[] = [{ sort: 35, id: 'sol
 /** todayCards-v8: scheduled tracker times that are due or missed, after the solids tip. Hidden while it has no rows. */
 export const TODAY_CARDS_V8: readonly TodayCardSeedRow[] = [{ sort: 36, id: 'scheduled', label: 'Due now', size: 'full', features: '' }]
 
+/** todayCards-v9: the last pump, for parents who pump. Hidden until something is pumped and while pumping is off. */
+export const TODAY_CARDS_V9: readonly TodayCardSeedRow[] = [{ sort: 76, id: 'pump', label: 'Last pump', size: 'half', features: 'pumping' }]
+
 /**
  * The Today cards a fresh phone starts with, planted into `today_card` by the todayCards-v1 seed.
  * Frozen once shipped: a new card goes in a NEW seed with a new id (see seeds.ts), never into this list.

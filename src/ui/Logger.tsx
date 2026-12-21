@@ -19,8 +19,10 @@ import { CheckIcon, MoonIcon } from './icons'
 import { LogCards, type LogCardProps } from './LogCards'
 import type { SolidsAdvice } from '../domain/solids.model'
 import type { RedFlag } from '../knowledge/red-flags.model'
-import { tabChanged } from './logEntry'
-import { clearedForm, holdsAmount, logDrafts, logTimes, prefilledForm, sleepRangeOk, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
+import type { LogTimerKind } from '../domain/logTimers.model'
+import type { LogLimits } from '../domain/timingConfig.model'
+import { keepsForm, stopSavedLogTimer, tabChanged } from './logEntry'
+import { BREAST_TABS, clearedForm, holdsAmount, isBreastTab, logDrafts, pillTab, logTimes, prefilledForm, sleepRangeOk, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
 import { duration, type Unit } from './time'
 import { WhenField } from './WhenField'
 
@@ -62,6 +64,10 @@ interface Props {
   /** Age advice on the Solids tab; a note only, never a reason to block Save. */
   solidsAdvice?: SolidsAdvice
   redFlags?: readonly RedFlag[]
+  logTimers: Partial<Record<LogTimerKind, number>>
+  onLogTimer: (kind: LogTimerKind, action: 'start' | 'cancel') => void
+  /** The longest nursing, pump and activity entries, read from the database. */
+  limits: LogLimits
   onHeadSteady?: () => void
 }
 
@@ -102,16 +108,18 @@ function useLogEntry(p: Readonly<Props>) {
   if (tabChanged(seenTab, p.tab)) {
     // The tab can change from outside (widget, Growth, Vaccines), so reset here, not only on a tab press.
     setSeenTab(p.tab)
-    setForm((current) => clearedForm(current, defaults, p.tab))
-    setChosen(UNTOUCHED)
-    setRound((n) => n + 1)
+    if (!keepsForm(seenTab, p.tab)) {
+      setForm((current) => clearedForm(current, defaults, p.tab))
+      setChosen(UNTOUCHED)
+      setRound((n) => n + 1)
+    }
   }
   if (unit !== p.unit && !holdsAmount(form)) setUnit(p.unit)
   const nursing = nursingDraft(p.timer, p.now)
-  const stopwatchStart = p.tab === 'breast' ? nursing?.at : undefined
+  const stopwatchStart = p.tab === BREAST_TABS.nursing ? nursing?.at : undefined
 
   function context(now: number): LogContext {
-    return { unit, nursing, vaccineTypes: p.vaccineTypes, trackers: p.trackers, ...logTimes(chosen, stopwatchStart, now) }
+    return { unit, nursing, limits: p.limits, vaccineTypes: p.vaccineTypes, trackers: p.trackers, ...logTimes(chosen, stopwatchStart, now) }
   }
 
   return {
@@ -167,7 +175,8 @@ export function Logger(p: Readonly<Props>) {
   function save() {
     const drafts = entry.drafts(nowMs())
     if (drafts.length === 0) return
-    if (p.tab === 'breast') p.onTimer(EMPTY_TIMER)
+    if (p.tab === BREAST_TABS.nursing) p.onTimer(EMPTY_TIMER)
+    stopSavedLogTimer(p.tab, p.logTimers, p.onLogTimer)
     p.onSave(drafts)
     entry.reset()
   }
@@ -175,6 +184,7 @@ export function Logger(p: Readonly<Props>) {
   const cardProps: LogCardProps = {
     ...p,
     weightG: latestWeightG(p.events),
+    pumpingOn: p.on('pumping'),
     form: entry.form,
     unit: entry.unit,
     onUnit: entry.changeUnit,
@@ -211,16 +221,16 @@ export function Logger(p: Readonly<Props>) {
       <LoggerHead {...p} />
 
       <div className="tab-scroll">
-        <Segmented variant="pills" label="What to log" value={p.tab} onChange={p.onTab} options={logTabs} />
+        <Segmented variant="pills" label="What to log" value={pillTab(p.tab)} onChange={p.onTab} options={logTabs} />
       </div>
 
-      <LogCards tab={p.tab} {...cardProps} />
+      <LogCards {...cardProps} />
 
       {p.tab !== 'sleep' && (
         <section className="card">
           <WhenField
             key={entry.round}
-            label={p.tab === 'breast' ? 'Started' : 'Time'}
+            label={isBreastTab(p.tab) ? 'Started' : 'Time'}
             value={entry.chosen.when}
             at={entry.shown.at}
             now={p.now}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_MEASURE_TEXT } from '../domain/growth'
+import { DEFAULT_TIMING_CONFIG } from '../domain/timingConfig'
 import { clearedForm, emptyForm, holdsAmount, logDrafts, logTimes, prefilledForm, toMinutes, type LogContext, type LogForm, type LogTab } from './logDrafts'
 
 const NOW = 1_000_000_000
@@ -11,6 +12,7 @@ const context: LogContext = {
   wokeAt: undefined,
   now: NOW,
   vaccineTypes: [{ id: 'mmr', label: 'MMR' }],
+  limits: DEFAULT_TIMING_CONFIG,
 }
 const form = (patch: Partial<LogForm> = {}): LogForm => ({ ...emptyForm('vitamin d', 'tummy'), ...patch })
 const save = (tab: LogTab, patch: Partial<LogForm> = {}, over: Partial<LogContext> = {}) => logDrafts(tab, form(patch), { ...context, ...over })
@@ -28,6 +30,14 @@ describe('logDrafts', () => {
     expect(save('diaper', { ...poop, contents: 'both' })[0]).toMatchObject({ note: 'Yellow, Seedy, Rash. big one' })
     expect(save('diaper', { stoolColor: 'Green', contents: 'dirty' })[0]).toMatchObject({ note: 'Green' })
     expect(save('diaper', { ...poop, contents: 'wet' })[0]).toMatchObject({ note: 'Rash. big one' })
+  })
+
+  it('saves nursing typed by hand at the chosen time, and prefers a running stopwatch', () => {
+    expect(save('breast', { leftMin: '10', rightMin: '8' })[0]).toEqual({ kind: 'feed', at: NOW - 60_000, method: 'breast', side: 'both', durationMin: 18, leftMin: 10, rightMin: 8 })
+    expect(save('breast', { rightMin: '7', note: 'sleepy' })[0]).toMatchObject({ side: 'right', durationMin: 7, leftMin: 0, rightMin: 7, note: 'sleepy' })
+    expect(save('breast', { leftMin: '0', rightMin: ' ' })).toEqual([])
+    const timed = { kind: 'feed', at: 1, method: 'breast', side: 'left', durationMin: 5, leftMin: 5, rightMin: 0 } as const
+    expect(save('breast', { leftMin: '10' }, { nursing: timed })[0]).toMatchObject({ leftMin: 5, durationMin: 5 })
   })
 
   it('saves solids as a feed with what they tried, at any age', () => {

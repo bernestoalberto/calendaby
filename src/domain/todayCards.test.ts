@@ -12,12 +12,12 @@ const SAVED_ORDER = ['handoff', 'sleep', 'med', 'feed', 'nap', 'diaper']
 const MOVED_ORDER = ['handoff', 'sleep', 'nap', 'med', 'feed', 'diaper']
 
 const EXPECTED_ORDER = [
-  'sayIt', 'logGap', 'addWidget', 'solidsTip', 'scheduled', 'feed', 'diaper', 'sleep', 'med', 'nap', 'activity',
+  'sayIt', 'logGap', 'addWidget', 'solidsTip', 'scheduled', 'feed', 'diaper', 'sleep', 'med', 'nap', 'activity', 'pump',
   'trackers', 'insights', 'sleepIssues', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff',
 ]
 
 describe('today cards table', () => {
-  it('gives a fresh phone the 19 cards in order', async () => {
+  it('gives a fresh phone the 20 cards in order', async () => {
     const store = await SqliteEventStore.open(new NodeSqlDriver())
     const cards = store.todayCards()
     expect(cards.map((c) => c.id)).toEqual(EXPECTED_ORDER)
@@ -29,7 +29,7 @@ describe('today cards table', () => {
   it('adds the cards to a phone on schema 17', async () => {
     const driver = new NodeSqlDriver()
     await SqliteEventStore.open(driver)
-    driver.db.exec("DROP TABLE today_card; DELETE FROM seed_applied WHERE id IN ('todayCards-v1', 'todayCards-v2', 'todayCards-v3', 'todayCards-v4', 'todayCards-v7', 'todayCards-v8'); PRAGMA user_version = 17")
+    driver.db.exec("DROP TABLE today_card; DELETE FROM seed_applied WHERE id IN ('todayCards-v1', 'todayCards-v2', 'todayCards-v3', 'todayCards-v4', 'todayCards-v7', 'todayCards-v8', 'todayCards-v9'); PRAGMA user_version = 17")
     const store = await SqliteEventStore.open(driver)
     expect(store.todayCards().map((c) => c.id)).toEqual(EXPECTED_ORDER)
   })

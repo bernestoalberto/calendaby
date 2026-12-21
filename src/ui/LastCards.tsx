@@ -16,12 +16,12 @@ import {
 } from '../domain/metricTone'
 import { useChoices } from './choicesContext'
 import { Badge } from './controls'
-import { BottleIcon, BreastIcon, DiaperIcon, FaceIcon, MoonIcon, PillIcon } from './icons'
+import { BottleIcon, BreastIcon, DiaperIcon, FaceIcon, MoonIcon, PillIcon, PumpIcon } from './icons'
 import { millilitres } from './logDrafts'
 import { useSection } from './themeContext'
 import { ago } from './time'
 import type { ConfiguredLastCardProps, LastCardKey, LastCardSpec, TodayProps } from './today.model'
-import { lastActivityText, lastDiaperText, lastFeedText, lastMedText, lastSleepText, sleepAction, sleepBadge } from './todayRules'
+import { lastActivityText, lastDiaperText, lastFeedText, lastMedText, lastPumpText, lastSleepText, sleepAction, sleepBadge } from './todayRules'
 import { TodayCard } from './TodayCard'
 
 const DEFAULT_MILK = 'formula'
@@ -142,6 +142,14 @@ const LAST_CARD_SPECS: Record<LastCardKey, LastCardSpec> = {
     text: (p) => lastActivityText(p.lastActivity, p.activityTypes),
     valueTone: (p) => recencyTone(p.lastActivity ? p.now - p.lastActivity.at : undefined, ACTIVITY_GOOD_MS, ACTIVITY_WARN_MS),
     actions: (p) => [{ label: 'Log activity', onClick: () => p.onQuick('activity') }],
+  },
+  pump: {
+    tone: 'med',
+    title: 'Last Pump',
+    icon: () => <PumpIcon />,
+    badge: (p) => (p.lastPump ? <Badge>{ago(p.now - p.lastPump.at)}</Badge> : null),
+    text: (p) => lastPumpText(p.lastPump, p.unit),
+    actions: (p) => [{ label: 'Log pump', onClick: () => p.onQuick('pump') }],
   },
 }
 

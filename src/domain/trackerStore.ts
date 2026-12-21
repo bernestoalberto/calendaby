@@ -10,6 +10,7 @@ import {
   TRACKER_STATES,
   type AlertHaptic,
   type AlertVibration,
+  MEASURE,
   type MeasureType,
   type TrackerField,
   type TrackerFieldRow,
@@ -126,7 +127,7 @@ function parseOptionalPositive(raw: string): number | null {
 }
 
 function toTrackerDef(r: TrackerDbRow): TrackerDef {
-  const measure: MeasureType = (MEASURE_TYPES as readonly string[]).includes(r.measure) ? (r.measure as MeasureType) : 'minutes'
+  const measure: MeasureType = (MEASURE_TYPES as readonly string[]).includes(r.measure) ? (r.measure as MeasureType) : MEASURE.minutes
   const state: TrackerState = (TRACKER_STATES as readonly string[]).includes(r.state) ? (r.state as TrackerState) : 'active'
   const alertVibrate: AlertVibration = (ALERT_VIBRATIONS as readonly string[]).includes(r.alertVibrate)
     ? (r.alertVibrate as AlertVibration)

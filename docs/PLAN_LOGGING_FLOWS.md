@@ -43,7 +43,9 @@ Items 5 Breastfeeding with a pumping timer, 6 feeding wakes the baby, 9 Activity
 
 Done when: a bottle saved while asleep in the day ends the sleep, and one at night does not; pump and activity timers survive leaving the screen; an earlier nursing session can be typed in; a browser test covers the Breastfeeding switch at 320px.
 
-## Phase 3: health (not started)
+## Phase 3: health (temperature built, prescription course not started)
+
+Temperature used option A (the `track` kind, no server change): seed `temperatureTracker-v1`, fever note from `feverNote`. Phase 2 left out the Sleep card merge.
 
 Item 4 temperature and a prescription course.
 

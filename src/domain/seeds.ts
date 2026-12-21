@@ -20,9 +20,10 @@ import type { FeedMax } from './feedMax.model'
 import { DEFAULT_LISTS, DEFAULT_SETTINGS, OPTION_LISTS } from './options'
 import { DASHBOARD_CARD_IDS, MAX_DASHBOARD_CARDS } from './dashboardCards'
 import type { TodayCardSeedRow } from './todayCards.model'
-import { DEFAULT_TODAY_CARDS, TODAY_CARDS_V7, TODAY_CARDS_V8 } from './todayCards.seed'
+import { DEFAULT_TODAY_CARDS, TODAY_CARDS_V7, TODAY_CARDS_V8, TODAY_CARDS_V9 } from './todayCards.seed'
 import type { UiChoiceLabelRename, UiChoiceSeedRow } from './choices.model'
-import { DEFAULT_UI_CHOICES, UI_CHOICE_RENAMES_V1, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4, UI_CHOICES_V5, UI_CHOICES_V6 } from './choices.seed'
+import { DEFAULT_UI_CHOICES, UI_CHOICE_RENAMES_V1, UI_CHOICE_RENAMES_V2, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4, UI_CHOICES_V5, UI_CHOICES_V6 } from './choices.seed'
+import { TEMPERATURE_QUICK_PICKS, TEMPERATURE_TRACKER_ID } from './temperature'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings'
 import type { SolidsConfig } from './solids.model'
 import { DEFAULT_SOLIDS_CONFIG, SOLIDS_SETTING_KEYS } from './solids.seed'
@@ -317,6 +318,11 @@ export const SEEDS: Seed[] = [
     statements: TODAY_CARDS_V8.map(insertTodayCardSql),
   },
   {
+    id: 'todayCards-v9',
+    since: Infinity,
+    statements: TODAY_CARDS_V9.map(insertTodayCardSql),
+  },
+  {
     id: 'timingDefaults-v1',
     since: Infinity,
     statements: [
@@ -367,6 +373,15 @@ export const SEEDS: Seed[] = [
       `INSERT OR IGNORE INTO settings (key, value) VALUES ('activityHistoryDays', '7')`,
       `INSERT OR IGNORE INTO settings (key, value) VALUES ('wakeWindowMaxHours', '8')`,
       `INSERT OR IGNORE INTO settings (key, value) VALUES ('recentLookbackDays', '3')`,
+    ],
+  },
+  {
+    id: 'logLimits-v1',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('nursingMaxMin', '240')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('pumpMaxMin', '240')`,
+      `INSERT OR IGNORE INTO settings (key, value) VALUES ('activityMaxMin', '600')`,
     ],
   },
   {
@@ -554,6 +569,35 @@ export const SEEDS: Seed[] = [
     id: 'appointmentsName-v1',
     since: Infinity,
     statements: [...UI_CHOICE_RENAMES_V1.map(renameUiChoiceSql), ...FEATURE_RENAMES_V1.map(renameFeatureSql)],
+  },
+  {
+    // Nursing and Pumping share the Breastfeeding tab; the separate Pump tab is switched off.
+    id: 'breastfeedingTab-v1',
+    since: Infinity,
+    statements: [...UI_CHOICE_RENAMES_V2.map(renameUiChoiceSql), `UPDATE ui_choice SET enabled = 0 WHERE grp = 'logTab' AND value = 'pump'`],
+  },
+  {
+    id: 'whatsNew-v10',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('last-pump', 'Last pump on Today', 'Once you have pumped, a Last pump card shows when and how much. It only appears while pumping is turned on.', 'today', '', 'Today', 130)`,
+    ],
+  },
+  {
+    // A pinned Temperature number tracker with fever-line quick picks. A parent's own tracker with this id is kept.
+    id: 'temperatureTracker-v1',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO activity_types (id, label, measure, unit, icon, color, quick, state, pinned, sort) VALUES (${sqlText(TEMPERATURE_TRACKER_ID)}, 'Temperature', 'number', '°F', 'pill', 'sage', ${sqlText(JSON.stringify(TEMPERATURE_QUICK_PICKS))}, 'active', 1, (SELECT COALESCE(MAX(sort), -1) + 1 FROM activity_types))`,
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('log-temperature', 'Log a temperature', 'Tap a reading on the Temperature tracker. A fever shows the call-the-pediatrician note for your baby''s age. Change the unit to °C in Activity > Manage trackers.', 'activity', '', 'Activity > Temperature', 140)`,
+    ],
+  },
+  {
+    id: 'whatsNew-v9',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('log-breastfeeding', 'Breastfeeding and pump timers', 'Nursing and pumping now share one Breastfeeding tab. Pumping and activities have their own Start/Stop timer, and you can type the minutes of an earlier nursing session. A feed logged while baby is asleep now ends the sleep.', 'log', '', 'Log > Breastfeeding', 120)`,
+    ],
   },
   {
     // Automatic night sleep and the Feed card's quick row, both starting as before (feed row: first 3 quick picks).

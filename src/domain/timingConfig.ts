@@ -19,7 +19,16 @@ export const DEFAULT_TIMING_CONFIG: TimingConfig = {
   activityHistoryDays: 7,
   wakeWindowMaxHours: 8,
   recentLookbackDays: 3,
+  nursingMaxMin: 240,
+  pumpMaxMin: 240,
+  activityMaxMin: 600,
 }
+
+/** Hard ceilings: the event schema's own limits. The stored settings may lower a limit, never raise it past these. */
+const NURSING_MAX_CEILING = 240
+const PUMP_MAX_CEILING = 240
+const ACTIVITY_MAX_CEILING = 600
+const ENTRY_MAX_FLOOR = 1
 
 export function boundedInt(raw: string | undefined, min: number, max: number, fallback: number): number {
   const n = Number(raw)
@@ -56,5 +65,8 @@ export function parseTimingConfig(read: (key: string) => string | undefined): Ti
     activityHistoryDays: boundedInt(read('activityHistoryDays'), 3, 30, DEFAULT_TIMING_CONFIG.activityHistoryDays),
     wakeWindowMaxHours: boundedInt(read('wakeWindowMaxHours'), 4, 16, DEFAULT_TIMING_CONFIG.wakeWindowMaxHours),
     recentLookbackDays: boundedInt(read('recentLookbackDays'), 1, 14, DEFAULT_TIMING_CONFIG.recentLookbackDays),
+    nursingMaxMin: boundedInt(read('nursingMaxMin'), ENTRY_MAX_FLOOR, NURSING_MAX_CEILING, DEFAULT_TIMING_CONFIG.nursingMaxMin),
+    pumpMaxMin: boundedInt(read('pumpMaxMin'), ENTRY_MAX_FLOOR, PUMP_MAX_CEILING, DEFAULT_TIMING_CONFIG.pumpMaxMin),
+    activityMaxMin: boundedInt(read('activityMaxMin'), ENTRY_MAX_FLOOR, ACTIVITY_MAX_CEILING, DEFAULT_TIMING_CONFIG.activityMaxMin),
   }
 }

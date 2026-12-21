@@ -5,6 +5,9 @@ import type { FeedAgeBand } from '../domain/feedGuidance.model'
 import type { FeedMax } from '../domain/feedMax.model'
 import { bodyUnits } from '../domain/growth'
 import { elapsed, lastSide, switchSide, toggle, EMPTY_TIMER, type NursingTimer, type Side } from '../domain/nursing'
+import { timerMinutes } from '../domain/logTimers'
+import type { LogLimits } from '../domain/timingConfig.model'
+import type { LogTimerKind } from '../domain/logTimers.model'
 import type { ListId } from '../domain/options'
 import type { SolidsAdvice } from '../domain/solids.model'
 import type { RedFlag } from '../knowledge/red-flags.model'
@@ -12,7 +15,7 @@ import type { SleepSession } from '../domain/summary'
 import { SOURCES } from '../knowledge/sources'
 import { sleepLengthWarning } from '../domain/sleepWhen'
 import type { NewTrackerInput, TrackerDef } from '../domain/trackerStore.model'
-import type { MeasureType } from '../domain/trackerSync.model'
+import { MEASURE, type MeasureType } from '../domain/trackerSync.model'
 import type { VaccineType } from '../domain/vaccines'
 import type { When } from '../domain/when'
 import { useChoices } from './choicesContext'
@@ -21,7 +24,7 @@ import { useFeedMax } from './feedMaxContext'
 import { Badge, Segmented, SleepWarning, TagChips } from './controls'
 import { BottleIcon, BreastIcon, ClockIcon, DiaperIcon, FaceIcon, MinusIcon, PauseIcon, PillIcon, PlayIcon, PlusIcon, PumpIcon, RulerIcon, StopIcon, SwapIcon } from './icons'
 import { clock } from './kinds'
-import { sleepRangeOk, type LogForm, type LogTab } from './logDrafts'
+import { BREAST_TABS, sleepRangeOk, type LogForm, type LogTab } from './logDrafts'
 import { MeasureFields } from './MeasureFields'
 import { duration, OZ, stopwatch, type Unit } from './time'
 import { WhenField } from './WhenField'
@@ -62,6 +65,15 @@ export interface LogCardProps {
   solidsAdvice?: SolidsAdvice
   /** The pediatric red flags, to note black, red or white stool picked on a diaper. */
   redFlags?: readonly RedFlag[]
+  tab: LogTab
+  onTab: (t: LogTab) => void
+  /** Whether the pumping feature is on, so Breastfeeding offers its Nursing | Pumping switch. */
+  pumpingOn: boolean
+  /** When each Log stopwatch (pump, activity) was started; absent while it is not running. */
+  logTimers: Partial<Record<LogTimerKind, number>>
+  onLogTimer: (kind: LogTimerKind, action: 'start' | 'cancel') => void
+  /** The longest nursing, pump and activity entries, read from the database. */
+  limits: LogLimits
   onHeadSteady?: () => void
   pastSleep: {
     fell: When | null
@@ -172,9 +184,62 @@ function NursingSide({ side, timer, now, onTimer }: Readonly<{ side: Side; timer
   )
 }
 
-function NursingCard({ baby, now, lists, form, set, timer, onTimer }: Readonly<LogCardProps>) {
+const BREAST_MODES: { value: LogTab; label: string }[] = [
+  { value: BREAST_TABS.nursing, label: 'Nursing' },
+  { value: BREAST_TABS.pumping, label: 'Pumping' },
+]
+
+/** Nursing and pumping share the Breastfeeding tab; Pumping is its own Log tab inside. */
+function BreastModeSwitch({ tab, onTab, pumpingOn }: Readonly<Pick<LogCardProps, 'tab' | 'onTab' | 'pumpingOn'>>) {
+  if (!pumpingOn) return null
+  return <Segmented variant="pills" label="Nursing or pumping" value={tab} onChange={onTab} options={BREAST_MODES} />
+}
+
+/** A Start/Stop stopwatch that keeps running when the screen is left; Stop fills the minutes box. */
+function LogStopwatch({ kind, label, now, logTimers, onLogTimer, set, limits }: Readonly<Pick<LogCardProps, 'now' | 'logTimers' | 'onLogTimer' | 'set' | 'limits'> & { kind: LogTimerKind; label: string }>) {
+  const startedAt = logTimers[kind]
+  const running = startedAt !== undefined
+
+  function stop() {
+    if (startedAt === undefined) return
+    const minutes = timerMinutes(startedAt, nowMs(), kind, limits)
+    // Past the limit the box is left empty, not clamped, so a forgotten stopwatch never saves a wrong duration.
+    set({ minutes: minutes === undefined ? '' : String(minutes) })
+    onLogTimer(kind, 'cancel')
+  }
+
+  return (
+    <div className={running ? 'side running' : 'side'}>
+      <span className="side-label">{label}</span>
+      <span className="timer-num">{stopwatch(running ? now - startedAt : 0)}</span>
+      <button type="button" className={running ? 'pill primary' : 'pill quiet'} onClick={running ? stop : () => onLogTimer(kind, 'start')}>
+        {running ? <StopIcon width={20} height={20} /> : <PlayIcon width={20} height={20} />}
+        {running ? 'Stop' : 'Start'}
+      </button>
+    </div>
+  )
+}
+
+/** Left and right minutes for a session that was not timed. The time below is when it started. */
+function ManualNursing({ form, set }: Readonly<Pick<LogCardProps, 'form' | 'set'>>) {
+  return (
+    <details className="section-style">
+      <summary>
+        <span>
+          <b>Enter manually</b>
+          <small className="muted">An earlier session: minutes per side, then its start time below</small>
+        </span>
+      </summary>
+      <TextField label="Left minutes" inputMode="numeric" value={form.leftMin} onChange={(leftMin) => set({ leftMin })} placeholder="10" />
+      <TextField label="Right minutes" inputMode="numeric" value={form.rightMin} onChange={(rightMin) => set({ rightMin })} placeholder="8" />
+    </details>
+  )
+}
+
+function NursingCard({ baby, now, lists, form, set, timer, onTimer, tab, onTab, pumpingOn }: Readonly<LogCardProps>) {
   return (
     <>
+      <BreastModeSwitch tab={tab} onTab={onTab} pumpingOn={pumpingOn} />
       <section className="card">
         <div className="card-head">
           <CardTitle tone="feed" icon={<BreastIcon />}>
@@ -194,6 +259,7 @@ function NursingCard({ baby, now, lists, form, set, timer, onTimer }: Readonly<L
             Reset Timers
           </button>
         </div>
+        <ManualNursing form={form} set={set} />
       </section>
 
       <TagsCard title="Tags & notes" options={lists.feedTags} form={form} set={set} placeholder={`e.g. ${baby} latched well, drifted off quickly…`} />
@@ -428,8 +494,8 @@ function MedCard({ lists, form, set }: Readonly<LogCardProps>) {
 }
 
 const MEASURE_CHOICES: { value: MeasureType; label: string }[] = [
-  { value: 'minutes', label: 'Minutes' },
-  { value: 'count', label: 'Count' },
+  { value: MEASURE.minutes, label: 'Minutes' },
+  { value: MEASURE.count, label: 'Count' },
   { value: 'number', label: 'Number' },
   { value: 'done', label: 'Done' },
 ]
@@ -459,7 +525,7 @@ function MeasureInputs({
   form: LogForm
   set: (patch: Partial<LogForm>) => void
 }>) {
-  const isCount = measure === 'count'
+  const isCount = measure === MEASURE.count
   const fallbackPresets = isCount ? [1, 2, 3, 5] : []
   const presets = selected && selected.quick.length > 0 ? selected.quick : fallbackPresets
   const unit = selected?.unit ?? ''
@@ -484,9 +550,9 @@ function ActivityInputs({
   form: LogForm
   set: (patch: Partial<LogForm>) => void
 }>) {
-  const measure = selected?.measure ?? 'minutes'
-  if (measure === 'done') return <p className="muted small">Logs as done.</p>
-  if (measure === 'minutes') {
+  const measure = selected?.measure ?? MEASURE.minutes
+  if (measure === MEASURE.done) return <p className="muted small">Logs as done.</p>
+  if (measure === MEASURE.minutes) {
     const presets = selected && selected.quick.length > 0 ? selected.quick : durations
     return (
       <>
@@ -498,11 +564,11 @@ function ActivityInputs({
   return <MeasureInputs selected={selected} measure={measure} form={form} set={set} />
 }
 
-function ActivityCard({ lists, form, set, activityTypes, trackers, onAddActivityType, onCreateTracker }: Readonly<LogCardProps>) {
-  const [measure, setMeasure] = useState<MeasureType>('minutes')
+function ActivityCard({ lists, form, set, activityTypes, trackers, onAddActivityType, onCreateTracker, now, logTimers, onLogTimer, limits }: Readonly<LogCardProps>) {
+  const [measure, setMeasure] = useState<MeasureType>(MEASURE.minutes)
   const items = trackers
     ? trackers.filter((t) => t.state === 'active')
-    : activityTypes.map((t) => ({ id: t.id, label: t.label, measure: 'minutes' as const, unit: '', quick: [] as number[] }))
+    : activityTypes.map((t) => ({ id: t.id, label: t.label, measure: MEASURE.minutes, unit: '', quick: [] as number[] }))
   const selected = items.find((t) => t.id === form.activity)
 
   return (
@@ -513,6 +579,7 @@ function ActivityCard({ lists, form, set, activityTypes, trackers, onAddActivity
         </CardTitle>
       </div>
       <Chips options={items.map((t) => ({ value: t.id, label: t.label }))} value={form.activity} onPick={(activity) => set({ activity, trackValue: '' })} />
+      {(selected?.measure ?? MEASURE.minutes) === MEASURE.minutes && <LogStopwatch kind="activity" label="TIMER" now={now} logTimers={logTimers} onLogTimer={onLogTimer} set={set} limits={limits} />}
       <ActivityInputs selected={selected} durations={lists.durations.map(Number)} form={form} set={set} />
       <NoteField form={form} set={set} placeholder="e.g. Lifted her head the whole time" />
       {onCreateTracker && <Segmented variant="pills" label="New tracker type" value={measure} onChange={setMeasure} options={MEASURE_CHOICES} />}
@@ -529,9 +596,11 @@ function ActivityCard({ lists, form, set, activityTypes, trackers, onAddActivity
   )
 }
 
-function PumpCard({ unit, form, set }: Readonly<LogCardProps>) {
+function PumpCard({ unit, form, set, now, logTimers, onLogTimer, limits, tab, onTab, pumpingOn }: Readonly<LogCardProps>) {
   const pumpSides = useChoices('side').map((c) => ({ value: c.value as NonNullable<LogForm['pumpSide']>, label: c.label }))
   return (
+    <>
+    <BreastModeSwitch tab={tab} onTab={onTab} pumpingOn={pumpingOn} />
     <section className="card">
       <div className="card-head">
         <CardTitle tone="lilac" icon={<PumpIcon />}>
@@ -540,9 +609,11 @@ function PumpCard({ unit, form, set }: Readonly<LogCardProps>) {
       </div>
       <TextField label={`Amount (${unit})`} inputMode="decimal" value={form.pumpAmount} onChange={(pumpAmount) => set({ pumpAmount })} placeholder={unit === 'oz' ? '4' : '120'} />
       <Chips options={pumpSides} value={form.pumpSide} onPick={(side) => set({ pumpSide: form.pumpSide === side ? null : side })} />
+      <LogStopwatch kind="pump" label="PUMPING" now={now} logTimers={logTimers} onLogTimer={onLogTimer} set={set} limits={limits} />
       <TextField label="Minutes (optional)" inputMode="numeric" value={form.minutes} onChange={(minutes) => set({ minutes })} placeholder="20" />
       <NoteField form={form} set={set} />
     </section>
+    </>
   )
 }
 
@@ -642,7 +713,7 @@ const CARDS: Record<LogTab, (props: Readonly<LogCardProps>) => ReactNode> = {
 }
 
 /** The cards for the chosen tab. */
-export function LogCards({ tab, ...props }: Readonly<LogCardProps & { tab: LogTab }>) {
-  const Cards = CARDS[tab]
+export function LogCards(props: Readonly<LogCardProps>) {
+  const Cards = CARDS[props.tab]
   return <Cards {...props} />
 }

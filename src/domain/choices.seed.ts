@@ -98,3 +98,8 @@ export const UI_CHOICES_V6: readonly UiChoiceSeedRow[] = [
 export const UI_CHOICE_RENAMES_V1: readonly UiChoiceLabelRename[] = [
   { grp: 'bottomNav', value: 'calendar', from: 'Calendar', to: 'Visits' },
 ]
+
+/** breastfeedingTab-v1: Nursing and Pumping share one tab, so Breast reads Breastfeeding (the fallback gets it too). */
+export const UI_CHOICE_RENAMES_V2: readonly UiChoiceLabelRename[] = [
+  { grp: 'logTab', value: 'breast', from: 'Breast', to: 'Breastfeeding' },
+]

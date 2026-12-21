@@ -1,3 +1,4 @@
+import { MEASURE } from '../domain/trackerSync.model'
 import { trackerDays } from '../domain/activity'
 import type { DraftEvent } from '../domain/events'
 import { dayFraction, metricClass, progressTone } from '../domain/metricTone'
@@ -72,7 +73,7 @@ function PinnedTrackerRow({
   const chips = quickChips(t)
   const unitSuffix = t.unit ? ` ${t.unit}` : ''
   let toneClass: string | undefined
-  if (t.measure === 'done') toneClass = metricClass(day?.count ? 'good' : 'warn')
+  if (t.measure === MEASURE.done) toneClass = metricClass(day?.count ? 'good' : 'warn')
   else if (t.goal) toneClass = metricClass(progressTone(day?.value ?? 0, t.goal, elapsed))
 
   return (
@@ -88,14 +89,14 @@ function PinnedTrackerRow({
       {onQuickLog && (
         <div className="quick-inline">
           <TimerControls timerMs={timerMs} onStart={onStart} onStop={onStop} onCancel={onCancel} />
-          {t.measure === 'done' ? (
+          {t.measure === MEASURE.done ? (
             <button type="button" className="chip" aria-label={`Log ${t.label} done`} onClick={() => onQuickLog(quickDraft(t, 1))}>
               Done
             </button>
           ) : (
             chips.map((v) => {
-              const prefix = t.measure === 'count' ? '+' : ''
-              const suffix = t.measure === 'minutes' ? 'm' : unitSuffix
+              const prefix = t.measure === MEASURE.count ? '+' : ''
+              const suffix = t.measure === MEASURE.minutes ? 'm' : unitSuffix
               return (
                 <button
                   key={v}

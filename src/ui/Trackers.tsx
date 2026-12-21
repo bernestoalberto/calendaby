@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { MeasureTypeOption, NewTrackerInput, TrackerColor, TrackerDef, TrackerIcon } from '../domain/trackerStore.model'
-import { type AlertHaptic, type AlertVibration, type MeasureType, type TrackerField } from '../domain/trackerSync.model'
+import { type AlertHaptic, type AlertVibration, MEASURE, type MeasureType, type TrackerField } from '../domain/trackerSync.model'
 import { triggerHaptic, vibratePhone } from '../notifications'
 import { useChoices } from './choicesContext'
 import { Badge, Sheet } from './controls'
@@ -249,7 +249,7 @@ function TrackerRow({
             </select>
           </label>
         </div>
-        {(t.measure === 'number' || t.measure === 'count') && (
+        {(t.measure === MEASURE.number || t.measure === MEASURE.count) && (
           <label className="field">
             <span className="field-label">Unit</span>
             <input
@@ -263,7 +263,7 @@ function TrackerRow({
             />
           </label>
         )}
-        {(t.measure === 'minutes' || t.measure === 'count') && (
+        {(t.measure === MEASURE.minutes || t.measure === MEASURE.count) && (
           <div className="row-field">
             <label className="field">
               <span className="field-label">Daily goal</span>
@@ -361,7 +361,7 @@ function TrackerRow({
 
 export function TrackersSheet({ trackers, icons, colors, measures, onCreate, onUpdate, onPin, onClose }: Readonly<TrackersSheetProps>) {
   const [name, setName] = useState('')
-  const [measure, setMeasure] = useState<MeasureType>(measures[0]?.id ?? 'minutes')
+  const [measure, setMeasure] = useState<MeasureType>(measures[0]?.id ?? MEASURE.minutes)
   const [unit, setUnit] = useState('')
   const [alertMin, setAlertMin] = useState('')
   const [alertRepeat, setAlertRepeat] = useState(false)
@@ -447,7 +447,7 @@ export function TrackersSheet({ trackers, icons, colors, measures, onCreate, onU
                 ))}
               </select>
             </label>
-            {(measure === 'number' || measure === 'count') && (
+            {(measure === MEASURE.number || measure === MEASURE.count) && (
               <label className="field">
                 <span className="field-label">Unit</span>
                 <input value={unit} maxLength={16} placeholder="e.g. °F" onChange={(e) => setUnit(e.target.value)} />
