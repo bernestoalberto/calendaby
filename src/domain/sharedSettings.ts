@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { optionProblem, type ListId } from './options.js'
+import { isTimeZone } from './timeZone.js'
 import type { ListKey, SettingChangeDraft, SettingValueDraft, SharedKey, SharedListId } from './sharedSettings.model.js'
 export type { ListKey, SharedListId } from './sharedSettings.model.js'
 
@@ -22,6 +23,7 @@ export const SHARED_KEYS = [
   'unit',
   'sleepGoalHours',
   'sleepGoalAuto',
+  'timeZone',
   ...(LIST_KEYS as [ListKey, ...ListKey[]]),
 ] as const
 
@@ -114,6 +116,7 @@ const RULES: Record<SharedKey, z.ZodType<string>> = {
   unit: z.enum(['oz', 'ml']),
   sleepGoalHours: SleepGoalHours,
   sleepGoalAuto: z.enum(['on', 'off']),
+  timeZone: z.string().refine(isTimeZone),
   ...LIST_RULES,
 }
 

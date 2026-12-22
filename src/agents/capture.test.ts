@@ -24,6 +24,11 @@ describe('parseLog', () => {
     })
   })
 
+  it('reads "drank" as a bottle, as parents say it to a voice assistant', () => {
+    expect(parseLog('she drank 4 ounces', now)).toMatchObject({ drafts: [{ kind: 'feed', method: 'bottle', amountMl: 118 }], unsure: [] })
+    expect(parseLog('drank 90 ml at 3', now).drafts[0]).toMatchObject({ method: 'bottle', amountMl: 90, at: at(15) })
+  })
+
   it('keeps a wet and dirty diaper as one event', () => {
     expect(parseLog('wet and dirty diaper', now).drafts).toEqual([
       { kind: 'diaper', at: now.getTime(), contents: 'both' },

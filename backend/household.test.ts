@@ -474,3 +474,12 @@ describe('opening the shared store', () => {
     expect(opened.map((o) => o.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled'])
   })
 })
+
+describe('recentEvents', () => {
+  it('returns the household entries from a moment on, oldest first, without deleted ones or other households', async () => {
+    await store.putEvents(A, [feed('late', 300), feed('old', 100), feed('gone', 250), feed('early', 200)])
+    await store.putEvents(B, [feed('theirs', 300)])
+    await store.deleteEvents(A, ['gone'])
+    expect((await store.recentEvents(A, 200)).map((e) => e.id)).toEqual(['early', 'late'])
+  })
+})

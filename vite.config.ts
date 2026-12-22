@@ -58,17 +58,21 @@ function shortSha(): string {
 
 const buildStamp = () => `${new Date().toISOString().slice(0, ISO_MINUTE_LENGTH).replace('T', ' ')} UTC`
 
-/** Dev middleware: turns a Node request into a Fetch Request (forwarding the given headers), calls `handle`, writes its JSON reply. */
+/**
+ * Dev middleware: turns a Node request into a Fetch Request (forwarding the given headers), calls `handle`, writes its
+ * JSON reply. `keepHost` keeps the real host and port in the URL, for routes that name their own address (/api/mcp).
+ */
 function jsonHandler(
   fallbackUrl: string,
   headersFor: (req: IncomingMessage) => Record<string, string>,
   handle: (request: Request) => Promise<Response>,
+  keepHost = false,
 ) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     const chunks: Buffer[] = []
     for await (const chunk of req) chunks.push(chunk as Buffer)
     const out = await handle(
-      new Request(`http://localhost${req.url ?? fallbackUrl}`, {
+      new Request(`http://${keepHost ? (req.headers.host ?? 'localhost') : 'localhost'}${req.url ?? fallbackUrl}`, {
         method: req.method,
         headers: headersFor(req),
         body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
@@ -76,6 +80,8 @@ function jsonHandler(
     )
     res.statusCode = out.status
     res.setHeader('content-type', 'application/json')
+    const challenge = out.headers.get('www-authenticate')
+    if (challenge) res.setHeader('www-authenticate', challenge)
     res.end(await out.text())
   }
 }
@@ -110,6 +116,37 @@ function vercelApi(): Plugin {
         '/api/stripe/webhook',
         jsonHandler('', (req) => ({ 'content-type': 'application/json', 'stripe-signature': String(req.headers['stripe-signature'] ?? '') }), async (request) => {
           const { POST } = await server.ssrLoadModule('/api/stripe/webhook.ts')
+          return POST(request)
+        }),
+      )
+      server.middlewares.use(
+        '/api/mcp',
+        jsonHandler(
+          '',
+          (req) => ({
+            'content-type': 'application/json',
+            accept: req.headers.accept ?? '',
+            authorization: req.headers.authorization ?? '',
+            ...(req.headers['mcp-protocol-version'] ? { 'mcp-protocol-version': String(req.headers['mcp-protocol-version']) } : {}),
+          }),
+          async (request) => {
+            const { POST, GET } = await server.ssrLoadModule('/api/mcp.ts')
+            return request.method === 'POST' ? POST(request) : GET()
+          },
+          true,
+        ),
+      )
+      server.middlewares.use('/.well-known/oauth-protected-resource', async (req, res) => {
+        const { GET } = await server.ssrLoadModule('/api/oauth-protected-resource.ts')
+        const out: Response = GET(new Request(`http://${req.headers.host ?? 'localhost'}${req.originalUrl ?? '/'}`))
+        res.statusCode = out.status
+        res.setHeader('content-type', 'application/json')
+        res.end(await out.text())
+      })
+      server.middlewares.use(
+        '/api/home',
+        jsonHandler('', (req) => ({ 'content-type': 'application/json', authorization: req.headers.authorization ?? '' }), async (request) => {
+          const { POST } = await server.ssrLoadModule('/api/home.ts')
           return POST(request)
         }),
       )

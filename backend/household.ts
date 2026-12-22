@@ -84,6 +84,8 @@ export interface SharedStore {
   forget(userId: string): Promise<void>
   /** Inserts or updates events. A deleted event is not brought back by a late upload from another phone. */
   putEvents(householdId: string, events: BabyEvent[]): Promise<number>
+  /** Events that happened at or after `fromAt` and are not deleted, oldest first. */
+  recentEvents(householdId: string, fromAt: number): Promise<BabyEvent[]>
   /** Marks events deleted but keeps them so other phones learn about it. Returns how many there were to delete. */
   deleteEvents(householdId: string, ids: string[]): Promise<number>
   /**
@@ -163,6 +165,7 @@ const PUT_SETTING_SQL = `INSERT INTO household_setting (household_id, key, value
 const GET_SETTING_SQL = 'SELECT value FROM household_setting WHERE household_id = ? AND key = ?'
 // Compare-and-swap: writes only while the stored value is still the one read.
 const SWAP_SETTING_SQL = 'UPDATE household_setting SET value = ?, updated_at = ? WHERE household_id = ? AND key = ? AND value = ?'
+const RECENT_EVENTS_SQL = 'SELECT body FROM event WHERE household_id = ? AND at >= ? AND deleted_at IS NULL ORDER BY at'
 const LIST_HOUSEHOLD_SETTINGS_SQL = 'SELECT key, value FROM household_setting WHERE household_id = ? ORDER BY key'
 const GET_PHOTO_SQL = 'SELECT photo FROM household_photo WHERE household_id = ?'
 const SET_PHOTO_SQL = `INSERT INTO household_photo (household_id, photo, updated_at) VALUES (?, ?, ?)
@@ -590,6 +593,11 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
       ])
       const results = await db.batch(statements, 'write')
       return results.filter((_, i) => i % 2 === 1).reduce((n, r) => n + r.rowsAffected, 0)
+    },
+
+    async recentEvents(householdId, fromAt) {
+      const { rows } = await db.execute({ sql: RECENT_EVENTS_SQL, args: [householdId, fromAt] })
+      return rows.flatMap((r) => parseStoredEvent(text(r.body)) ?? [])
     },
 
     async deleteEvents(householdId, ids) {

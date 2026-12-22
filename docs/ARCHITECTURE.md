@@ -98,6 +98,7 @@ Import the repo, set `OPEN_ROUTER_API`, optionally `MODEL_NAME`, and `AGENT_ALLO
 - The model names sources by id and the server turns them into links, and a card that fails the rules is dropped rather than repaired, because a model can be steered by anything in the data it reads.
 - Dismissing the add-widget card is a local setting (`widgetPromptDismissed`), not a shared one: a widget lives on one phone's home screen, so one parent's answer says nothing about the other's phone.
 - The add-widget card is an entry in the Today card order (`addWidget` in `src/domain/cardOrder.ts`), so it is placed and rearranged by the same rules as the other cards instead of needing a special slot.
+- Voice assistants (Gemini first, then Alexa; plan in `docs/PLAN_VOICE.md`) write into the household log on the server, and phones pick the entries up through the normal sync. The parser runs on the server in the household's time zone, a shared `timeZone` setting each phone sends on open, because Vercel runs in UTC. Voice entries keep the event format and say where they came from in `loggedBy` ("Ernesto via Gemini"), so phones on older versions still read them.
 
 ## Changelog
 
