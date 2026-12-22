@@ -1,5 +1,5 @@
 import { checkBotId } from 'botid/server'
-import { bearerToken, defaultVerifier, isDeviceToken } from './auth.js'
+import { bearerToken, defaultVerifier } from './auth.js'
 import type { Verifier } from './auth.model.js'
 import type { BotIdGuardDeps } from './botid.model.js'
 import { isNativeOrigin } from './origins.js'
@@ -25,15 +25,13 @@ function requestHeaders(request: Request): Record<string, string> {
 }
 
 /**
- * The Clerk user id of a native app request carrying a verified session JWT, or its device token, or null.
- * The Origin header is forgeable; the JWT or the 256-bit device token is what protects the skip.
+ * The Clerk user id of a native app request carrying a token the server verifies (a web session JWT, or the Android
+ * app's Clerk OAuth access token), or null. The Origin header is forgeable; the token verification is what protects the skip.
  */
 async function verifiedNativeUserId(request: Request, verify: Verifier | undefined): Promise<string | null> {
   if (!verify || !isNativeOrigin(request.headers.get(ORIGIN_HEADER))) return null
   const token = bearerToken(request)
   if (!token) return null
-  // Temporary until Android Clerk sign-in ships: the app can't send the BotID header, so its device token stands in.
-  if (isDeviceToken(token)) return token
   try {
     return await verify(token)
   } catch (err) {
@@ -61,8 +59,8 @@ async function passesBotId(request: Request, deps: BotIdGuardDeps): Promise<bool
 }
 
 /**
- * Verifies a request with Vercel BotID when running on Vercel. A native app origin with a verified Clerk session JWT
- * or an Android device token skips BotID, because the app cannot send the BotID header cross-origin.
+ * Verifies a request with Vercel BotID when running on Vercel. A native app origin with a verified Clerk token skips
+ * BotID, because the app cannot send the BotID header cross-origin.
  * Returns `true` outside Vercel (local dev, self-hosted Node, and Vitest) so those environments work without OIDC.
  */
 export async function verifyHumanRequest(request: Request, deps: BotIdGuardDeps = {}): Promise<boolean> {

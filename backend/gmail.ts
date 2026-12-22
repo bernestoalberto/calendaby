@@ -120,8 +120,6 @@ export function gmailMailbox(accessToken: string, fetchImpl: typeof fetch = fetc
   }
 }
 
-const DEVICE_USER_PREFIX = 'dev_'
-
 async function storedGoogleAccessToken(userId: string, options: GoogleTokenOptions): Promise<string | undefined> {
   const config = options.oauthConfig ?? googleOAuthConfigFromEnv()
   const provider = options.shared ?? (config ? sharedStore : undefined)
@@ -148,7 +146,7 @@ export async function googleAccessToken(userId: string, options: GoogleTokenOpti
   const stored = await storedGoogleAccessToken(userId, options)
   if (stored) return stored
   const secretKey = process.env.CLERK_SECRET_KEY
-  if (!secretKey || userId.startsWith(DEVICE_USER_PREFIX)) {
+  if (!secretKey) {
     throw new GoogleError('Google is not connected to this account. Connect Gmail to allow access.')
   }
   const { data } = await createClerkClient({ secretKey }).users.getUserOauthAccessToken(userId, 'google')
@@ -178,7 +176,7 @@ export async function googleConnectionStatus(
     // Shared store unavailable; fall through to Clerk check.
   }
   const secretKey = process.env.CLERK_SECRET_KEY
-  if (!secretKey || userId.startsWith(DEVICE_USER_PREFIX)) {
+  if (!secretKey) {
     return { connected: false, scopes: [] }
   }
   try {

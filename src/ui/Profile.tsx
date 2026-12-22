@@ -147,7 +147,7 @@ function visibleSectionIds(showAccount: boolean, showFamily: boolean, hasDashboa
 const widgetAvailable = isAndroidNative()
 
 export function Profile(p: Readonly<Props>) {
-  const { signedIn, householdReady } = useAccount()
+  const { signedIn, householdReady, signIn } = useAccount()
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => ({ family: Boolean(p.joinCode), ...(p.openSection ? { [p.openSection]: true } : {}) }))
   useEffect(() => {
     const target = p.openSection
@@ -157,7 +157,7 @@ export function Profile(p: Readonly<Props>) {
     const frame = requestAnimationFrame(() => document.getElementById(`profile-${target}`)?.scrollIntoView({ block: 'start' }))
     return () => cancelAnimationFrame(frame)
   }, [p.openSection])
-  const showAccount = Boolean(clerkPublishableKey())
+  const showAccount = Boolean(clerkPublishableKey() || signedIn || signIn)
   const showFamily = Boolean(householdReady || signedIn)
   const sectionIds = visibleSectionIds(showAccount, showFamily, Boolean(p.dashboardCards), Boolean(p.onOpenWhatsNew), widgetAvailable)
   const allOpen = sectionIds.every((id) => Boolean(openSections[id]))

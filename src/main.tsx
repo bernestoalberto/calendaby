@@ -5,20 +5,16 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
-import { setAgentTokenSource } from './agents/remote.ts'
 import { analyticsAvailable } from './analytics.ts'
-import { getOrCreateDeviceToken } from './deviceToken.ts'
-import { startNativeGoogleOAuth } from './googleConnect.ts'
-import { isAndroidNative } from './platform.ts'
-import { AccountContext, clerkPublishableKey } from './ui/accountContext.ts'
+import { clerkPublishableKey, nativeClerkConfig } from './ui/accountContext.ts'
 import { AuthGate } from './ui/AuthGate.tsx'
+import { NativeAuthGate } from './ui/NativeAuthGate.tsx'
 import { capturePendingJoin } from './pendingJoin.ts'
 import { setUpServiceWorker } from './pwa.ts'
 
-// With a Clerk key (on web) the app requires sign-in; on Android it uses a per-install device token for household sync.
+// With a Clerk key the web app requires sign-in; Android signs in through the system browser and may skip it.
 const clerkKey = clerkPublishableKey()
-const androidDeviceAuth = !clerkKey && isAndroidNative()
-if (androidDeviceAuth) setAgentTokenSource(() => Promise.resolve(getOrCreateDeviceToken()))
+const nativeConfig = nativeClerkConfig()
 
 capturePendingJoin()
 void setUpServiceWorker()
@@ -39,11 +35,11 @@ function renderRoot() {
       </ClerkProvider>
     )
   }
-  if (androidDeviceAuth) {
+  if (nativeConfig) {
     return (
-      <AccountContext value={{ householdReady: true, connectGoogle: startNativeGoogleOAuth }}>
+      <NativeAuthGate config={nativeConfig}>
         <App />
-      </AccountContext>
+      </NativeAuthGate>
     )
   }
   return <App />

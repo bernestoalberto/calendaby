@@ -35,7 +35,9 @@ Google blocks OAuth inside embedded WebViews, so the Capacitor shells cannot use
 - Done when: pure unit tests cover each alert with and without a nap/feed collision; alerts reschedule when an appointment is confirmed, moved or dismissed; ids do not collide with 101 to 105.
 
 ### 4. Native sign-in
-- System browser plus deep link for Android and iOS, URL scheme registered in `capacitor.config.ts`, Google Cloud OAuth clients for each platform.
+- Android (built): the app is a public Clerk OAuth application with PKCE. `src/nativeSignIn.ts` opens `<Frontend API>/oauth/authorize` in the system browser, Clerk returns to `https://calendaby.vercel.app/api/signin-callback`, which opens `com.eabonet.calendaby:/clerk-callback` (intent filter in `AndroidManifest.xml`), and the app trades the code at `/oauth/token`. The server accepts those access tokens only from `CLERK_ANDROID_CLIENT_ID`. Clerk keeps the Google sign-in, so Gmail through Clerk works for Android users too.
+- Setup: Clerk dashboard > OAuth applications > Add, name "Calendaby Android", Public on, redirect URI `https://calendaby.vercel.app/api/signin-callback`, scopes `openid profile email offline_access`. Put its client id in `VITE_CLERK_ANDROID_CLIENT_ID` (APK build) and `CLERK_ANDROID_CLIENT_ID` (Vercel).
+- iOS: same flow, not wired yet.
 - Done when: a debug APK signs in with Google and imports appointments on a real device.
 
 ### 5. Docs and hardening

@@ -9,3 +9,10 @@ export interface AuthDeps {
 export interface AuthResult {
   userId: string | null
 }
+
+/** The part of the Clerk client that checks OAuth access tokens. */
+export interface OAuthTokenChecker {
+  idPOAuthAccessToken: {
+    verify: (token: string) => Promise<{ clientId: string; subject: string; revoked: boolean; expired: boolean }>
+  }
+}

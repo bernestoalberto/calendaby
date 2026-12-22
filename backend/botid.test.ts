@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { verifyHumanRequest } from './botid.js'
 
 const GOOD_JWT = 'header.payload.signature'
-const DEV_TOKEN = `dev_${'a'.repeat(64)}`
 const NATIVE_ORIGIN = 'https://localhost'
 const CAPACITOR_ORIGIN = 'capacitor://localhost'
 const WEB_ORIGIN = 'https://calendaby.app'
@@ -91,32 +90,6 @@ describe('verifyHumanRequest for native app requests', () => {
     const check = blockingCheck()
     expect(await verifyHumanRequest(nativeReq(), { isVercel: true, check, verify })).toBe(false)
     expect(check).toHaveBeenCalledOnce()
-  })
-
-  it('skips BotID for a native origin with a dev_ device token', async () => {
-    const check = blockingCheck()
-    expect(await verifyHumanRequest(nativeReq(`Bearer ${DEV_TOKEN}`), { isVercel: true, check, verify })).toBe(true)
-    expect(check).not.toHaveBeenCalled()
-  })
-
-  it('does not skip BotID for a malformed device token', async () => {
-    const check = blockingCheck()
-    expect(await verifyHumanRequest(nativeReq('Bearer dev_short'), { isVercel: true, check, verify })).toBe(false)
-    expect(check).toHaveBeenCalledOnce()
-  })
-
-  it('does not skip BotID for a web origin with a device token', async () => {
-    const check = blockingCheck()
-    expect(
-      await verifyHumanRequest(nativeReq(`Bearer ${DEV_TOKEN}`, WEB_ORIGIN), { isVercel: true, check, verify }),
-    ).toBe(false)
-    expect(check).toHaveBeenCalledOnce()
-  })
-
-  it('never asks Clerk about a dev_ device token', async () => {
-    const spyVerify = vi.fn(verify)
-    await verifyHumanRequest(nativeReq(`Bearer ${DEV_TOKEN}`), { isVercel: true, check: blockingCheck(), verify: spyVerify })
-    expect(spyVerify).not.toHaveBeenCalled()
   })
 
   it('does not skip BotID for a web origin even with a valid JWT', async () => {

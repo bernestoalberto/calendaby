@@ -22,7 +22,7 @@
 
 ## Shared household
 
-Each caregiver signs in with their own Google account through Clerk. A **household** links the accounts to one set of data. Plan and phases: [PLAN_SHARING.md](PLAN_SHARING.md).
+Each caregiver signs in with their own Google account through Clerk: a session JWT on the web, and on Android an OAuth access token from the "Calendaby Android" Clerk application, signed in through the system browser. A **household** links the accounts to one set of data. Plan and phases: [PLAN_SHARING.md](PLAN_SHARING.md).
 
 ```text
  Mom's phone                      Vercel                      Dad's phone

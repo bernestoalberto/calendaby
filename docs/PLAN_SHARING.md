@@ -52,7 +52,7 @@ Mom and Dad each sign in with their own Google account on their own phone.
 ## Shared baby profiles and native sign-in
 
 - Baby profiles belong to the household. The first baby stays on the shared settings; every extra baby syncs field by field through `syncChildren` into `household_child_field` (server migration entry 8, phone schema v34). Deploy the server before the APK. Parents have no profile: each parent is their own login.
-- Native sign-in direction: the Android app moves to a Clerk session (spike first, then slices 2a, 2b, 2c). The server skips BotID only for a native origin carrying a Clerk session it verifies; device tokens never skip it. Android sync stays blocked until that sign-in lands.
+- Native sign-in: the Android app signs in as a public Clerk OAuth application (system browser, deep link back, see `docs/PLAN_CLERK.md` phase 4). The server skips BotID only for a native origin carrying a Clerk token it verifies. Device tokens are gone.
 
 ## Phases
 

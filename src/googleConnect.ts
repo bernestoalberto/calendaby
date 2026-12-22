@@ -3,6 +3,7 @@ import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { callBackend } from './agents/remote'
 import type { GoogleConnectionResult, PendingOAuth } from './googleConnect.model'
+import { randomBase64Url, sha256Base64Url } from './pkce'
 
 export const GMAIL_READONLY_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
 export const CALENDAR_READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'
@@ -10,23 +11,6 @@ export const NATIVE_OAUTH_REDIRECT_URI = 'com.eabonet.calendaby:/oauth2redirect'
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 const PENDING_OAUTH_KEY = 'calendaby.pendingGoogleOAuth'
-
-function toBase64Url(bytes: Uint8Array): string {
-  let binary = ''
-  for (const b of bytes) binary += String.fromCodePoint(b)
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
-}
-
-function randomBase64Url(byteLength: number): string {
-  const bytes = new Uint8Array(byteLength)
-  crypto.getRandomValues(bytes)
-  return toBase64Url(bytes)
-}
-
-async function sha256Base64Url(input: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
-  return toBase64Url(new Uint8Array(digest))
-}
 
 function isOAuthCallbackUrl(rawUrl: string): boolean {
   return rawUrl.startsWith(NATIVE_OAUTH_REDIRECT_URI) || rawUrl.startsWith('com.eabonet.calendaby://oauth2redirect')
