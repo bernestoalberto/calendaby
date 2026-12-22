@@ -31,7 +31,8 @@ export type TodayCardRow = z.infer<typeof TodayCardSchema>
 
 /** The starting row a seed plants for one card. Features are kept as the stored text. */
 export interface TodayCardSeedRow {
-  id: TodayCardRow['id']
+  /** `nap` was a card of its own until todayCards-v11 merged it into Sleep; its shipped seed row stays as it was. */
+  id: TodayCardRow['id'] | 'nap'
   label: string
   sort: number
   size: TodayCardSize

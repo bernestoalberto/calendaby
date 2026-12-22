@@ -429,6 +429,7 @@ describe('cancel paths for reminders', () => {
   const FIRST = 300_000
   const SECOND = 300_008
   const ORPHAN = 300_150
+  const COURSE_DOSE_ID = 500_000
   const LAST_REMINDER_ID = 300_159
   const ONE_OFF_ID = 5001
   const LATER_MS = 60_000
@@ -487,12 +488,12 @@ describe('cancel paths for reminders', () => {
     expect(cancelled()).not.toContain(FIRST)
   })
 
-  it.each([ANDROID, IOS])('on %s the first sync cancels orphan pending reminder ids, but no one-off', async (platform) => {
+  it.each([ANDROID, IOS])('on %s the first sync cancels orphan pending reminder and course dose ids, but no one-off', async (platform) => {
     env.platform = platform
-    pluginPending([FIRST, ORPHAN, LAST_REMINDER_ID, ONE_OFF_ID])
+    pluginPending([FIRST, ORPHAN, LAST_REMINDER_ID, COURSE_DOSE_ID, ONE_OFF_ID])
     const { n } = await load()
     await n.syncNapNotifications(true, [reminder(FIRST)])
-    expect(cancelled()).toEqual(expect.arrayContaining([ORPHAN, LAST_REMINDER_ID]))
+    expect(cancelled()).toEqual(expect.arrayContaining([ORPHAN, LAST_REMINDER_ID, COURSE_DOSE_ID]))
     expect(cancelled()).not.toContain(ONE_OFF_ID)
     expect(lastIds()).toEqual([FIRST])
   })

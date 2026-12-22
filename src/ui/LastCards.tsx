@@ -18,6 +18,7 @@ import { useChoices } from './choicesContext'
 import { Badge } from './controls'
 import { BottleIcon, BreastIcon, DiaperIcon, FaceIcon, MoonIcon, PillIcon, PumpIcon } from './icons'
 import { millilitres } from './logDrafts'
+import { NextNap } from './NextNap'
 import { useSection } from './themeContext'
 import { ago } from './time'
 import type { ConfiguredLastCardProps, LastCardKey, LastCardSpec, TodayProps } from './today.model'
@@ -25,6 +26,8 @@ import { lastActivityText, lastDiaperText, lastFeedText, lastMedText, lastPumpTe
 import { TodayCard } from './TodayCard'
 
 const DEFAULT_MILK = 'formula'
+/** The switch in Profile > Features that turns the next nap prediction off. */
+const NAP_FEATURE = 'napForecast'
 
 function FeedQuickChips({ today }: Readonly<{ today: TodayProps }>) {
   const { lastMilk = DEFAULT_MILK, unit, now, bottleAmounts = [], onQuickLog, feedMilk = 'last', feedMilkButton = true } = today
@@ -116,7 +119,7 @@ const LAST_CARD_SPECS: Record<LastCardKey, LastCardSpec> = {
   },
   sleep: {
     tone: 'sleep',
-    title: 'Last Sleep',
+    title: 'Sleep',
     icon: () => <MoonIcon />,
     badge: (p) => {
       const b = sleepBadge(p.asleep, p.lastDone, p.now)
@@ -124,7 +127,8 @@ const LAST_CARD_SPECS: Record<LastCardKey, LastCardSpec> = {
     },
     text: (p) => lastSleepText(p.asleep, p.current, p.lastDone, p.now),
     valueTone: (p) => sleepTone(p.asleep, p.forecast, p.now),
-    actions: (p) => [sleepAction(p.asleep, p.onToggleSleep, 'last sleep')],
+    actions: (p) => [sleepAction(p.asleep, p.onToggleSleep)],
+    extra: (p) => (p.on(NAP_FEATURE) && !(p.asleep && p.current) ? <NextNap {...p} /> : null),
   },
   med: {
     tone: 'med',

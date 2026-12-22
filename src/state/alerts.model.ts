@@ -39,8 +39,10 @@ export type ScheduledAlertsInput = {
   readonly timing?: TimingConfig
   readonly trackers?: readonly TrackerDef[]
   readonly trackerTimers?: TrackerTimerMap
-  /** The active child's running prescription courses. */
+  /** Every baby's prescription courses: a dose rings whichever baby is on screen. */
   readonly courses?: readonly MedCourse[]
+  /** Baby names by child id, for the course alerts. */
+  readonly babyNames?: Readonly<Record<string, string>>
 }
 
 export type AlertSyncInput = ScheduledAlertsInput & {
@@ -52,7 +54,7 @@ export type AlertSyncInput = ScheduledAlertsInput & {
 export type AlertSyncPlan = {
   readonly active: boolean
   readonly alerts: NapAlert[]
-  /** Overdue reminder ids within the grace window that no cancel may remove. */
+  /** Overdue reminder and course dose ids within the grace window that no cancel may remove. */
   readonly keep: number[]
 }
 

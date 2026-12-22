@@ -1,6 +1,6 @@
 import type { FeedChipConfig } from '../domain/feedChips.model'
 import type { Unit } from './time'
-import type { CardId } from '../domain/cardOrder'
+import type { CardId } from '../domain/cardOrder.model'
 import type { TodayCardRow } from '../domain/todayCards.model'
 import type { TrackerDef } from '../domain/trackerStore.model'
 import type { TrackerField } from '../domain/trackerSync.model'

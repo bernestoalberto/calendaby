@@ -24,10 +24,10 @@ function mentionedIds(store: SqliteEventStore): string[] {
 export async function syncNotePhotos(store: SqliteEventStore, call: Call): Promise<NotePhotoSyncResult> {
   const mentioned = mentionedIds(store)
   // A photo that was picked and then removed, or whose note was never saved, stays on this phone.
-  const toSend = (await store.pendingNotePhotos()).filter(({ id }) => mentioned.includes(id)).slice(0, PHOTOS_PER_ROUND)
+  const toSend = (await store.pendingNotePhotoIds()).filter((id) => mentioned.includes(id)).slice(0, PHOTOS_PER_ROUND)
   const uploads = await Promise.allSettled(
-    toSend.map(async ({ id, photo }) => {
-      await call('putNotePhoto', { id, photo })
+    toSend.map(async (id) => {
+      await call('putNotePhoto', { id, photo: await store.getNotePhoto(id) })
       await store.markNotePhotoUploaded(id)
     }),
   )

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BabyEvent } from './events'
 import type { TrackerDef } from './trackerStore.model'
 import { buildWidgetSnapshot } from './widgetSnapshot'
+import { widgetCards } from './widgetTiles'
 import type { WidgetOptions } from './widgetTiles.model'
 
 const NOW = new Date(2026, 10, 5, 14, 0).getTime()
@@ -33,6 +34,13 @@ describe('widget tiles', () => {
   it('makes one tile per selected card, in the dashboard order', () => {
     const tiles = buildWidgetSnapshot(events, NOW, options(['diaper', 'feed', 'med'])).tiles
     expect(tiles.map((t) => t.id)).toEqual(['diaper', 'feed', 'med'])
+  })
+
+  it('adds the next nap beside Sleep while a tile is free', () => {
+    expect(widgetCards(['feed', 'diaper', 'sleep'], true)).toEqual(['feed', 'diaper', 'sleep', 'nap'])
+    expect(widgetCards(['feed', 'diaper', 'sleep'], false)).toEqual(['feed', 'diaper', 'sleep'])
+    expect(widgetCards(['feed', 'diaper', 'sleep', 'med'], true)).toEqual(['feed', 'diaper', 'sleep', 'med'])
+    expect(widgetCards(['feed', 'diaper'], true)).toEqual(['feed', 'diaper'])
   })
 
   it('counts only today for feed, diaper and medicine, and keeps the log-sheet actions', () => {

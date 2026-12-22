@@ -51,17 +51,17 @@ const html = renderToStaticMarkup(createElement(Today, props))
 describe('Today markup', () => {
   it('draws the cards in the order given', () => {
     const drawn = [...html.matchAll(/data-card="(\w+)"/g)].map((m) => m[1])
-    expect(drawn).toEqual(['sayIt', 'logGap', 'feed', 'diaper', 'sleep', 'med', 'nap', 'trackers', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff'])
+    expect(drawn).toEqual(['sayIt', 'logGap', 'feed', 'diaper', 'sleep', 'med', 'trackers', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff'])
   })
 
   it('takes the half or full width from the row', () => {
     const half = (markup: string, id: string) => markup.includes(`data-card="${id}" class="slot small-card"`)
-    expect(['feed', 'diaper', 'sleep', 'med'].every((id) => half(html, id))).toBe(true)
-    expect(half(html, 'nap')).toBe(false)
-    const swapped = { ...props, cards: withCard('feed', { size: 'full' as const }).map((c) => (c.id === 'nap' ? { ...c, size: 'half' as const } : c)) }
+    expect(['feed', 'diaper', 'med'].every((id) => half(html, id))).toBe(true)
+    expect(half(html, 'sleep')).toBe(false)
+    const swapped = { ...props, cards: withCard('feed', { size: 'full' as const }).map((c) => (c.id === 'sleep' ? { ...c, size: 'half' as const } : c)) }
     const markup = renderToStaticMarkup(createElement(Today, swapped))
     expect(half(markup, 'feed')).toBe(false)
-    expect(half(markup, 'nap')).toBe(true)
+    expect(half(markup, 'sleep')).toBe(true)
   })
 
   it('names the cards in Rearrange from the rows', () => {
@@ -83,14 +83,13 @@ describe('Today markup', () => {
     [...(/<footer[^>]*>(.*)<\/footer>/.exec(part)?.[1] ?? '').matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1].replace(/<svg.*?<\/svg>/g, '').trim())
 
   it('puts the buttons that log on the cards themselves', () => {
-    const ids = ['logGap', 'feed', 'diaper', 'sleep', 'med', 'nap', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff']
+    const ids = ['logGap', 'feed', 'diaper', 'sleep', 'med', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff']
     expect(Object.fromEntries(ids.map((id) => [id, actions(card(id))]))).toEqual({
       logGap: ['Log a feed', 'Log a diaper', 'All quiet'],
       feed: ['Bottle', 'Breast'],
       diaper: ['Log diaper'],
       sleep: ['Sleep'],
       med: ['Log medicine'],
-      nap: ['Sleep'],
       growth: ['Growth &amp; milestones'],
       vaccines: ['Vaccination record'],
       totals: ['Full stats'],
@@ -99,11 +98,13 @@ describe('Today markup', () => {
     })
   })
 
-  it('says Wake on the Last Sleep card and leaves out the nap card while the baby sleeps', () => {
+  it('shows the next nap on the Sleep card, and only Wake while the baby sleeps', () => {
     const asleep = renderToStaticMarkup(createElement(Today, { ...props, asleep: true, current: { start: NOW - 60_000 } }))
     expect(actions(card('sleep', asleep))).toEqual(['Wake'])
-    expect(card('sleep', asleep)).toContain('aria-label="Wake, from last sleep"')
-    expect(asleep).not.toContain('data-card="nap"')
+    expect(card('sleep')).toContain('class="next-nap"')
+    expect(card('sleep', asleep)).not.toContain('class="next-nap"')
+    const off = renderToStaticMarkup(createElement(Today, { ...props, on: (f: string) => f !== 'napForecast' }))
+    expect(card('sleep', off)).not.toContain('class="next-nap"')
   })
 
   it('leaves out the footer when a card has nothing to do', () => {

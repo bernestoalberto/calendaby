@@ -3,6 +3,7 @@ import type { ActivityType } from '../domain/activities'
 import { clampFeedAmount, feedGuidance, MIN_FEED } from '../domain/feedGuidance'
 import type { FeedAgeBand } from '../domain/feedGuidance.model'
 import type { FeedMax } from '../domain/feedMax.model'
+import { MAX_COURSE_DAYS } from '../domain/medCourse'
 import { bodyUnits } from '../domain/growth'
 import { elapsed, lastSide, switchSide, toggle, EMPTY_TIMER, type NursingTimer, type Side } from '../domain/nursing'
 import { timerMinutes } from '../domain/logTimers'
@@ -490,7 +491,8 @@ function CourseStart({ form, onStartCourse }: Readonly<Pick<LogCardProps, 'form'
   const [perDay, setPerDay] = useState(COURSE_DEFAULT_PER_DAY)
   const [note, setNote] = useState('')
   const dose = Number(form.dose)
-  const ready = form.med.trim().length > 0 && Number(days) >= 1
+  const length = Number(days)
+  const ready = form.med.trim().length > 0 && Number.isInteger(length) && length >= 1 && length <= MAX_COURSE_DAYS
 
   return (
     <details className="section-style">
@@ -500,14 +502,14 @@ function CourseStart({ form, onStartCourse }: Readonly<Pick<LogCardProps, 'form'
           <small className="muted">Reminders for each dose and a card on Today. Uses the medicine and dose above.</small>
         </span>
       </summary>
-      <TextField label="Days" inputMode="numeric" value={days} onChange={setDays} />
+      <TextField label={`Days (1 to ${MAX_COURSE_DAYS})`} inputMode="numeric" value={days} onChange={setDays} />
       <Segmented variant="pills" label="Doses a day" value={perDay} onChange={setPerDay} options={COURSE_PER_DAY_OPTIONS} />
       <TextField label="Note (optional)" value={note} onChange={setNote} placeholder="with food" />
       <button
         type="button"
         className="pill primary"
         disabled={!ready}
-        onClick={() => onStartCourse({ name: form.med, doseMl: dose > 0 ? dose : undefined, days: Number(days), perDay: Number(perDay), note })}
+        onClick={() => onStartCourse({ name: form.med, doseMl: dose > 0 ? dose : undefined, days: length, perDay: Number(perDay), note })}
       >
         Start course and log dose 1
       </button>

@@ -1,4 +1,4 @@
-import type { CardId } from '../domain/cardOrder'
+import type { CardId } from '../domain/cardOrder.model'
 import type { TodayCardRow } from '../domain/todayCards.model'
 
 export interface Drag {

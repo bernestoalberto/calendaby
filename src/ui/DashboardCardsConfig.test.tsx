@@ -1,20 +1,20 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { CardId } from '../domain/cardOrder'
+import type { CardId } from '../domain/cardOrder.model'
 import { applyDashboardSelection, selectedDashboardCards } from '../domain/dashboardCards'
 import { TABLE_CARD_ORDER, TABLE_CARDS } from '../domain/todayCards.test-util'
 import { DashboardCardsConfig } from './DashboardCardsConfig'
 
 describe('DashboardCardsConfig flow', () => {
   it('allows unselecting the 4th card and selecting an extra option (med / activity / trackers)', () => {
-    let cards = TABLE_CARDS.map((c) => (c.id === 'med' ? { ...c, enabled: false } : { ...c }))
+    let cards = TABLE_CARDS.map((c) => (c.id === 'trackers' ? { ...c, enabled: false } : { ...c }))
     let order = [...TABLE_CARD_ORDER]
 
-    expect(selectedDashboardCards(cards, order)).toEqual(['feed', 'diaper', 'sleep', 'nap'])
+    expect(selectedDashboardCards(cards, order)).toEqual(['feed', 'diaper', 'sleep', 'med'])
 
-    // Unselect the 4th card (nap)
+    // Unselect the 4th card (med)
     const afterUnselect: CardId[] = ['feed', 'diaper', 'sleep']
-    cards = cards.map((c) => (afterUnselect.includes(c.id) ? { ...c, enabled: true } : c.id === 'nap' || c.id === 'med' || c.id === 'activity' || c.id === 'trackers' ? { ...c, enabled: false } : c))
+    cards = cards.map((c) => (afterUnselect.includes(c.id) ? { ...c, enabled: true } : c.id === 'med' || c.id === 'activity' || c.id === 'trackers' ? { ...c, enabled: false } : c))
     order = applyDashboardSelection(order, afterUnselect)
 
     expect(selectedDashboardCards(cards, order)).toEqual(['feed', 'diaper', 'sleep'])

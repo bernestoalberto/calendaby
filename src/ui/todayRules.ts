@@ -1,11 +1,11 @@
-import type { CardId } from '../domain/cardOrder'
+import type { CardId } from '../domain/cardOrder.model'
 import type { BabyEvent } from '../domain/events'
 import type { TodayCardRow } from '../domain/todayCards.model'
 import { minuteOfDay } from '../domain/schedule'
 import { needsAttention } from '../state/trackerScheduleCard'
 import { clock, eventDetail } from './kinds'
 import { duration, formatAmount, type Unit } from './time'
-import type { BadgeText, CardAction, LastText, NapCardProps, NapView, SleepSource, TodayProps } from './today.model'
+import type { BadgeText, CardAction, LastText, NapView, NextNapProps, TodayProps } from './today.model'
 
 const NOTHING = '—'
 
@@ -62,13 +62,12 @@ export function lastPumpText(pump: BabyEvent | undefined, unit: Unit): LastText 
 }
 
 /** Sleep or Wake, whichever comes next; it opens the sheet that asks when. */
-export function sleepAction(asleep: boolean, onToggleSleep: () => void, card: SleepSource): CardAction {
-  const label = asleep ? 'Wake' : 'Sleep'
-  return { label, name: `${label}, from ${card}`, onClick: onToggleSleep }
+export function sleepAction(asleep: boolean, onToggleSleep: () => void): CardAction {
+  return { label: asleep ? 'Wake' : 'Sleep', onClick: onToggleSleep }
 }
 
-/** The nap card is only drawn while the baby is awake, so there is no sleeping view. */
-export function napView(p: Pick<NapCardProps, 'forecast' | 'napDropped' | 'now'>): NapView {
+/** The next nap is only shown while the baby is awake, so there is no sleeping view. */
+export function napView(p: Pick<NextNapProps, 'forecast' | 'napDropped' | 'now'>): NapView {
   const f = p.forecast
   if (p.napDropped) return { kind: 'held' }
   if (f?.nextNapAt === undefined || f.awakeSince === undefined) return { kind: 'learning' }
@@ -111,8 +110,6 @@ const HAS_CONTENT: Record<CardId, (p: TodayProps) => boolean> = {
   activity: ALWAYS,
   // Shown once something was pumped; the row's `pumping` feature switch hides it for everyone else.
   pump: (p) => p.lastPump !== undefined,
-  // The Last Sleep card already shows a running sleep and its Wake button.
-  nap: (p) => !(p.asleep && p.current),
   trackers: ALWAYS,
   insights: (p) => p.insights.length > 0,
   sleepIssues: (p) => p.sleepIssues.length > 0,

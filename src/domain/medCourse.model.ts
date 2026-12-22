@@ -32,3 +32,10 @@ export interface MedCourseView {
   nextAt?: number
   note: string
 }
+
+/** What starting courses gives back: everything to store, the new ones, and why nothing started. */
+export interface AddedCourses {
+  courses: MedCourse[]
+  added: MedCourse[]
+  problem?: string
+}

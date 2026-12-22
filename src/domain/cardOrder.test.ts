@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CARD_IDS, parseCardOrder, placeCard, stepCard, type CardId } from './cardOrder'
+import { CARD_IDS, parseCardOrder, placeCard, stepCard } from './cardOrder'
+import type { CardId } from './cardOrder.model'
 import { TABLE_CARD_ORDER as TABLE } from './todayCards.test-util'
 
 const all = new Set<CardId>(CARD_IDS)

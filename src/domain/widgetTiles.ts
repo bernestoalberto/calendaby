@@ -1,4 +1,6 @@
 import { napOutlook } from './analytics'
+import type { CardId } from './cardOrder.model'
+import { MAX_DASHBOARD_CARDS } from './dashboardCards'
 import { countDayStart } from './schedule'
 import type { BabyEvent } from './events'
 import { formatMinutes, summarizeDay } from './summary'
@@ -12,6 +14,7 @@ import type {
   WidgetOptions,
   WidgetTile,
   WidgetTileContext as Context,
+  WidgetTileId,
 } from './widgetTiles.model'
 
 /** Most trackers named on the one Trackers tile; the rest are counted. */
@@ -120,6 +123,11 @@ const BUILDERS: Partial<Record<WidgetTile['id'], Builder>> = {
   med: (c) => ({ id: 'med', label: c.label('med'), tone: 'diaper', at: NO_TIME, text: NO_VALUE, ...count(medsToday(c)), action: '', dayTo: c.dayTo, reset: countReset }),
   activity: activityTile,
   trackers: trackersTile,
+}
+
+/** The widget's tiles for the selected Dashboard cards: Sleep brings its next nap along while there is room for a tile. */
+export function widgetCards(selected: readonly CardId[], napOn: boolean): WidgetTileId[] {
+  return napOn && selected.includes('sleep') && selected.length < MAX_DASHBOARD_CARDS ? [...selected, 'nap'] : [...selected]
 }
 
 /** One tile per selected Dashboard card, in the dashboard's order; a card the widget has no tile for is skipped. */

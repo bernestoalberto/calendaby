@@ -2,6 +2,7 @@ import type { HandoffBrief } from '../agents/handoff'
 import type { ActivityType } from '../domain/activities'
 import type { ChildProfile } from '../domain/children.model'
 import type { BabyEvent } from '../domain/events'
+import type { MedCourseInput } from '../domain/medCourse.model'
 import type { Schedule } from '../domain/schedule'
 import type { SleepPhase } from '../domain/sleepWhen'
 import type { Theme } from '../domain/theme'
@@ -47,6 +48,10 @@ export type OverlaysProps = Readonly<{
   sleepLimitH: number
   onPickSleepTime: (at: number) => void
   onCloseSleepPrompt: () => void
+  /** Courses read from "Say it", waiting for the parent to start them; empty for none. */
+  courseRequest: readonly MedCourseInput[]
+  onStartCourseRequest: () => void
+  onCloseCourseRequest: () => void
   editing: BabyEvent[] | null
   unit: Unit
   activityTypes: ActivityType[]

@@ -4,7 +4,7 @@ import type { HandoffBrief } from '../agents/handoff'
 import type { FeedChipMilk } from '../domain/feedChips.model'
 import type { MetricTone } from '../domain/metricTone.model'
 import type { NapForecast } from '../domain/analytics.model'
-import type { CardId } from '../domain/cardOrder'
+import type { CardId } from '../domain/cardOrder.model'
 import type { BabyEvent, DraftEvent } from '../domain/events'
 import type { GrowthTile } from '../domain/growth'
 import type { LogGap } from '../domain/logReminder'
@@ -139,7 +139,7 @@ export interface ScheduledCardProps {
 
 export type CourseCardProps = Pick<TodayProps, 'courses' | 'onCourseDose' | 'onCourseStop'>
 export type SolidsTipCardProps = Pick<TodayProps, 'baby' | 'onQuick'> & { tip: SolidsTip }
-export type NapCardProps = Pick<TodayProps, 'baby' | 'forecast' | 'napDropped' | 'now' | 'onToggleSleep'>
+export type NextNapProps = Pick<TodayProps, 'baby' | 'forecast' | 'napDropped' | 'now'>
 export type SleepIssuesProps = Pick<TodayProps, 'sleepIssues' | 'onReviewSleep'>
 export type GrowthCardProps = Pick<TodayProps, 'growth' | 'onGrowth'>
 export type VaccineCardProps = Pick<TodayProps, 'lastVaccine' | 'onVaccines'>
@@ -167,7 +167,6 @@ export interface CardAction {
 }
 
 /** The card a Sleep or Wake button sits on, as said in its accessible name. */
-export type SleepSource = 'last sleep' | 'next nap'
 
 /** The shell every Today card shares. */
 export interface TodayCardProps {
@@ -232,17 +231,12 @@ interface PredictedNapProps {
   sleepKind?: 'nap' | 'bedtime'
 }
 
-/** The predicted nap card: the prediction and the buttons at its foot. */
-export type PredictedNapCardProps = PredictedNapProps & { actions: CardAction[] }
-
-/** What the nap card has to say. */
+/** What the Sleep card has to say about the next nap. */
 export type NapView =
   | { kind: 'learning' }
   | { kind: 'held' }
   | { kind: 'overdue'; awakeSince: number; wakeWindowMin: number }
   | (PredictedNapProps & { kind: 'predicted' })
-
-export type NapShellProps = Pick<TodayCardProps, 'tone' | 'icon' | 'title' | 'badge' | 'children' | 'actions'>
 
 export interface InsightRowProps {
   title: ReactNode

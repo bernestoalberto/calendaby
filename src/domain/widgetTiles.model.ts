@@ -1,4 +1,4 @@
-import type { CardId } from './cardOrder'
+import type { CardId } from './cardOrder.model'
 import type { BabyEvent } from './events'
 import type { DaySummary } from './summary'
 import type { Schedule } from './schedule'
@@ -10,9 +10,12 @@ type WidgetTone = 'feed' | 'diaper' | 'sleep'
 /** What tapping a tile does: a log sheet for the three main cards, nothing but opening the app for the rest. */
 type WidgetTileAction = 'feed' | 'diaper' | 'sleep' | ''
 
+/** A Dashboard card, or the next nap: part of the Sleep card in the app, still a tile of its own on the widget. */
+export type WidgetTileId = CardId | 'nap'
+
 /** One tile on the home-screen widget, made from one selected Dashboard card. */
 export interface WidgetTile {
-  id: CardId
+  id: WidgetTileId
   label: string
   tone: WidgetTone
   /** A time the phone draws itself (so a clock reads right after midnight); null when `text` is shown instead. */
@@ -54,8 +57,8 @@ export interface WidgetLastTimes {
 
 /** What the widget needs beyond the log: the selected cards, their names, and the data the tracker and activity tiles read. */
 export interface WidgetOptions {
-  cards: readonly CardId[]
-  labels: Readonly<Partial<Record<CardId, string>>>
+  cards: readonly WidgetTileId[]
+  labels: Readonly<Partial<Record<WidgetTileId, string>>>
   schedule: Schedule
   trackers: readonly TrackerDef[]
   tummyGoalMin: number

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { CardId } from './cardOrder.model'
 
 /** Every Today card the app can render. Their starting order comes from the today_card table; the parent's own order is stored on the phone. */
 export const CARD_IDS = [
@@ -14,7 +15,6 @@ export const CARD_IDS = [
   'med',
   'activity',
   'pump',
-  'nap',
   'trackers',
   'insights',
   'sleepIssues',
@@ -24,8 +24,6 @@ export const CARD_IDS = [
   'comingUp',
   'handoff',
 ] as const
-
-export type CardId = (typeof CARD_IDS)[number]
 
 const Stored = z.array(z.unknown()).catch([])
 

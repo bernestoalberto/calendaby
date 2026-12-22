@@ -3,6 +3,7 @@ import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
 import { LocalNotifications, type Schedule } from '@capacitor/local-notifications'
 import { APPT_ID_BASE, APPT_ID_COUNT } from './domain/appointmentAlerts'
 import { ALL_ALERT_IDS } from './domain/notifications'
+import { isCourseAlertId } from './domain/medCourse'
 import { REMINDER_ID_BASE, REMINDER_ID_MAX } from './domain/reminders'
 import type { AlertRepeat, NapAlert } from './domain/notifications.model'
 import type { AlertHaptic, AlertVibration } from './domain/trackerSync.model'
@@ -278,16 +279,16 @@ async function everyScheduledAlertId(): Promise<number[]> {
   return ids.filter((id) => !keepOnPolicyChange(id))
 }
 
-/** Pending reminder ids this run did not schedule and no longer wants, such as ones left from before a restart. */
-async function orphanReminderIds(desired: readonly NapAlert[]): Promise<number[]> {
+/** Pending reminder and course dose ids this run did not schedule and no longer wants, such as ones left from before a restart. */
+async function orphanAlertIds(desired: readonly NapAlert[]): Promise<number[]> {
   const wanted = new Set(desired.map((a) => a.id))
   const { notifications } = await LocalNotifications.getPending()
-  return notifications.map(({ id }) => id).filter((id) => isReminderId(id) && !wanted.has(id))
+  return notifications.map(({ id }) => id).filter((id) => (isReminderId(id) || isCourseAlertId(id)) && !wanted.has(id))
 }
 
 /** What a sync under the same policy cancels: the dropped alerts, plus on the first run the legacy ids and orphan reminders. */
 const staleAlertIds = async (toCancel: Iterable<number>, desired: readonly NapAlert[]): Promise<number[]> =>
-  cleanedLegacy ? [...toCancel] : [...LEGACY_CANCEL_IDS, ...(await orphanReminderIds(desired)), ...toCancel]
+  cleanedLegacy ? [...toCancel] : [...LEGACY_CANCEL_IDS, ...(await orphanAlertIds(desired)), ...toCancel]
 
 async function scheduleAlerts(alerts: readonly NapAlert[], policy: LockScreenPolicy | undefined): Promise<void> {
   await ensurePublicChannel()

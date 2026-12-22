@@ -147,13 +147,7 @@ describe('tonightFor and visibleCards', () => {
     expect(visibleCards(props({ scheduledRows: [row] })).has('scheduled')).toBe(true)
   })
   it('leaves out cards with nothing to show', () => {
-    expect([...visibleCards(props({}))]).toEqual(['sayIt', 'feed', 'diaper', 'sleep', 'med', 'nap', 'trackers', 'growth', 'vaccines', 'totals', 'handoff'])
-  })
-
-  it('hides the nap card while the baby sleeps and keeps the order of the rest', () => {
-    const asleep = props({ asleep: true, current: { start: ago(30) } })
-    expect([...visibleCards(asleep)]).toEqual(['sayIt', 'feed', 'diaper', 'sleep', 'med', 'trackers', 'growth', 'vaccines', 'totals', 'handoff'])
-    expect(visibleCards(props({ asleep: false })).has('nap')).toBe(true)
+    expect([...visibleCards(props({}))]).toEqual(['sayIt', 'feed', 'diaper', 'sleep', 'med', 'trackers', 'growth', 'vaccines', 'totals', 'handoff'])
   })
 
   it('keeps the four cards that log even when every feature is off', () => {

@@ -7,17 +7,17 @@ import { parseTodayCardRow } from './todayCards.model'
 
 const LIST_PLANTED_CARD_IDS_SQL = 'SELECT id FROM today_card'
 
-const MED_SORT = 70
+const RETIRED_CARD = 'nap'
 const SAVED_ORDER = ['handoff', 'sleep', 'med', 'feed', 'nap', 'diaper']
 const MOVED_ORDER = ['handoff', 'sleep', 'nap', 'med', 'feed', 'diaper']
 
 const EXPECTED_ORDER = [
-  'sayIt', 'logGap', 'addWidget', 'solidsTip', 'scheduled', 'course', 'feed', 'diaper', 'sleep', 'med', 'nap', 'activity', 'pump',
+  'sayIt', 'logGap', 'addWidget', 'solidsTip', 'scheduled', 'course', 'feed', 'diaper', 'sleep', 'med', 'activity', 'pump',
   'trackers', 'insights', 'sleepIssues', 'growth', 'vaccines', 'totals', 'comingUp', 'handoff',
 ]
 
 describe('today cards table', () => {
-  it('gives a fresh phone the 21 cards in order', async () => {
+  it('gives a fresh phone the 20 cards in order', async () => {
     const store = await SqliteEventStore.open(new NodeSqlDriver())
     const cards = store.todayCards()
     expect(cards.map((c) => c.id)).toEqual(EXPECTED_ORDER)
@@ -29,7 +29,7 @@ describe('today cards table', () => {
   it('adds the cards to a phone on schema 17', async () => {
     const driver = new NodeSqlDriver()
     await SqliteEventStore.open(driver)
-    driver.db.exec("DROP TABLE today_card; DELETE FROM seed_applied WHERE id IN ('todayCards-v1', 'todayCards-v2', 'todayCards-v3', 'todayCards-v4', 'todayCards-v7', 'todayCards-v8', 'todayCards-v9', 'todayCards-v10'); PRAGMA user_version = 17")
+    driver.db.exec("DROP TABLE today_card; DELETE FROM seed_applied WHERE id IN ('todayCards-v1', 'todayCards-v2', 'todayCards-v3', 'todayCards-v4', 'todayCards-v7', 'todayCards-v8', 'todayCards-v9', 'todayCards-v10', 'todayCards-v11'); PRAGMA user_version = 17")
     const store = await SqliteEventStore.open(driver)
     expect(store.todayCards().map((c) => c.id)).toEqual(EXPECTED_ORDER)
   })
@@ -48,11 +48,11 @@ describe('today cards table', () => {
     const driver = new NodeSqlDriver()
     await SqliteEventStore.open(driver)
     driver.db.exec(
-      "INSERT INTO today_card VALUES ('bogus', 'Bogus', 5, 'full', '', 1); UPDATE today_card SET size = 'huge' WHERE id = 'nap'",
+      "INSERT INTO today_card VALUES ('bogus', 'Bogus', 5, 'full', '', 1); UPDATE today_card SET size = 'huge' WHERE id = 'med'",
     )
     const ids = (await SqliteEventStore.open(driver)).todayCards().map((c) => c.id)
     expect(ids).not.toContain('bogus')
-    expect(ids).not.toContain('nap')
+    expect(ids).not.toContain('med')
     expect(ids).toHaveLength(EXPECTED_ORDER.length - 1)
   })
 
@@ -61,7 +61,7 @@ describe('today cards table', () => {
     await SqliteEventStore.open(driver)
     const seeded = (await driver.query<{ id: string }>(LIST_PLANTED_CARD_IDS_SQL)).map((r) => r.id)
     expect(new Set(seeded).size).toBe(seeded.length)
-    expect([...seeded].sort()).toEqual([...CARD_IDS].sort())
+    expect([...seeded].sort()).toEqual([...CARD_IDS, RETIRED_CARD].sort())
   })
 
   it('plants every todayCards-v1 row as shipped', () => {
@@ -77,10 +77,9 @@ describe('today cards table', () => {
     expect(again.todayCards()).toHaveLength(EXPECTED_ORDER.length)
   })
 
-  it('todayCards-v2 hides medicine and puts a half-width nap in its place', async () => {
+  it('todayCards-v2 hides medicine', async () => {
     const cards = (await SqliteEventStore.open(new NodeSqlDriver())).todayCards()
     expect(cards.find((c) => c.id === 'med')?.enabled).toBe(false)
-    expect(cards.find((c) => c.id === 'nap')).toMatchObject({ size: 'half', sort: MED_SORT, enabled: true })
   })
 
   it('todayCards-v2 moves nap once to where med was in a saved order on an existing phone', async () => {
@@ -93,6 +92,20 @@ describe('today cards table', () => {
     await store.setSetting('todayOrder', JSON.stringify(SAVED_ORDER))
     const again = await SqliteEventStore.open(driver)
     expect(JSON.parse(again.setting('todayOrder') ?? '[]')).toEqual(SAVED_ORDER)
+  })
+
+  it('todayCards-v11 merges Next nap into a full-width Sleep card and keeps a phone that showed only Next nap covered', async () => {
+    const driver = new NodeSqlDriver()
+    await SqliteEventStore.open(driver)
+    driver.db.exec("DELETE FROM seed_applied WHERE id = 'todayCards-v11'; UPDATE today_card SET enabled = 0, label = 'Last sleep', size = 'half' WHERE id = 'sleep'; UPDATE today_card SET enabled = 1 WHERE id = 'nap'")
+    const cards = (await SqliteEventStore.open(driver)).todayCards()
+    expect(cards.find((c) => c.id === 'sleep')).toMatchObject({ label: 'Sleep', size: 'full', enabled: true })
+    expect(cards.map((c) => c.id)).not.toContain(RETIRED_CARD)
+
+    const hidden = new NodeSqlDriver()
+    await SqliteEventStore.open(hidden)
+    hidden.db.exec("DELETE FROM seed_applied WHERE id = 'todayCards-v11'; UPDATE today_card SET enabled = 0 WHERE id IN ('sleep', 'nap')")
+    expect((await SqliteEventStore.open(hidden)).todayCards().find((c) => c.id === 'sleep')?.enabled).toBe(false)
   })
 
   it('splits features and drops empty parts', () => {

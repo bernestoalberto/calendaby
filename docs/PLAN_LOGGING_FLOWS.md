@@ -32,9 +32,9 @@ Known limit: if a household already shares an edited diaper tag list, a sync can
 
 Not followed: the work ran on `main`, not branch `claude/project-thread-xfj4fq`, and without the orchestration plan and code review (`packs/calendaby-dev`). Run `code-reviewer` and `quality-reviewer` over the phase 1 diff before committing.
 
-## Phase 2: feeding flow (built except the Sleep card merge)
+## Phase 2: feeding flow (built)
 
-Status 2026-12-21: item 6 (feed wakes baby, `feedWake.ts`), 5 (Breastfeeding tab with Nursing | Pumping, pump timer, typed nursing minutes), 9 (Activity timer; `logTimers` setting, its own map beside the tracker timers rather than reusing them) and 10 (Last pump card, `todayCards-v9`) are built. Item 11, the merged Sleep card, is **not built**. Browser test: `e2e/breastfeeding.spec.ts` (320 px).
+Status 2026-12-21: item 6 (feed wakes baby, `feedWake.ts`), 5 (Breastfeeding tab with Nursing | Pumping, pump timer, typed nursing minutes), 9 (Activity timer; `logTimers` setting, its own map beside the tracker timers rather than reusing them) and 10 (Last pump card, `todayCards-v9`) are built. Item 11, the Sleep card (`todayCards-v11`), is built: last sleep, the running sleep, the Sleep or Wake button and the predicted nap in one full-width card. The Next nap card is gone from Today, and the widget keeps its Next nap tile when there is room. Browser tests: `e2e/breastfeeding.spec.ts` and `e2e/today-cards.spec.ts` (320 px).
 
 Items 5 Breastfeeding with a pumping timer, 6 feeding wakes the baby, 9 Activity timer and manual entry, 10 Pump card, 11 Sleep card merge.
 
@@ -47,7 +47,7 @@ Done when: a bottle saved while asleep in the day ends the sleep, and one at nig
 
 ## Phase 3: health (built)
 
-Temperature used option A (the `track` kind, no server change): seed `temperatureTracker-v1`, fever note from `feverNote`. The prescription course is per phone (setting `medCourses`, `src/domain/medCourse.ts`) and its reminders are one-off alerts for today and tomorrow, renewed on each alert sync, instead of repeating reminders with an end date: no new column and no 20-reminder cap problem. Only the quick-log path shows the fever note.
+Temperature used option A (the `track` kind, no server change): seed `temperatureTracker-v1`, fever note from `feverNote`. The prescription course is per phone (setting `medCourses`, `src/domain/medCourse.ts`) and its reminders are one-off alerts for every dose left, up to the last day, for every baby (at most 120 at a time, the soonest first). This replaces the repeating reminders below: an Android repeating alarm has no end date, so it would go on asking for doses after the course unless the app was opened. No new column and no 20-reminder cap problem. A course said in Say it opens a "Start this course?" sheet and starts only when the parent confirms (`e2e/course-confirm.spec.ts`). Only the quick-log path shows the fever note.
 
 Item 4 temperature and a prescription course.
 
@@ -56,7 +56,7 @@ Item 4 temperature and a prescription course.
 - **Revised, prescription reminders:** the Routines reminders are capped at 20 per phone, and a 10-day course at 4 a day would need 40. Schedule one daily reminder per time of day (at most 4) and cancel them when the course ends, which needs an end date on reminders (a new column).
 - Today shows "Day 3 of 10, next dose 2:00 PM, with food" until the course ends.
 
-Done when: a temperature shows in the Timeline in °F or °C; a 10-day course logs dose 1 and schedules at most 4 repeating reminders that stop after day 10; Today shows the day and the next dose.
+Done when: a temperature shows in the Timeline in °F or °C; a 10-day course logs dose 1 and schedules a reminder for each dose left, none after day 10; Today shows the day and the next dose.
 
 ## Phase 4: your day and photos (built, not tried on a phone)
 

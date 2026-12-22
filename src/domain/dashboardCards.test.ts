@@ -14,7 +14,7 @@ describe('dashboardCards', () => {
       ...c,
       enabled: DEFAULT_DASHBOARD_CARDS.includes(c.id),
     }))
-    expect(selectedDashboardCards(cards, TABLE_CARD_ORDER)).toEqual(['feed', 'diaper', 'sleep', 'nap'])
+    expect(selectedDashboardCards(cards, TABLE_CARD_ORDER)).toEqual(['feed', 'diaper', 'sleep'])
   })
 
   it('caps selected cards at MAX_DASHBOARD_CARDS (4)', () => {
@@ -26,13 +26,13 @@ describe('dashboardCards', () => {
     const next = applyDashboardSelection(TABLE_CARD_ORDER, ['activity', 'sleep', 'feed'])
     expect(next[0]).toBe('sayIt')
     expect(next.at(-1)).toBe('handoff')
-    const dashboardSlice = next.filter((id) => ['feed', 'diaper', 'sleep', 'nap', 'med', 'activity'].includes(id))
+    const dashboardSlice = next.filter((id) => ['feed', 'diaper', 'sleep', 'med', 'activity'].includes(id))
     expect(dashboardSlice.slice(0, 3)).toEqual(['activity', 'sleep', 'feed'])
   })
 
   it('moves a selected card up or down within the selection', () => {
-    expect(moveDashboardCard(['feed', 'diaper', 'sleep', 'nap'], 'sleep', -1)).toEqual(['feed', 'sleep', 'diaper', 'nap'])
-    expect(moveDashboardCard(['feed', 'diaper', 'sleep', 'nap'], 'feed', -1)).toEqual(['feed', 'diaper', 'sleep', 'nap'])
-    expect(moveDashboardCard(['feed', 'diaper', 'sleep', 'nap'], 'nap', 1)).toEqual(['feed', 'diaper', 'sleep', 'nap'])
+    expect(moveDashboardCard(['feed', 'diaper', 'sleep', 'med'], 'sleep', -1)).toEqual(['feed', 'sleep', 'diaper', 'med'])
+    expect(moveDashboardCard(['feed', 'diaper', 'sleep', 'med'], 'feed', -1)).toEqual(['feed', 'diaper', 'sleep', 'med'])
+    expect(moveDashboardCard(['feed', 'diaper', 'sleep', 'med'], 'med', 1)).toEqual(['feed', 'diaper', 'sleep', 'med'])
   })
 })

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { CardId } from '../domain/cardOrder'
+import type { CardId } from '../domain/cardOrder.model'
 import {
   DASHBOARD_CARD_IDS,
   MAX_DASHBOARD_CARDS,

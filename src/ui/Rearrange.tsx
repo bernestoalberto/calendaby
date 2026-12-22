@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { placeCard, stepCard, type CardId } from '../domain/cardOrder'
+import { placeCard, stepCard } from '../domain/cardOrder'
+import type { CardId } from '../domain/cardOrder.model'
 import type { Drag, RearrangeProps } from './rearrange.model'
 import { ChevronDownIcon, ChevronUpIcon, GripIcon } from './icons'
 

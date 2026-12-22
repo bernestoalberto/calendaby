@@ -1,6 +1,7 @@
 import { MEASURE } from '../domain/trackerSync.model.js'
 import type { DiaperContents, FeedMethod, FeedSide } from './capture.model.js'
 import { DraftEventSchema, type DraftEvent } from '../domain/events.js'
+import { MAX_COURSE_DAYS, MAX_COURSE_DOSES } from '../domain/medCourse.js'
 import type { MedCourseInput } from '../domain/medCourse.model.js'
 import { TEMPERATURE_TRACKER_ID } from '../domain/temperature.js'
 import type { TrackerDef } from '../domain/trackerStore.model.js'
@@ -33,6 +34,8 @@ const MEASURE_UNIT = String.raw`(?:${ML}|${OZ}|${KG_WORDS}|${LB_WORDS}|${CM_INCH
 const RUN_START = String.raw`(?:^|\D)`
 /** A run of digits and separators, with whether "at" leads it (a time) and whether a measure unit follows. */
 export const DECIMAL_COMMA_RUN = new RegExp(String.raw`(\bat\s+)?([\d.,:]+)(?=(\s*${MEASURE_UNIT})?)`, 'gi')
+// "temp 99,5" and "fever of 38,2 c" carry no unit word a decimal comma could be told by, so the word before it does.
+const TEMPERATURE_COMMA = /(\b(?:temp|temperature|fever)\b[a-z ]{0,20}\d{2,3}),(\d)(?!\d)/gi
 // The whole run must be one comma decimal, so "1,000" and "3,5,90" keep their commas.
 const DECIMAL_COMMA = /^(,?)(\d+),(\d{1,2})$/
 
@@ -65,13 +68,11 @@ export function parseLog(text: string, now: Date, trackers?: readonly TrackerDef
   for (const clause of splitClauses(text)) {
     const at = resolveTime(clause, now) ?? carriedAt ?? now.getTime()
     carriedAt = at
-    const course = parseCourse(clause.toLowerCase())
-    if (course) {
-      courses.push(course)
-      continue
-    }
-    const found = parseClause(clause, at, trackers)
-    if (found.length === 0) unsure.push(clause)
+    const { course, rest } = parseCourse(clause.toLowerCase())
+    if (course && !courses.some((c) => c.name.toLowerCase() === course.name.toLowerCase())) courses.push(course)
+    // "fed 120 ml and started amoxicillin …" is a feed too: the words of the course are taken out, the others are read.
+    const found = parseClause(rest, at, trackers)
+    if (found.length === 0 && !course) unsure.push(clause)
     drafts.push(...found)
   }
   return { drafts: mergeMeasures(drafts), unsure, ...(courses.length > 0 ? { courses } : {}) }
@@ -79,7 +80,7 @@ export function parseLog(text: string, now: Date, trackers?: readonly TrackerDef
 
 /** "6,2 kg" is 6.2 kg, not a clause break. A run after "at" or without a unit is left alone. */
 function dotDecimals(text: string): string {
-  return text.replace(DECIMAL_COMMA_RUN, (match: string, at: string | undefined, run: string, unit: string | undefined) =>
+  return text.replace(TEMPERATURE_COMMA, '$1.$2').replace(DECIMAL_COMMA_RUN, (match: string, at: string | undefined, run: string, unit: string | undefined) =>
     at || !unit ? match : run.replace(DECIMAL_COMMA, '$1$2.$3'),
   )
 }
@@ -132,12 +133,15 @@ const SIDE_MIN_CAP = 240
 const MINUTES = String.raw`(?:\s*(?:m|min|mins|minutes?))?\b(?!\s*(?:h|hr|hrs|hours?|oz|ounces?|ml)\b)`
 // One pass over the clause, so a number counts for one side only: "left 10 right 5" and "10 left 5 right".
 const SIDE_MINUTES = new RegExp(String.raw`\b(left|right)(?:\s+side)?\s*(?:for\s+)?(\d+)${MINUTES}|${RUN_START}(\d+)${MINUTES}\s*(?:on\s+)?(?:the\s+)?(left|right)\b`, 'g')
-const EACH_SIDE = new RegExp(String.raw`${RUN_START}(\d+)${MINUTES}\s*(?:on\s+)?each\b`)
+const EACH_SIDE = new RegExp(String.raw`${RUN_START}(\d+)${MINUTES}\s*(?:on\s+)?each\b|\beach(?:\s+side)?\s*(?:for\s+)?(\d+)${MINUTES}`)
 const BOTH_SIDES = new RegExp(String.raw`\bboth(?:\s+sides)?\s*(?:for\s+)?(\d+)${MINUTES}|${RUN_START}(\d+)${MINUTES}\s*(?:on\s+)?both\b`)
 
 function minutesBySide(words: string): Record<'left' | 'right', number> {
   const each = EACH_SIDE.exec(words)
-  if (each) return { left: Number(each[1]), right: Number(each[1]) }
+  if (each) {
+    const min = Number(each[1] ?? each[2])
+    return { left: min, right: min }
+  }
   const found = { left: 0, right: 0 }
   for (const m of words.matchAll(SIDE_MINUTES)) found[(m[1] ?? m[4]) as 'left' | 'right'] = Math.min(SIDE_MIN_CAP, Number(m[2] ?? m[3]))
   return found
@@ -185,15 +189,29 @@ const STOOL_TEXTURES: [string, RegExp][] = [
   ['Mucus', /\bmuc(?:us|ousy)\b/],
 ]
 
-// A colour counts only in a run of describing words beside the poop or diaper, never "the red rug".
-const STOOL_WORD = String.raw`(?:yellow|green|brown|black|red|white|gr[ae]y|chalky|clay|runny|liquid|seedy|soft|solid|hard|firm|mucus|mucousy|dirty|wet|poopy|and|with|was|is|looks|looked|very)\b`
-const STOOL_NOUN = String.raw`(?:poop|pooped|poo|diaper|nappy|stool)\b`
-const STOOL_PHRASES = new RegExp(String.raw`\b((?:${STOOL_WORD}[\s-]*)+)${STOOL_NOUN}(?!\s+rash)|\b${STOOL_NOUN}((?:\s+${STOOL_WORD})+)`, 'g')
+const STOOL_NOUNS = new Set(['poop', 'pooped', 'poo', 'diaper', 'nappy', 'stool'])
+const STOOL_DESCRIBERS = new Set(
+  ('yellow green brown black red white grey gray chalky clay runny liquid seedy soft solid hard firm mucus mucousy ' +
+    'dirty wet poopy and with was is looks looked very').split(' '),
+)
+/** "diaper cream" and "diaper rash" are not about the stool. */
+const NOT_STOOL_AFTER = new Set(['cream', 'rash', 'bag'])
 
+/** The unbroken run of describing words beside word `from`, walking by `step`. */
+function describersBeside(words: readonly string[], from: number, step: 1 | -1): string[] {
+  const found: string[] = []
+  for (let i = from + step; STOOL_DESCRIBERS.has(words[i]); i += step) found.push(words[i])
+  return found
+}
+
+/** A colour counts only in a run of describing words beside the poop or diaper, never "the red rug". */
 function stoolNote(c: string): string | undefined {
-  const about = [...c.matchAll(STOOL_PHRASES)].map((m) => `${m[1] ?? ''} ${m[2] ?? ''}`).join(' ')
-  const words = [...STOOL_COLOURS, ...STOOL_TEXTURES].filter(([, pattern]) => pattern.test(about)).map(([label]) => label)
-  return words.length > 0 ? words.join(', ') : undefined
+  const all = c.split(/[^a-z]+/)
+  const about = all
+    .flatMap((word, i) => (STOOL_NOUNS.has(word) && !NOT_STOOL_AFTER.has(all[i + 1]) ? [...describersBeside(all, i, -1), ...describersBeside(all, i, 1)] : []))
+    .join(' ')
+  const labels = [...STOOL_COLOURS, ...STOOL_TEXTURES].filter(([, pattern]) => pattern.test(about)).map(([label]) => label)
+  return labels.length > 0 ? labels.join(', ') : undefined
 }
 
 function parseDiaper(c: string, at: number): DraftEvent | undefined {
@@ -235,25 +253,38 @@ function parseTemperature(c: string, at: number): DraftEvent | undefined {
 const COURSE_DAYS = /\b(\d{1,2})\s*days?\b/
 const COURSE_PER_DAY = /\b(?:(\d)\s*(?:x|times)\s*(?:a|per|each)?\s*(?:day|daily)|(once|twice|thrice)\s*(?:a\s*day|daily))\b/
 // The medicine is the word the amount follows, so "started day care 5 days" names nothing.
-const COURSE_NAME = /\b(?:started?|starting|began|begin|on)\s+(?:(?:taking|giving)\s+)?(?:a\s+)?(?:course\s+of\s+)?([a-z][a-z-]{2,})(?=\s+(?:for\s+)?(?:\d|once\b|twice\b|thrice\b|course\b))|\b([a-z][a-z-]{2,})\s+course\b/
+const COURSE_NAME = /\b(?:started?|starting|began|begin|on)\s+(?:(?:taking|giving)\s+)?(?:a\s+)?(?:course\s+of\s+)?([a-z][a-z-]{2,30})(?=\s+(?:for\s+)?(?:\d|once\b|twice\b|thrice\b|course\b))(?:\s+course\b)?|\b([a-z][a-z-]{2,30})\s+course\b/
+const COURSE_DOSE = /^\s*(\d+(?:\.\d+)?)\s*ml\b/
+// A course is a medical record, so the sentence has to show it is about medicine: a drug name, or one of these words.
+const COURSE_WORDS = /\b(course|prescription|prescribed|antibiotics?|medicine|medication|meds|taking)\b/
+const DRUG_NAME = /^(?:cef[a-z]+|ceph[a-z]+|augmentin|[a-z]+(?:cillin|mycin|micin|oxacin|azole|prazole|tidine|statin|olone|sone|cyclovir|mivir|terol|kast))$/
 const COURSE_NOTE = /\b(with food|with meals|with milk|after meals|before meals|on an empty stomach)\b/
-const COURSE_NOT_NAMES = new Set(['antibiotics', 'medicine', 'medication', 'course', 'the', 'day', 'solids', 'formula', 'pumping', 'taking', 'giving'])
-const COURSE_MAX_DAYS = 60
-const COURSE_MAX_PER_DAY = 4
+const COURSE_NOT_NAMES = new Set(['antibiotics', 'medicine', 'medication', 'meds', 'course', 'the', 'day', 'solids', 'formula', 'pumping', 'taking', 'giving', 'demand', 'golf'])
 const WORD_COUNTS: Record<string, number> = { once: 1, twice: 2, thrice: 3 }
 
-/** "started amoxicillin for 10 days 3 times a day with food": a prescription course, not a single dose. */
-function parseCourse(c: string): MedCourseInput | undefined {
+const isMedicine = (name: string, clause: string): boolean =>
+  !COURSE_NOT_NAMES.has(name) && (DRUG_NAME.test(name) || MED_NAMES.test(name) || COURSE_WORDS.test(clause))
+
+/**
+ * "started amoxicillin for 10 days 3 times a day with food": a prescription course, not a single dose. `rest` is the clause
+ * without the words of the course. Out of range is asked about, never rounded: this is medicine.
+ */
+function parseCourse(c: string): { course?: MedCourseInput; rest: string } {
   const days = COURSE_DAYS.exec(c)
   const perDay = COURSE_PER_DAY.exec(c)
   const named = COURSE_NAME.exec(c)
   const name = named?.[1] ?? named?.[2]
-  if (!days || !perDay || !name || COURSE_NOT_NAMES.has(name)) return undefined
+  if (!days || !perDay || !named || !name || !isMedicine(name, c)) return { rest: c }
   const length = Number(days[1])
   const times = perDay[1] ? Number(perDay[1]) : (WORD_COUNTS[perDay[2]] ?? 1)
-  // Out of range is asked about, never rounded: this is medicine.
-  if (length < 1 || length > COURSE_MAX_DAYS || times < 1 || times > COURSE_MAX_PER_DAY) return undefined
-  return { name: name.charAt(0).toUpperCase() + name.slice(1), days: length, perDay: times, note: COURSE_NOTE.exec(c)?.[1] ?? '' }
+  if (length < 1 || length > MAX_COURSE_DAYS || times < 1 || times > MAX_COURSE_DOSES) return { rest: c }
+  const dose = COURSE_DOSE.exec(c.slice(named.index + named[0].length))
+  const note = COURSE_NOTE.exec(c)
+  const rest = [named[0], dose?.[0], days[0], perDay[0], note?.[0]].reduce<string>((left, part) => (part ? left.replace(part, ' ') : left), c)
+  return {
+    course: { name: name.charAt(0).toUpperCase() + name.slice(1), days: length, perDay: times, note: note?.[1] ?? '', ...(dose ? { doseMl: Number(dose[1]) } : {}) },
+    rest,
+  }
 }
 
 const LB_G = 453.592

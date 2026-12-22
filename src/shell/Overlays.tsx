@@ -1,6 +1,7 @@
 import { handoffText } from '../agents/handoff'
 import { speakable } from '../domain/replyBlocks'
 import { Sheet } from '../ui/controls'
+import { CourseConfirm } from '../ui/CourseConfirm'
 import { EditSheet } from '../ui/EditSheet'
 import { ShareIcon } from '../ui/icons'
 import { Listen } from '../ui/Listen'
@@ -21,6 +22,9 @@ export function Overlays({
   sleepLimitH,
   onPickSleepTime,
   onCloseSleepPrompt,
+  courseRequest,
+  onStartCourseRequest,
+  onCloseCourseRequest,
   editing,
   unit,
   activityTypes,
@@ -73,6 +77,10 @@ export function Overlays({
           onPick={onPickSleepTime}
           onClose={onCloseSleepPrompt}
         />
+      )}
+
+      {courseRequest.length > 0 && (
+        <CourseConfirm courses={courseRequest} baby={baby} onStart={onStartCourseRequest} onClose={onCloseCourseRequest} />
       )}
 
       {editing && (

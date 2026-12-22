@@ -207,4 +207,44 @@ describe('parseLog with the trackers the app passes, and ordinary sentences', ()
   it('reads the medicine after "taking"', () => {
     expect(parseLog('started taking amoxicillin 10 days twice a day', now).courses).toMatchObject([{ name: 'Amoxicillin' }])
   })
+
+  it.each(['nursed on demand for 2 days 4 times a day', 'started teething for 3 days once a day', 'on hold for 2 days once a day', 'started swimming for 5 days once a day'])(
+    'starts no course without a sign of medicine: "%s"',
+    (text) => expect(parseLog(text, now, seeded).courses).toBeUndefined(),
+  )
+
+  it('keeps the rest of a sentence that also starts a course, and its dose', () => {
+    const res = parseLog('fed 120 ml and started amoxicillin 5 ml for 10 days twice a day', now, seeded)
+    expect(res.courses).toEqual([{ name: 'Amoxicillin', days: 10, perDay: 2, note: '', doseMl: 5 }])
+    expect(res.drafts).toMatchObject([{ kind: 'feed', amountMl: 120 }])
+    expect(parseLog('temp 101 and started cefdinir for 10 days once a day', now, seeded).drafts).toMatchObject([{ kind: 'track', value: 101 }])
+    expect(parseLog('started omnicef course 7 days twice a day', now, seeded).courses).toMatchObject([{ name: 'Omnicef' }])
+  })
+
+  it.each([
+    ['temp 99,5', 99.5],
+    ['temp 38,2 c', 38.2],
+    ['fever of 39,5', 39.5],
+  ])('reads the decimal comma in "%s"', (text, value) => {
+    expect(parseLog(text, now, seeded)).toMatchObject({ drafts: [{ value }], unsure: [] })
+  })
+
+  it('reads stool words on both sides of the noun and skips diaper cream', () => {
+    expect(first('wet and dirty diaper very soft yellow')).toMatchObject({ note: 'Yellow, Soft' })
+    expect(first('dirty diaper very runny green')).toMatchObject({ note: 'Green, Runny' })
+    expect(first('white diaper cream on dirty diaper')).not.toHaveProperty('note')
+    expect(first('nursed each side 10 min')).toMatchObject({ leftMin: 10, rightMin: 10 })
+  })
+
+  it('stays fast on long hostile text', () => {
+    const started = performance.now()
+    for (const part of ['a-', 'wet ', 'temp ', 'left 1', 'started a', '1 min ']) parseLog(part.repeat(20_000), now, seeded)
+    expect(performance.now() - started).toBeLessThan(1500)
+  })
+})
+
+describe('a course said twice', () => {
+  it('is understood once', () => {
+    expect(parseLog('started amoxicillin for 10 days twice a day, started amoxicillin for 10 days twice a day', new Date(2026, 11, 10, 9)).courses).toHaveLength(1)
+  })
 })

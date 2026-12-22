@@ -29,7 +29,7 @@ import { FEED_MAX_KEYS, parseFeedMax } from './domain/feedMax'
 import { wakeForFeed } from './domain/feedWake'
 import { feedChipAmounts, FEED_CHIP_KEYS, parseFeedChips } from './domain/feedChips'
 import type { FeedChipConfig } from './domain/feedChips.model'
-import { parseNightSleepConfig, NIGHT_SLEEP_NOTE, planNightSleep } from './domain/nightSleep'
+import { parseNightSleepConfig, NIGHT_SLEEP_NOTE, planNightSleep, removedMark, staleNightWakes, unwrittenNightSleep } from './domain/nightSleep'
 import { parseIdList } from './domain/idList'
 import { useTrackerSchedule } from './state/useTrackerSchedule'
 import type { WhatsNewItem } from './domain/whatsNew.model'
@@ -65,7 +65,7 @@ import {
 } from './domain/trackerTimers'
 import type { TrackerTimerMap } from './domain/trackerTimers.model'
 import type { LogTimerKind } from './domain/logTimers.model'
-import { activeCourseViews, buildCourse, COURSE_SETTING, courseDoseDraft, MAX_COURSES, parseCourses } from './domain/medCourse'
+import { activeCourseViews, addCourses, COURSE_SETTING, courseDoseDraft, parseCourses } from './domain/medCourse'
 import type { MedCourse, MedCourseInput } from './domain/medCourse.model'
 import { randomId } from './domain/randomId'
 import { feverNote } from './domain/temperature'
@@ -77,7 +77,8 @@ import { DuplicateEventError, SqliteEventStore, type StoredInsight } from './dom
 import { shouldWelcomeWithTour } from './domain/whatsNewStore'
 import { sleepSessions, summarizeDay } from './domain/summary'
 import { sleepContext } from './ui/editDrafts'
-import { parseCardOrder, type CardId } from './domain/cardOrder'
+import { parseCardOrder } from './domain/cardOrder'
+import type { CardId } from './domain/cardOrder.model'
 import { applyDashboardSelection, DASHBOARD_CARD_IDS, DEFAULT_DASHBOARD_CARDS, selectedDashboardCards } from './domain/dashboardCards'
 import { DEFAULT_THEME, parseTheme, type Theme } from './domain/theme'
 import { createBackgroundPhoto } from './state/backgroundPhoto'
@@ -145,6 +146,7 @@ import { Today } from './ui/Today'
 import { forgetPendingJoin, peekPendingJoin } from './pendingJoin'
 import { shareText } from './share'
 import { describeDay, describeGrowth, describeInsights, describeMedCourses, describeMilestones, describeTemperatures, describeUpcoming, describeVaccines, registerWebMcpTools, type MeasurementInput, type WebMcpHandlers } from './webmcp'
+import { widgetCards } from './domain/widgetTiles'
 import { buildWidgetSnapshot, type WidgetAction } from './domain/widgetSnapshot'
 import { useSpeech } from './useSpeech'
 import { consumeWidgetAction, onWidgetAction, updateWidget } from './widget'
@@ -319,6 +321,10 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [feedBands, setFeedBands] = useState<FeedAgeBand[]>([])
   const [timer, setTimer] = useState<NursingTimer>(EMPTY_TIMER)
   const [trackerTimers, setTrackerTimers] = useState<TrackerTimerMap>(() => parseTrackerTimers(store.setting('trackerTimers')))
+  /** Courses understood from "Say it", shown for the parent to confirm before anything starts. */
+  const [courseRequest, setCourseRequest] = useState<readonly MedCourseInput[]>([])
+  /** A sentence that only asked for a course, put back if the parent does not start it. */
+  const [courseSentence, setCourseSentence] = useState('')
   const [courses, setCourses] = useState<MedCourse[]>(() => parseCourses(store.setting(COURSE_SETTING)))
   const [logTimerMap, setLogTimerMap] = useState<TrackerTimerMap>(() => parseLogTimers(store.setting(LOG_TIMERS_SETTING)))
   // Only the name of the screen, and only once a parent has turned sharing on (track does nothing otherwise).
@@ -545,8 +551,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const announcedSleep = useRef<Set<string>>(new Set(JSON.parse(store.setting(SLEEP_NOTIFIED_KEY) ?? '[]') as string[]))
   const quiet = useMemo(() => logGap(childEvents, logGapSetting, now, schedule), [childEvents, logGapSetting, now, schedule])
 
-  const myCourses = useMemo(() => courses.filter((c) => c.childId === activeChild.id), [courses, activeChild.id])
-  const courseViews = useMemo(() => activeCourseViews(myCourses, activeChild.id, now), [myCourses, activeChild.id, now])
+  const babyNames = useMemo(() => Object.fromEntries(children.map((c) => [c.id, c.name || curBaby])), [children, curBaby])
+  const courseViews = useMemo(() => activeCourseViews(courses, activeChild.id, now), [courses, activeChild.id, now])
 
   useAlertSync(appState, {
     baby: curBaby,
@@ -562,7 +568,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     timing,
     trackers,
     trackerTimers,
-    courses: myCourses,
+    courses,
+    babyNames,
   })
 
   const vibratedTimers = useRef<Set<string>>(new Set())
@@ -845,19 +852,12 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.setSetting(COURSE_SETTING, JSON.stringify(next))
   }
 
-  /** Starts courses and logs each first dose now. At most MAX_COURSES run at once, one per medicine. */
-  function startCourses(inputs: MedCourseInput[]) {
-    const running = new Set(courseViews.map((v) => v.name.toLowerCase()))
-    const added = inputs
-      .filter((input) => !running.has(input.name.trim().toLowerCase()))
-      .map((input) => buildCourse(input, activeChild.id, nowMs(), randomId()))
-      .filter((c) => c !== undefined)
+  /** Starts courses and logs each first dose now. */
+  function startCourses(inputs: readonly MedCourseInput[]) {
+    const { courses: next, added, problem } = addCourses(courses, inputs, activeChild.id, nowMs(), randomId)
+    if (problem) setToast({ text: problem })
     if (added.length === 0) return
-    if (courses.length + added.length > MAX_COURSES) {
-      setToast({ text: `You can run ${MAX_COURSES} courses at once. Stop one first.` })
-      return
-    }
-    saveCourses([...courses, ...added])
+    saveCourses(next)
     void quickLog(...added.map((c) => courseDoseDraft(c, c.startedAt)))
   }
 
@@ -952,11 +952,16 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   useEffect(() => {
     if (nightBusy.current) return
     const done = new Set<string>(parseIdList(store.setting(NIGHT_DONE_KEY)))
-    const planned = planNightSleep(childEvents, schedule, now, activeChild.id, nightConfig).filter((p) => !done.has(p.id))
-    if (planned.length === 0) return
+    const planned = unwrittenNightSleep(planNightSleep(childEvents, schedule, now, activeChild.id, nightConfig), done)
+    const stale = staleNightWakes(childEvents, schedule)
+    if (planned.length === 0 && stale.length === 0) return
     nightBusy.current = true
     void (async () => {
       try {
+        await inOrder(stale, async (id) => {
+          await store.remove(id)
+          done.add(removedMark(id))
+        })
         await inOrder(planned, async (p) => {
           // Marked first, so a failing entry is not retried on every render.
           done.add(p.id)
@@ -1037,9 +1042,15 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     if (!text.trim()) return
     const { drafts, unsure, courses: started } = await capture.capture(text, new Date(nowMs()), trackers)
     const { added, problems } = await logAll(drafts)
-    if (started) startCourses(started)
+    if (started) {
+      setCourseRequest(started)
+      setCourseSentence(drafts.length + unsure.length === 0 ? text : '')
+    }
     const fever = drafts.map((d) => feverNote(d, weeks, redFlags)).find(Boolean)
-    setToast({ text: [logOutcome(added, problems, unsure), fever?.say].filter(Boolean).join('. '), undo: added.length ? added : undefined })
+    // A sentence that only starts a course is answered by its confirm sheet.
+    if (!started || drafts.length + unsure.length > 0) {
+      setToast({ text: [logOutcome(added, problems, unsure), fever?.say].filter(Boolean).join('. '), undo: added.length ? added : undefined })
+    }
     setText(unsure.join(', '))
   }
 
@@ -1559,9 +1570,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const widgetDay = dayKey(new Date(now))
   useEffect(() => {
     const labels = Object.fromEntries(todayCards.map((c) => [c.id, c.label]))
-    const cards = selectedDashboardCards(todayCards, todayOrder)
+    const cards = widgetCards(selectedDashboardCards(todayCards, todayOrder), on('napForecast'))
     void updateWidget(buildWidgetSnapshot(childEvents, nowMs(), { cards, labels, schedule, trackers, tummyGoalMin: curTummyGoal }))
-  }, [childEvents, todayCards, todayOrder, schedule, trackers, curTummyGoal, widgetDay])
+  }, [childEvents, todayCards, todayOrder, schedule, trackers, curTummyGoal, widgetDay, on])
 
   useEffect(() => {
     const check = () => {
@@ -1932,6 +1943,15 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         sleepLimitH={sleepLimitH}
         onPickSleepTime={saveSleepTime}
         onCloseSleepPrompt={() => setSleepPrompt(null)}
+        courseRequest={courseRequest}
+        onStartCourseRequest={() => {
+          setCourseRequest([])
+          startCourses(courseRequest)
+        }}
+        onCloseCourseRequest={() => {
+          setCourseRequest([])
+          if (courseSentence) setText(courseSentence)
+        }}
         editing={editing}
         unit={unit}
         activityTypes={activityTypes}

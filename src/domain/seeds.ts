@@ -18,7 +18,7 @@ import { WHO_GROWTH_REFERENCE } from './growthReference'
 import { DEFAULT_FEED_MAX, FEED_MAX_KEYS } from './feedMax'
 import type { FeedMax } from './feedMax.model'
 import { DEFAULT_LISTS, DEFAULT_SETTINGS, OPTION_LISTS } from './options'
-import { DASHBOARD_CARD_IDS, MAX_DASHBOARD_CARDS } from './dashboardCards'
+import { MAX_DASHBOARD_CARDS } from './dashboardCards'
 import type { TodayCardSeedRow } from './todayCards.model'
 import { DEFAULT_TODAY_CARDS, TODAY_CARDS_V7, TODAY_CARDS_V8, TODAY_CARDS_V9, TODAY_CARDS_V10 } from './todayCards.seed'
 import type { UiChoiceLabelRename, UiChoiceSeedRow } from './choices.model'
@@ -65,7 +65,7 @@ const MOVE_NAP_IN_SAVED_ORDER_SQL = `UPDATE settings SET value = REPLACE(REPLACE
  * todayCards-v6: todayCards-v3 seeded Pinned trackers enabled, which leaves >4 dashboard cards enabled on phones
  * that never edited Dashboard cards. Turn it off only when >MAX_DASHBOARD_CARDS are enabled so explicit selections stay intact.
  */
-const DASHBOARD_IDS_SQL = DASHBOARD_CARD_IDS.map((id) => `'${id}'`).join(', ')
+const DASHBOARD_IDS_SQL = `'feed', 'diaper', 'sleep', 'nap', 'med', 'activity', 'trackers'`
 const HIDE_UNSELECTED_TRACKERS_CARD_SQL = `UPDATE today_card SET enabled = 0
   WHERE id = 'trackers' AND (SELECT COUNT(*) FROM today_card WHERE enabled = 1 AND id IN (${DASHBOARD_IDS_SQL})) > ${MAX_DASHBOARD_CARDS}`
 
@@ -644,5 +644,25 @@ export const SEEDS: Seed[] = [
     statements: Object.entries(TRACKER_SCHEDULE_SETTING_KEYS).map(
       ([field, key]) => `${INSERT_SETTING_SQL} (${sqlText(key)}, ${sqlText(String(DEFAULT_TRACKER_SCHEDULE_CONFIG[field as keyof TrackerScheduleConfig]))})`,
     ),
+  },
+  {
+    // Next Nap moves into the Sleep card, which goes full width. A phone that showed only Next Nap now shows Sleep.
+    id: 'todayCards-v11',
+    since: Infinity,
+    statements: [
+      `UPDATE today_card SET enabled = 1 WHERE id = 'sleep' AND EXISTS (SELECT 1 FROM today_card WHERE id = 'nap' AND enabled = 1)`,
+      `UPDATE today_card SET label = 'Sleep', size = 'full' WHERE id = 'sleep'`,
+      `UPDATE today_card SET enabled = 0 WHERE id = 'nap'`,
+      `UPDATE ui_choice SET enabled = 0 WHERE grp = 'themeSection' AND value = 'nap'`,
+      `UPDATE features SET hint = 'The next nap on the Sleep card' WHERE id = 'napForecast'`,
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('sleep-card', 'One Sleep card', 'Last sleep and Next nap are now one Sleep card on Today, which leaves room for another card. Choose it in Profile > Dashboard cards.', 'today', '', 'Today > Sleep', 160)`,
+    ],
+  },
+  {
+    id: 'whatsNew-v12',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('course-confirm', 'Safer prescription courses', 'A course said in the Say it box is shown for you to check before it starts. Dose reminders now ring to the last day even if you do not open the app, for every baby.', 'today', '', 'Today > Say it', 170)`,
+    ],
   },
 ]

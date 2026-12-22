@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import type { CardId } from "../domain/cardOrder";
+import type { CardId } from "../domain/cardOrder.model";
 import { AddWidget } from "./AddWidget";
 import { ComingUpCard } from "./ComingUpCard";
 import {
@@ -10,7 +10,6 @@ import {
 } from "./HealthCards";
 import { InsightCards } from "./InsightCards";
 import { ConfiguredLastCard } from "./LastCards";
-import { NapCard } from "./NapCard";
 import { DashboardSettingsContext } from "./dashboardSettingsContext";
 import { Rearrange } from "./Rearrange";
 import { SayItCard } from "./SayItCard";
@@ -51,7 +50,6 @@ const CARDS: Record<CardId, (p: TodayProps) => ReactNode> = {
       />
     ),
   ...LAST_CARDS,
-  nap: (p) => <NapCard {...p} />,
   trackers: (p) => <TrackersCard {...p} />,
   insights: (p) => (
     <InsightCards cards={p.insights} limit={2} onDismiss={p.onDismissInsight} />

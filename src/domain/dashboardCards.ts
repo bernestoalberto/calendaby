@@ -1,11 +1,11 @@
-import type { CardId } from './cardOrder'
+import type { CardId } from './cardOrder.model'
 import type { TodayCardRow } from './todayCards.model'
 
 export const MAX_DASHBOARD_CARDS = 4
 
-export const DASHBOARD_CARD_IDS: readonly CardId[] = ['feed', 'diaper', 'sleep', 'nap', 'med', 'activity', 'trackers']
+export const DASHBOARD_CARD_IDS: readonly CardId[] = ['feed', 'diaper', 'sleep', 'med', 'activity', 'trackers']
 
-export const DEFAULT_DASHBOARD_CARDS: readonly CardId[] = ['feed', 'diaper', 'sleep', 'nap']
+export const DEFAULT_DASHBOARD_CARDS: readonly CardId[] = ['feed', 'diaper', 'sleep']
 
 const DASHBOARD_SET = new Set<CardId>(DASHBOARD_CARD_IDS)
 

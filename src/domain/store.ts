@@ -8,10 +8,9 @@ import {
   getNotePhoto as getNotePhotoRow,
   markNotePhotoUploaded as markNotePhotoUploadedRow,
   missingNotePhotoIds as missingNotePhotoIdRows,
-  pendingNotePhotos as pendingNotePhotoRows,
+  pendingNotePhotoIds as pendingNotePhotoRowIds,
   saveNotePhoto as saveNotePhotoRow,
 } from './notePhotoStore'
-import type { PendingNotePhoto } from './notePhoto.model'
 import { activityId, type ActivityType } from './activities'
 import type { AgeNorm } from './ageNorms'
 import type { FeedAgeBand } from './feedGuidance.model'
@@ -1031,8 +1030,8 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     return getNotePhotoRow(this.db, id)
   }
 
-  pendingNotePhotos(): Promise<PendingNotePhoto[]> {
-    return pendingNotePhotoRows(this.db)
+  pendingNotePhotoIds(): Promise<string[]> {
+    return pendingNotePhotoRowIds(this.db)
   }
 
   markNotePhotoUploaded(id: string): Promise<void> {

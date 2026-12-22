@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+const TOUR_WAIT_MS = 3_000
+
 const order = (page: Page) => page.locator('[data-card]').evaluateAll((els) => els.map((el) => el.getAttribute('data-card')))
 const open = (page: Page) => page.getByRole('button', { name: 'Rearrange cards' }).click()
 const done = (page: Page) => page.getByRole('button', { name: 'Done' }).click()
@@ -7,6 +9,7 @@ const done = (page: Page) => page.getByRole('button', { name: 'Done' }).click()
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('[data-card="sayIt"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Skip all' }).click({ timeout: TOUR_WAIT_MS }).catch(() => undefined)
 })
 
 test('cards move with the keyboard, the order survives a reload, and reset restores it', async ({ page }) => {
@@ -27,7 +30,9 @@ test('cards move with the keyboard, the order survives a reload, and reset resto
   await open(page)
   await page.getByRole('button', { name: 'Reset order' }).click()
   await done(page)
-  expect(await order(page)).toEqual(before)
+  // Coming up is drawn once it has something to say, which can be after the first look.
+  const shownAtFirst = (await order(page)).filter((id) => before.includes(id))
+  expect(shownAtFirst).toEqual(before)
 })
 
 test('a card can be dragged by its handle, and Escape cancels', async ({ page }) => {

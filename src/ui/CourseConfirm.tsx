@@ -1,0 +1,39 @@
+import type { CourseConfirmProps } from './courseConfirm.model'
+import { Sheet } from './controls'
+import { CheckIcon } from './icons'
+
+const TITLE = 'Start this course?'
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** Shows what was understood as a prescription course; nothing is saved until the parent presses Start. */
+export function CourseConfirm({ courses, baby, onStart, onClose }: Readonly<CourseConfirmProps>) {
+  return (
+    <Sheet
+      title={TITLE}
+      onClose={onClose}
+      footer={
+        <button type="button" className="pill primary wide tall" onClick={onStart}>
+          <CheckIcon width={20} height={20} /> Start and log dose 1
+        </button>
+      }
+    >
+      <div className="stack">
+        {courses.map((c) => (
+          <section key={c.name} className="card">
+            <h2>{c.name}</h2>
+            <p>
+              For {baby}: {plural(c.days, 'day')}, {plural(c.perDay, 'time')} a day
+              {c.doseMl ? `, ${c.doseMl} ml each` : ''}
+              {c.note ? `, ${c.note}` : ''}
+            </p>
+          </section>
+        ))}
+        <p className="muted">Check it against the label. You get a reminder for each dose until the last day.</p>
+        <button type="button" className="pill quiet" onClick={onClose}>
+          Not now
+        </button>
+      </div>
+    </Sheet>
+  )
+}

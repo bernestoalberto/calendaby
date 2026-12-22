@@ -1,20 +1,30 @@
 import { z } from 'zod'
-import type { DraftEvent } from './events'
-import type { NapAlert } from './notifications.model'
-import type { MedCourse, MedCourseInput, MedCourseView } from './medCourse.model'
+import type { DraftEvent } from './events.js'
+import type { NapAlert } from './notifications.model.js'
+import type { AddedCourses, MedCourse, MedCourseInput, MedCourseView } from './medCourse.model.js'
 
 export const COURSE_SETTING = 'medCourses'
-export const MAX_COURSES = 3
-const MAX_DAYS = 60
-const MAX_PER_DAY = 4
+const MAX_COURSES = 3
+export const MAX_COURSE_DAYS = 60
+export const MAX_COURSE_DOSES = 4
 const NAME_MAX = 40
 const NOTE_MAX = 60
-/** Alerts for a course are one-offs for today and tomorrow only, renewed on every sync, so an ended course leaves none. */
-const ALERT_WINDOW_DAYS = 2
+/**
+ * Every remaining dose is its own one-off alert: a repeating phone alarm has no end date, so it would go on asking for a
+ * dose after the course is over. Android holds at most 500 alarms per app; this many covers 3 courses of 10 days, 4 a day.
+ */
+const MAX_COURSE_ALERTS = 120
+/** How late a dose alert may still ring (the phone may delay it); until then opening the app must not cancel it. */
+const LATE_RING_MS = 15 * 60_000
 const DAY_MS = 86_400_000
-/** Notification ids: base + course index * IDS_PER_COURSE + day * MAX_PER_DAY + time. Clear of reminders (300k) and tracker timers (400k). */
-export const COURSE_ID_BASE = 500_000
+/** Notification ids: base + course slot * IDS_PER_COURSE + day * MAX_COURSE_DOSES + time. Clear of reminders (300k) and tracker timers (400k). */
+const COURSE_ID_BASE = 500_000
 const IDS_PER_COURSE = 1000
+/** A course's slot comes from its own id, so its alerts keep their ids when another course is added or stopped. */
+const COURSE_SLOTS = 100_000
+
+/** True for a notification id this file hands out, so alerts left from before a restart can be found and cancelled. */
+export const isCourseAlertId = (id: number): boolean => id >= COURSE_ID_BASE && id < COURSE_ID_BASE + COURSE_SLOTS * IDS_PER_COURSE
 
 /** The times of day for 1 to 4 doses, spread through the waking day. */
 const TIMES_BY_DOSES: Record<number, string[]> = {
@@ -31,8 +41,8 @@ const courseSchema = z.object({
   name: z.string().trim().min(1).max(NAME_MAX),
   doseMl: z.number().positive().max(50).optional(),
   startedAt: z.int().positive(),
-  days: z.int().min(1).max(MAX_DAYS),
-  times: z.array(z.string().regex(TIME)).min(1).max(MAX_PER_DAY),
+  days: z.int().min(1).max(MAX_COURSE_DAYS),
+  times: z.array(z.string().regex(TIME)).min(1).max(MAX_COURSE_DOSES),
   note: z.string().max(NOTE_MAX),
 }) satisfies z.ZodType<MedCourse>
 
@@ -54,8 +64,8 @@ const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.m
 export function buildCourse(input: MedCourseInput, childId: string, now: number, id: string): MedCourse | undefined {
   const name = input.name.trim().slice(0, NAME_MAX)
   if (!name) return undefined
-  const perDay = clamp(input.perDay, 1, MAX_PER_DAY)
-  const course: MedCourse = { id, childId, name, startedAt: Math.round(now), days: clamp(input.days, 1, MAX_DAYS), times: TIMES_BY_DOSES[perDay], note: input.note.trim().slice(0, NOTE_MAX) }
+  const perDay = clamp(input.perDay, 1, MAX_COURSE_DOSES)
+  const course: MedCourse = { id, childId, name, startedAt: Math.round(now), days: clamp(input.days, 1, MAX_COURSE_DAYS), times: TIMES_BY_DOSES[perDay], note: input.note.trim().slice(0, NOTE_MAX) }
   return input.doseMl && input.doseMl > 0 ? { ...course, doseMl: input.doseMl } : course
 }
 
@@ -99,21 +109,58 @@ export function activeCourseViews(courses: readonly MedCourse[], childId: string
     .map((c) => ({ id: c.id, name: c.name, dayText: `Day ${Math.max(1, courseDay(c, now))} of ${c.days}`, nextAt: nextDose(c, now), note: c.note }))
 }
 
-/** Doses in the next two days as one-off alerts. Ids repeat per course index, day and time, so a sync cancels dropped ones. */
-export function courseAlerts(baby: string, courses: readonly MedCourse[], now: number): NapAlert[] {
-  return courses.flatMap((c, courseIndex) => {
-    if (!isRunning(c, now)) return []
-    const firstDay = Math.max(0, courseDay(c, now) - 1)
-    return doses(c)
-      .filter((d) => d.at > now && d.day >= firstDay && d.day < firstDay + ALERT_WINDOW_DAYS)
-      .map((d): NapAlert => ({
-        id: COURSE_ID_BASE + courseIndex * IDS_PER_COURSE + d.day * MAX_PER_DAY + d.index,
-        at: d.at,
-        title: `${baby}: ${c.name}`,
-        body: c.note ? `Time for ${c.name} (${c.note}).` : `Time for ${c.name}.`,
-        kind: 'reminder',
-      }))
-  })
+const courseSlot = (courseId: string): number => [...courseId].reduce((hash, ch) => (hash * 31 + (ch.codePointAt(0) ?? 0)) % COURSE_SLOTS, 0)
+
+const alertId = (courseId: string, day: number, index: number): number =>
+  COURSE_ID_BASE + courseSlot(courseId) * IDS_PER_COURSE + day * MAX_COURSE_DOSES + index
+
+/** The remaining doses of every course, soonest first. `babyNames` is by child id; a course whose baby is gone is silent. */
+export function courseAlerts(courses: readonly MedCourse[], babyNames: Readonly<Record<string, string>>, now: number): NapAlert[] {
+  return courses
+    .flatMap((c) => {
+      const baby = babyNames[c.childId]
+      if (baby === undefined) return []
+      return doses(c)
+        .filter((d) => d.at > now)
+        .map((d): NapAlert => ({
+          id: alertId(c.id, d.day, d.index),
+          at: d.at,
+          title: `${baby}: ${c.name}`,
+          body: `Day ${d.day + 1} of ${c.days}: time for ${c.name}${c.note ? ` (${c.note})` : ''}.`,
+          kind: 'reminder',
+        }))
+    })
+    .toSorted((a, b) => a.at - b.at)
+    .slice(0, MAX_COURSE_ALERTS)
+}
+
+/** Ids of doses due in the last few minutes, whose alert may still be about to ring. */
+export function recentCourseAlertIds(courses: readonly MedCourse[], now: number): number[] {
+  return courses.flatMap((c) =>
+    doses(c)
+      .filter((d) => d.at <= now && d.at > now - LATE_RING_MS)
+      .map((d) => alertId(c.id, d.day, d.index)),
+  )
+}
+
+const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** The stored courses with `inputs` started for one baby, or a problem to show. Finished courses are dropped here. */
+export function addCourses(
+  stored: readonly MedCourse[],
+  inputs: readonly MedCourseInput[],
+  childId: string,
+  now: number,
+  newId: () => string,
+): AddedCourses {
+  const running = stored.filter((c) => isRunning(c, now))
+  const twice = inputs.find((input) => running.some((c) => c.childId === childId && sameName(c.name, input.name)))
+  if (twice) return { courses: running, added: [], problem: `A ${twice.name.trim()} course is already running.` }
+  const added = inputs.map((input) => buildCourse(input, childId, now, newId())).filter((c) => c !== undefined)
+  if (running.length + added.length > MAX_COURSES) {
+    return { courses: running, added: [], problem: `You can run ${MAX_COURSES} courses at once. Stop one first.` }
+  }
+  return { courses: [...running, ...added], added }
 }
 
 /** The medicine entry for one dose of a course. */
