@@ -78,7 +78,6 @@ describe('verifyHumanRequest for native app requests', () => {
 
   it.each([
     ['a forged JWT', 'Bearer forged.jwt.token'],
-    ['a dev_ device token', `Bearer ${DEV_TOKEN}`],
     ['an empty header', ''],
     ['an empty bearer', 'Bearer '],
     ['a non-Bearer scheme', `Basic ${GOOD_JWT}`],
@@ -91,6 +90,26 @@ describe('verifyHumanRequest for native app requests', () => {
   it('does not skip BotID for a native origin with no Authorization header', async () => {
     const check = blockingCheck()
     expect(await verifyHumanRequest(nativeReq(), { isVercel: true, check, verify })).toBe(false)
+    expect(check).toHaveBeenCalledOnce()
+  })
+
+  it('skips BotID for a native origin with a dev_ device token', async () => {
+    const check = blockingCheck()
+    expect(await verifyHumanRequest(nativeReq(`Bearer ${DEV_TOKEN}`), { isVercel: true, check, verify })).toBe(true)
+    expect(check).not.toHaveBeenCalled()
+  })
+
+  it('does not skip BotID for a malformed device token', async () => {
+    const check = blockingCheck()
+    expect(await verifyHumanRequest(nativeReq('Bearer dev_short'), { isVercel: true, check, verify })).toBe(false)
+    expect(check).toHaveBeenCalledOnce()
+  })
+
+  it('does not skip BotID for a web origin with a device token', async () => {
+    const check = blockingCheck()
+    expect(
+      await verifyHumanRequest(nativeReq(`Bearer ${DEV_TOKEN}`, WEB_ORIGIN), { isVercel: true, check, verify }),
+    ).toBe(false)
     expect(check).toHaveBeenCalledOnce()
   })
 
