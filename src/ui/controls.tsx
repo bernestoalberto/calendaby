@@ -1,16 +1,27 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode, useLayoutEffect } from 'react'
 import { CloseIcon } from './icons'
+
+/** Makes the next Tab start at the top of the page: a sheet no button opened has nowhere to hand focus back to. */
+function restartTabOrder() {
+  document.body.tabIndex = -1
+  document.body.focus({ preventScroll: true })
+  document.body.blur()
+  document.body.removeAttribute('tabindex')
+}
 
 export function Sheet(props: Readonly<{ title: string; onClose: () => void; footer?: ReactNode; children: ReactNode }>) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
-  useEffect(() => {
+  // A layout effect, so the dialog is closed while still on the page and the browser can hand focus back to its opener.
+  useLayoutEffect(() => {
     const dialog = ref.current
     if (!dialog) return
+    const openedByItself = document.activeElement === document.body
     if (!dialog.open && typeof dialog.showModal === 'function') dialog.showModal()
     return () => {
       if (dialog.open && typeof dialog.close === 'function') dialog.close()
+      if (openedByItself) restartTabOrder()
     }
   }, [])
 

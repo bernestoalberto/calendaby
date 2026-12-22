@@ -1,10 +1,7 @@
-import { expect, test, type Page } from './fixtures'
+import { expect, openProfile, test, type Page } from './fixtures'
 
 test('the first Tab stop is a skip link that jumps past the top bar', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
-  // Closing the welcome tour leaves focus mid-page; a reload starts from the top, as a returning parent does.
-  await page.reload()
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
   await page.keyboard.press('Tab')
   const skip = page.getByRole('link', { name: 'Skip to main content' })
@@ -12,6 +9,18 @@ test('the first Tab stop is a skip link that jumps past the top bar', async ({ p
   await expect(skip).toBeInViewport()
   await page.keyboard.press('Enter')
   await expect(page.locator('main#main')).toBeFocused()
+})
+
+test('closing a sheet hands keyboard focus back to the button that opened it', async ({ page }) => {
+  await page.goto('/')
+  await openProfile(page)
+  const opener = page.getByRole('button', { name: 'Add a reminder' })
+  await opener.focus()
+  await page.keyboard.press('Enter')
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(opener).toBeFocused()
 })
 
 test('the agent\'s reply can be listened to and stopped, and is announced to screen readers', async ({ page }) => {
