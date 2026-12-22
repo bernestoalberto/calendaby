@@ -665,4 +665,14 @@ export const SEEDS: Seed[] = [
       `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('course-confirm', 'Safer prescription courses', 'A course said in the Say it box is shown for you to check before it starts. Dose reminders now ring to the last day even if you do not open the app, for every baby.', 'today', '', 'Today > Say it', 170)`,
     ],
   },
+  {
+    id: 'nursing-switch-v1',
+    since: Infinity,
+    statements: [
+      // Listed beside Pumping, which shares its Log tab; the tab now shows while either is on.
+      `INSERT OR IGNORE INTO features (id, label, hint, grp, sort, enabled) SELECT 'nursing', 'Nursing', 'Breastfeeding timer and Breast button', 'Log', sort, 1 FROM features WHERE id = 'pumping'`,
+      `UPDATE ui_choice SET features = 'nursing,pumping' WHERE grp = 'logTab' AND value = 'breast'`,
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('nursing-switch', 'Feeding buttons that fit', 'Log now starts on the way you last fed, and the Breastfeeding tab opens on Pumping after you pump. If you never nurse, turn Nursing off in Profile > Features.', 'profile', '', 'Profile > Features', 180)`,
+    ],
+  },
 ]

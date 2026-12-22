@@ -96,6 +96,7 @@ const APP_GUIDE: readonly AppGuideEntry[] = [
       'On Android, choose Lock screen privacy (Show details vs Hide on lock screen) under Smart Reminders.',
       'Open Profile > Look & feel to switch Light/Night mode, accent color, gingham vs plain or your own Background photo, and section styles.',
       'Open Profile > Features to show or hide individual cards, tabs, and notification types.',
+      'Turn Nursing or Pumping off in Profile > Features to hide their buttons; logs already saved are kept.',
     ],
   },
 ]

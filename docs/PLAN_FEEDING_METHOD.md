@@ -1,89 +1,66 @@
-# Plan: ask how the baby is fed
+# Plan: feeding buttons that fit the family
 
-Status: proposed and refined on 2026-12-22, not built.
+Status: built on 2026-12-22. Replaces the earlier "ask how the baby is fed" plan, which was dropped: no setup question and no ranking.
 
 ## Goal
 
-Ask once how the family feeds the baby, and in which order of use, then put the matching buttons first. Nothing is locked away: every way of logging stays reachable.
+The feeding buttons a parent uses come first, and a parent can hide nursing if their family never nurses.
 
-## Decided
+## Change 1: follow the last feed
 
-- One answer per family for now. One per baby can follow if families with differently fed children ask for it.
-- The ticked methods are ranked, most used first.
+- When the app opens, the Log screen starts on **Breastfeeding** if the last milk feed was nursing, and on **Bottle** otherwise. Solids are ignored. After that it keeps the tab you pick, as today.
+- On the Last Feed card, **Breast** comes before **Bottle** when the last milk feed was nursing.
+- With no feed logged, everything looks as it does today.
 
-## The question
+No new data and no setting: it reuses `lastMilkFeedMethod` (`src/domain/solids.ts`), which the widget already follows.
 
-1. **How is your baby fed?** Tick all that apply: Nursing, Pumped milk, Formula. Two or more is a mix ("hybrid"), so there is no separate choice for it.
-2. **Which do you use most?** Only when two or more are ticked.
-3. **And next?** Only when all three are ticked.
+## Change 2: pumping opens on pumping
 
-Plain radio buttons, no dragging. **Skip** keeps the app as it is today. Answering logs nothing and gives no feeding advice.
+Nursing and pumping share the Breastfeeding tab, and tapping it always shows Nursing, so a parent who pumps has to switch every time.
 
-## When it is asked
+- The Breastfeeding tab shows **Pumping** when something has been pumped and that is newer than the last nursing feed. Otherwise it shows Nursing, as today.
+- A running pump or nursing timer wins: the app opens Log on it. If both run, the one started last.
+- A pump is not a feed. It does not change which tab the app opens on (unless its timer is running), the button order on Last Feed, or the next-feed prediction. So a parent who only pumps opens Log on Bottle, and one tap on Breastfeeding lands on Pumping.
+- With Pumping turned off, everything is as today, except that a running pump timer stays visible until it is saved or cleared.
+- The Last Pump card does not change: its button already opens Pumping.
 
-| Who | Where |
-|---|---|
-| New install | A sheet before the "What's new" tour |
-| Existing users | A card on Today with **Answer** and **Not now**; never a pop-up |
-| Parent joining with an invite | Not asked: the answer arrives with sync |
-| Changing it later | Profile > Baby > Feeding |
+## Change 3: a Nursing switch
 
-## What the answer changes
+A **Nursing** switch in Profile > Features, listed with Pumping, on by default.
 
-The first in the ranking decides where logging starts. The rest decide which other buttons show, in order.
-
-| First | Last Feed card | Log screen starts on | Bottle amounts start on |
+| Nursing | Pumping | Breastfeeding tab | Breast button on Last Feed |
 |---|---|---|---|
-| Nursing | **Breast** before **Bottle**, showing which side is next | Breastfeeding, nursing timer | The next ranked milk |
-| Pumped milk | **Bottle** before **Breast**; pump button added | Bottle | Breastmilk |
-| Formula | **Bottle** before **Breast** | Bottle | Formula |
+| On | On | Nursing and Pumping (as today) | Shown |
+| On | Off | Nursing only (as today) | Shown |
+| Off | On | Pumping only | Hidden |
+| Off | Off | Hidden; Log starts on Bottle | Hidden |
 
-| Only these ticked | What is left out of the card (still reachable from Log) |
-|---|---|
-| Nursing | Bottle amounts and the milk type switch |
-| Formula | **Breast** button and the milk type switch |
-| Pumped milk | **Breast** button and the milk type switch |
-
-Examples of a mix:
-
-- **Nursing, then formula:** Breast first, with bottle amounts below starting on Formula.
-- **Pumped milk, then nursing:** Bottle amounts on Breastmilk, pump button, then Breast.
-
-Rules:
-
-- A parent's own choices win: a rearranged or switched-off card, or a fixed milk type in quick-amount settings, is never changed.
-- After the first logged bottle, the milk type follows the last one, as today.
-- The Last Pump card already appears once something is pumped, so it needs no change.
-- Turning Pumping off in Features still hides everything about pumping.
-- Totals, predictions, reminders, solids and the home-screen widget (which follows the last feed) do not change.
-- The assistant is told the ranking, so its answers fit.
+- Turning it off hides buttons only. Past nursing entries stay in the Timeline, stats and edit screens, and the Say it box and assistant still log nursing if asked.
+- With Nursing off, the home-screen widget's feed button opens Bottle.
+- A nursing timer already running keeps the tab visible until it is saved or cleared, so it is not lost.
+- The switch is per phone, like every Features switch. It is not shared, so no server change or deploy is needed.
 
 ## Data
 
-- One shared setting, `feedingMethods`: the ranked list, for example `nursing,formula`. Empty means not answered. It goes in `SHARED_KEYS` (`src/domain/sharedSettings.ts`) with one validator used by phone and server.
-- "Not now" is a setting that stays on the phone.
-- A new seed `feedingMethod-v1` adds a `feeding_method` table: id, label, hint, Log tab, milk type, card buttons. Screens read it, so no list is written into them (rule 9). Shipped seeds are not edited.
-- A `whatsNew` seed announces it, with a `data-tour` target on the Profile field.
+New seeds in `src/domain/seeds.ts`; shipped seeds are not edited.
+
+- `nursing-switch-v1`: the `nursing` row in `features`.
+- The same seed sets the `breast` Log tab's `features` to `nursing,pumping`, so it shows when either is on (the existing "any of" rule in `src/domain/choices.ts`).
+- A `whatsNew` entry announcing the switch (`docs/PROCESS.md`).
 
 ## Phases
 
 Each is built tests first and ends with `npm run check` passing.
 
-1. **Store it.** Seed, setting, validator, sync.
-   Files: `src/domain/seeds.ts`, `sharedSettings.ts`, `store.ts`, `backend/sharing.ts`.
-   Done when: a phone upgraded from the current build keeps its data and has no answer; an answer set on one phone appears on the other; unknown or repeated values are refused; an older app still syncs.
-2. **Ask it.** Sheet, Today card, Profile field. Start with `modern-web-guidance` for the form.
-   Done when: a new install is asked once; Skip and Not now do not ask again; a joining parent is not asked; it works by keyboard and screen reader at 320 px in light and night.
-3. **Use it.** Last Feed card, Log starting tab, assistant context.
-   Files: `src/ui/LastCards.tsx`, `src/ui/Logger.tsx`, `src/App.tsx`, `src/agents/remote.ts`.
-   Done when: every table row and both examples have a test, and a skipped answer looks exactly as today.
+1. **Follow the last feed.** `src/App.tsx`, `src/ui/LastCards.tsx`.
+   Done when: after a nursing feed, a reopened app starts Log on Breastfeeding and lists Breast first; after a bottle, Bottle; a later solids entry changes nothing; with no feeds it matches today.
+2. **Pumping first.** `src/ui/Logger.tsx`, `src/ui/LogCards.tsx`, `src/App.tsx`.
+   Done when: after a pump, tapping Breastfeeding shows Pumping; after a later nursing feed, Nursing; with a pump only ever logged, Pumping; a running timer is where Log opens after a restart; a pump changes neither the button order nor the prediction.
+3. **Nursing switch.** `src/domain/seeds.ts`, `src/ui/LastCards.tsx`, `src/ui/LogCards.tsx`, `src/ui/Logger.tsx`, `src/App.tsx`. Start with `modern-web-guidance`.
+   Done when: each row of the table has a test; a phone upgraded from the current build has Nursing on and looks unchanged; a running nursing timer is never hidden.
 4. **Tell people.** `whatsNew` entry, `docs/SPEC.md`, `docs/STATUS.md`, app guide.
-   Done when: a browser test goes from a fresh install through a single method and a mix.
+   Done when: a browser test turns Nursing off and checks the Log tabs and the Last Feed card.
 
-## Release order
+## Check afterwards
 
-Deploy the server before the app update reaches phones, or it will refuse the new setting.
-
-## Risk
-
-The browser tests start from a fresh install, so the new sheet would cover them like the welcome tour did. `e2e/fixtures.ts` must skip it in the same change.
+Ask Play testers: "Did the app put the wrong feeding button first?" If they say yes, or the first day feels cluttered, revisit.

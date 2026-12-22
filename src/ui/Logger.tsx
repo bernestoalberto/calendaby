@@ -22,6 +22,7 @@ import type { RedFlag } from '../knowledge/red-flags.model'
 import type { MedCourseInput } from '../domain/medCourse.model'
 import type { LogTimerKind } from '../domain/logTimers.model'
 import type { LogLimits } from '../domain/timingConfig.model'
+import { breastfeedingTab, feedingTimers } from '../domain/feedingButtons'
 import { keepsForm, stopSavedLogTimer, tabChanged } from './logEntry'
 import { BREAST_TABS, clearedForm, holdsAmount, isBreastTab, logDrafts, pillTab, logTimes, prefilledForm, sleepRangeOk, type ChosenTimes, type LogContext, type LogForm, type LogTab } from './logDrafts'
 import { duration, type Unit } from './time'
@@ -183,10 +184,15 @@ export function Logger(p: Readonly<Props>) {
     entry.reset()
   }
 
+  const feeding = { nursing: p.on('nursing'), pumping: p.on('pumping') }
+  /** The Breastfeeding pill covers two tabs, so tapping it opens the one in use. */
+  const pickTab = (tab: LogTab) =>
+    p.onTab(tab === BREAST_TABS.nursing ? breastfeedingTab(p.events ?? [], feeding, feedingTimers(p.timer, p.logTimers)) : tab)
+
   const cardProps: LogCardProps = {
     ...p,
     weightG: latestWeightG(p.events),
-    pumpingOn: p.on('pumping'),
+    modeSwitch: feeding.nursing && feeding.pumping,
     form: entry.form,
     unit: entry.unit,
     onUnit: entry.changeUnit,
@@ -223,7 +229,7 @@ export function Logger(p: Readonly<Props>) {
       <LoggerHead {...p} />
 
       <div className="tab-scroll">
-        <Segmented variant="pills" label="What to log" value={pillTab(p.tab)} onChange={p.onTab} options={logTabs} />
+        <Segmented variant="pills" label="What to log" value={pillTab(p.tab)} onChange={pickTab} options={logTabs} />
       </div>
 
       <LogCards {...cardProps} />

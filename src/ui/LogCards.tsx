@@ -71,8 +71,8 @@ export interface LogCardProps {
   onStartCourse: (input: MedCourseInput) => void
   tab: LogTab
   onTab: (t: LogTab) => void
-  /** Whether the pumping feature is on, so Breastfeeding offers its Nursing | Pumping switch. */
-  pumpingOn: boolean
+  /** Whether nursing and pumping are both on, so Breastfeeding offers its Nursing | Pumping switch. */
+  modeSwitch: boolean
   /** When each Log stopwatch (pump, activity) was started; absent while it is not running. */
   logTimers: Partial<Record<LogTimerKind, number>>
   onLogTimer: (kind: LogTimerKind, action: 'start' | 'cancel') => void
@@ -194,8 +194,8 @@ const BREAST_MODES: { value: LogTab; label: string }[] = [
 ]
 
 /** Nursing and pumping share the Breastfeeding tab; Pumping is its own Log tab inside. */
-function BreastModeSwitch({ tab, onTab, pumpingOn }: Readonly<Pick<LogCardProps, 'tab' | 'onTab' | 'pumpingOn'>>) {
-  if (!pumpingOn) return null
+function BreastModeSwitch({ tab, onTab, modeSwitch }: Readonly<Pick<LogCardProps, 'tab' | 'onTab' | 'modeSwitch'>>) {
+  if (!modeSwitch) return null
   return <Segmented variant="pills" label="Nursing or pumping" value={tab} onChange={onTab} options={BREAST_MODES} />
 }
 
@@ -240,10 +240,10 @@ function ManualNursing({ form, set }: Readonly<Pick<LogCardProps, 'form' | 'set'
   )
 }
 
-function NursingCard({ baby, now, lists, form, set, timer, onTimer, tab, onTab, pumpingOn }: Readonly<LogCardProps>) {
+function NursingCard({ baby, now, lists, form, set, timer, onTimer, tab, onTab, modeSwitch }: Readonly<LogCardProps>) {
   return (
     <>
-      <BreastModeSwitch tab={tab} onTab={onTab} pumpingOn={pumpingOn} />
+      <BreastModeSwitch tab={tab} onTab={onTab} modeSwitch={modeSwitch} />
       <section className="card">
         <div className="card-head">
           <CardTitle tone="feed" icon={<BreastIcon />}>
@@ -637,11 +637,11 @@ function ActivityCard({ lists, form, set, activityTypes, trackers, onAddActivity
   )
 }
 
-function PumpCard({ unit, form, set, now, logTimers, onLogTimer, limits, tab, onTab, pumpingOn }: Readonly<LogCardProps>) {
+function PumpCard({ unit, form, set, now, logTimers, onLogTimer, limits, tab, onTab, modeSwitch }: Readonly<LogCardProps>) {
   const pumpSides = useChoices('side').map((c) => ({ value: c.value as NonNullable<LogForm['pumpSide']>, label: c.label }))
   return (
     <>
-    <BreastModeSwitch tab={tab} onTab={onTab} pumpingOn={pumpingOn} />
+    <BreastModeSwitch tab={tab} onTab={onTab} modeSwitch={modeSwitch} />
     <section className="card">
       <div className="card-head">
         <CardTitle tone="lilac" icon={<PumpIcon />}>

@@ -1,3 +1,4 @@
+import type { FeedTab } from '../domain/feedingButtons.model'
 import type { MedCourseView } from '../domain/medCourse.model'
 import type { ReactNode } from 'react'
 import type { HandoffBrief } from '../agents/handoff'
@@ -89,6 +90,8 @@ export interface TodayProps {
   speech: SpeechControl
   onToggleSleep: () => void
   onQuick: (k: QuickKind) => void
+  /** The Log tabs Last Feed offers, in order; both when left out. */
+  feedTabs?: readonly FeedTab[]
   /** Opens Profile > Dashboard cards. */
   onDashboardSettings?: () => void
   bottleAmounts?: readonly string[]

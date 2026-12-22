@@ -93,6 +93,9 @@ function DiaperQuickChips({ today }: Readonly<{ today: TodayProps }>) {
   )
 }
 
+const BOTH_FEED_TABS = ['feed', 'breast'] as const
+const FEED_BUTTON_LABEL = { feed: 'Bottle', breast: 'Breast' } as const
+
 const LAST_CARD_SPECS: Record<LastCardKey, LastCardSpec> = {
   feed: {
     tone: 'feed',
@@ -101,10 +104,7 @@ const LAST_CARD_SPECS: Record<LastCardKey, LastCardSpec> = {
     badge: (p) => (p.lastFeed ? <Badge>{ago(p.now - p.lastFeed.at)}</Badge> : null),
     text: (p) => lastFeedText(p.lastFeed, p.unit),
     valueTone: (p) => recencyTone(p.lastFeed ? p.now - p.lastFeed.at : undefined, FEED_GOOD_MS, FEED_WARN_MS),
-    actions: (p) => [
-      { label: 'Bottle', onClick: () => p.onQuick('feed') },
-      { label: 'Breast', onClick: () => p.onQuick('breast') },
-    ],
+    actions: (p) => (p.feedTabs ?? BOTH_FEED_TABS).map((tab) => ({ label: FEED_BUTTON_LABEL[tab], onClick: () => p.onQuick(tab) })),
     extra: (p) => <FeedQuickChips today={p} />,
   },
   diaper: {

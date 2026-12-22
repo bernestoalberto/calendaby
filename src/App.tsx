@@ -43,6 +43,7 @@ import type { NewTrackerInput, TrackerDef } from './domain/trackerStore.model'
 import type { TrackerField } from './domain/trackerSync.model'
 import { DEFAULT_SETTINGS, type ListId } from './domain/options'
 import { featureFlags, type FeatureRow } from './domain/features'
+import { allowedLogTab, feedButtons, feedingShown, feedingTimers, startingLogTab } from './domain/feedingButtons'
 import { DraftEventSchema, type BabyEvent, type DraftEvent } from './domain/events'
 import { isOverdue, logGap, parseLogGap, type LogGapSetting } from './domain/logReminder'
 import { visitPrep, type VisitPrep } from './domain/visitPrep'
@@ -119,7 +120,6 @@ import {
   HEAD_CONTROL_MILESTONE_ID,
   hasHeadControl,
   lastMilk,
-  lastMilkFeedMethod,
   parseSolidsConfig,
   solidsAdvice,
   solidsTipShown,
@@ -350,7 +350,6 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setProfileSection('dashboard')
     setTab('profile')
   }
-  const [logTab, setLogTab] = useState<LogTab>('feed')
   const [text, setText] = useState('')
   const [chat, setChat] = useState<Chat[]>([])
   const [asking, setAsking] = useState(false)
@@ -889,6 +888,16 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     pump: logTimerMap[logTimerKey(activeChild.id, 'pump')]?.startedAt,
     activity: logTimerMap[logTimerKey(activeChild.id, 'activity')]?.startedAt,
   }
+
+  const feedingOn = { nursing: on('nursing'), pumping: on('pumping') }
+  const timersNow = feedingTimers(timer, runningLogTimers)
+  const feedingVisible = feedingShown(feedingOn, timersNow)
+  // Null until Log is first shown: until then it follows the last feed, then it stays where the parent leaves it.
+  const [pickedLogTab, setLogTab] = useState<LogTab | null>(null)
+  const logTab = pickedLogTab ?? startingLogTab(childEvents, feedingVisible, timersNow)
+  if (tab === 'log' && pickedLogTab === null) setLogTab(logTab)
+  /** `on`, except that a method with an unsaved stopwatch stays on the Log screen. */
+  const onLogScreen = (id: string) => (id === 'nursing' || id === 'pumping' ? feedingVisible[id] : on(id))
 
   function startCustomTimer(trackerId: string) {
     const key = trackerTimerKey(activeChild.id, trackerId)
@@ -1550,8 +1559,6 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setTab('log')
   }
 
-  const lastFeedMethod = lastMilkFeedMethod(childEvents)
-
   function handleWidgetAction(action: WidgetAction) {
     setEditing(null)
     setSheet(null)
@@ -1561,8 +1568,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       return
     }
     setSleepPrompt(null)
-    const feedLog = lastFeedMethod === 'breast' ? 'breast' : 'feed'
-    openLog(action === 'feed' ? feedLog : 'diaper')
+    openLog(action === 'feed' ? feedButtons(childEvents, on('nursing'))[0] : 'diaper')
   }
   const onWidget = useRef(handleWidgetAction)
   useEffect(() => {
@@ -1647,6 +1653,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             solidsTip={solidsTipShown(babyMonths, childEvents, solidsConfig) ? { advice: currentSolidsAdvice?.text } : undefined}
             checkup={checkup && { ...checkup, around: new Date(`${curBirth}T00:00`).getTime() + checkup.at * 7 * 86_400_000 }}
             lastFeed={lastOf('feed')}
+            feedTabs={feedButtons(childEvents, on('nursing'))}
             lastMilk={lastMilk(childEvents)}
             lastDiaper={lastOf('diaper')}
             lastMed={lastOf('med')}
@@ -1721,13 +1728,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             vaccineTypes={vaccineTypes}
             trackers={trackers}
             lists={lists}
-            on={on}
+            on={onLogScreen}
             onAddActivityType={addActivityType}
             onCreateTracker={async (input) => {
           await createTracker(input)
         }}
             onAddVaccineType={addVaccineType}
-            tab={logTab}
+            tab={allowedLogTab(logTab, feedingVisible)}
             onTab={setLogTab}
             onUnit={changeUnit}
             asleep={asleep}

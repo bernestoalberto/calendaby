@@ -35,4 +35,6 @@ On Android each phone chooses how alerts appear on the lock screen (Profile > Sm
 
 Moving to a stricter choice also clears alerts already shown. iPhone and web keep their own rules.
 
+Feeding buttons follow the family: Log starts on the way the baby was last fed, the Breastfeeding tab opens on Pumping after a pump, and nursing or pumping can each be turned off in Profile > Features without losing logs.
+
 Each phone keeps the parent's own reminders (text, time, once / daily / chosen weekdays, up to 20) in Profile > Smart Reminders. A reminder rings even in the baby's night hours. Android rings with the app closed; the browser alerts only while the app is open. Each phone can also set its own photo as the background (Appearance > Background > Photo), faded behind the cards, in light and night mode.
