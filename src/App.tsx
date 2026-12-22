@@ -29,7 +29,7 @@ import { FEED_MAX_KEYS, parseFeedMax } from './domain/feedMax'
 import { wakeForFeed } from './domain/feedWake'
 import { feedChipAmounts, FEED_CHIP_KEYS, parseFeedChips } from './domain/feedChips'
 import type { FeedChipConfig } from './domain/feedChips.model'
-import { parseNightSleepConfig, NIGHT_SLEEP_NOTE, planNightSleep, removedMark, staleNightWakes, unwrittenNightSleep } from './domain/nightSleep'
+import { parseNightSleepConfig, NIGHT_SLEEP_NOTE, planNightSleep, unwrittenNightSleep } from './domain/nightSleep'
 import { parseIdList } from './domain/idList'
 import { useTrackerSchedule } from './state/useTrackerSchedule'
 import type { WhatsNewItem } from './domain/whatsNew.model'
@@ -953,15 +953,10 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     if (nightBusy.current) return
     const done = new Set<string>(parseIdList(store.setting(NIGHT_DONE_KEY)))
     const planned = unwrittenNightSleep(planNightSleep(childEvents, schedule, now, activeChild.id, nightConfig), done)
-    const stale = staleNightWakes(childEvents, schedule)
-    if (planned.length === 0 && stale.length === 0) return
+    if (planned.length === 0) return
     nightBusy.current = true
     void (async () => {
       try {
-        await inOrder(stale, async (id) => {
-          await store.remove(id)
-          done.add(removedMark(id))
-        })
         await inOrder(planned, async (p) => {
           // Marked first, so a failing entry is not retried on every render.
           done.add(p.id)
@@ -1944,6 +1939,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         onPickSleepTime={saveSleepTime}
         onCloseSleepPrompt={() => setSleepPrompt(null)}
         courseRequest={courseRequest}
+        reminding={reminders && notifAccess === 'granted'}
         onStartCourseRequest={() => {
           setCourseRequest([])
           startCourses(courseRequest)

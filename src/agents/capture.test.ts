@@ -247,4 +247,18 @@ describe('a course said twice', () => {
   it('is understood once', () => {
     expect(parseLog('started amoxicillin for 10 days twice a day, started amoxicillin for 10 days twice a day', new Date(2026, 11, 10, 9)).courses).toHaveLength(1)
   })
+
+  it('flags the second saying, which may not agree with the first', () => {
+    const said = parseLog('started amoxicillin for 10 days twice a day, started amoxicillin for 5 days once a day', new Date(2026, 11, 10, 9))
+    expect(said.courses).toHaveLength(1)
+    expect(said.unsure).toEqual(['started amoxicillin for 5 days once a day'])
+  })
+})
+
+describe('a course of a two-word medicine', () => {
+  it('is read by its whole name', () => {
+    const now = new Date(2026, 11, 10, 9)
+    expect(parseLog('started vitamin d 1 ml for 30 days once a day', now).courses).toEqual([{ name: 'Vitamin D', days: 30, perDay: 1, note: '', doseMl: 1 }])
+    expect(parseLog('started gripe water for 5 days twice a day', now).courses?.[0].name).toBe('Gripe water')
+  })
 })

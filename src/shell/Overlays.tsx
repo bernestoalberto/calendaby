@@ -23,6 +23,7 @@ export function Overlays({
   onPickSleepTime,
   onCloseSleepPrompt,
   courseRequest,
+  reminding,
   onStartCourseRequest,
   onCloseCourseRequest,
   editing,
@@ -80,7 +81,7 @@ export function Overlays({
       )}
 
       {courseRequest.length > 0 && (
-        <CourseConfirm courses={courseRequest} baby={baby} onStart={onStartCourseRequest} onClose={onCloseCourseRequest} />
+        <CourseConfirm courses={courseRequest} baby={baby} reminding={reminding} onStart={onStartCourseRequest} onClose={onCloseCourseRequest} />
       )}
 
       {editing && (

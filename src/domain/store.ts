@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { SqlDriver } from '../db/driver'
 import { findDuplicate } from './duplicateEvents'
+import { ownedByParent } from './nightSleep'
 import { BabyEvent, type DraftEvent } from './events'
 import {
   CREATE_NOTE_PHOTO_SQL,
@@ -717,7 +718,7 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     if (!existing) throw new Error('That entry no longer exists')
     const problem = vaccineProblem(draft, Date.now())
     if (problem) throw new Error(problem)
-    const event = BabyEvent.parse({ ...draft, id, loggedBy: existing.loggedBy })
+    const event = BabyEvent.parse({ ...ownedByParent(existing, draft), id, loggedBy: existing.loggedBy })
     await this.db.exec(UPDATE_EVENT_SQL, [event.kind, event.at, JSON.stringify(event), id])
     await this.queue(id, 'put')
     this.events = this.events.map((e) => (e.id === id ? event : e)).sort((a, b) => a.at - b.at)

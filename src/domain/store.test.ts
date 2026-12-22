@@ -873,3 +873,14 @@ describe('seeding', () => {
     expect(fresh.options('meds')).toEqual(DEFAULT_LISTS.meds)
   })
 })
+
+describe('editing the automatic night sleep', () => {
+  const auto = { kind: 'sleep', phase: 'end', at: 1_000_000, note: 'Automatic night sleep' } as const
+
+  it('makes a retimed wake the parent\'s own, and leaves an untouched time marked', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    await store.appendWithId(auto, 'auto-night-end-x', 'Auto')
+    expect(await store.update('auto-night-end-x', auto)).toMatchObject({ note: 'Automatic night sleep' })
+    expect(await store.update('auto-night-end-x', { ...auto, at: 900_000 })).toHaveProperty('note', undefined)
+  })
+})

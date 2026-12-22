@@ -11,4 +11,13 @@ describe('multi-child filtering', () => {
     expect(eventsForChild(events, DEFAULT_CHILD_ID).map((e) => e.id)).toEqual(['1'])
     expect(eventsForChild(events, 'leo').map((e) => e.id)).toEqual(['2'])
   })
+
+  it("leaves out the automatic night wake that a parent's own wake replaced", () => {
+    const events: BabyEvent[] = [
+      { id: 'a', kind: 'sleep', phase: 'start', at: 1000, loggedBy: 'Dad' },
+      { id: 'auto-night-end-default-x', kind: 'sleep', phase: 'end', at: 2000, note: 'Automatic night sleep', loggedBy: 'Auto' },
+      { id: 'b', kind: 'sleep', phase: 'end', at: 3000, loggedBy: 'Dad' },
+    ]
+    expect(eventsForChild(events, DEFAULT_CHILD_ID).map((e) => e.id)).toEqual(['a', 'b'])
+  })
 })

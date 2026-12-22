@@ -9,6 +9,7 @@ test.beforeEach(async ({ page }) => {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  await page.getByRole('button', { name: 'Skip all' }).click({ timeout: 3_000 }).catch(() => undefined)
 })
 
 test.afterEach(() => {

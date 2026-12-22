@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BabyEvent } from './events'
-import { DEFAULT_NIGHT_SLEEP_CONFIG, NIGHT_SLEEP_NOTE, nightSleepId, parseNightSleepConfig, planNightSleep, removedMark, staleNightWakes, unwrittenNightSleep } from './nightSleep'
+import { DEFAULT_NIGHT_SLEEP_CONFIG, NIGHT_SLEEP_NOTE, nightSleepId, parseNightSleepConfig, planNightSleep, removedMark, unwrittenNightSleep, withoutSupersededWakes } from './nightSleep'
 import { DEFAULT_SCHEDULE } from './schedule'
 
 const at = (day: number, hh: number, mm = 0) => new Date(2026, 11, day, hh, mm).getTime()
@@ -72,39 +72,40 @@ describe('planNightSleep', () => {
   })
 })
 
-describe('staleNightWakes', () => {
-  const autoId = nightSleepId('c1', new Date(2026, 11, 10), 'end')
-  const autoWake: BabyEvent = { ...sleep(autoId, 'end', at(11, 7)), note: NIGHT_SLEEP_NOTE }
+describe('withoutSupersededWakes', () => {
+  const autoWake: BabyEvent = { ...sleep(nightSleepId('c1', new Date(2026, 11, 10), 'end'), 'end', at(11, 7)), note: NIGHT_SLEEP_NOTE }
   const down = sleep('a', 'start', at(10, 19, 40))
-  const stale = (...events: BabyEvent[]) => staleNightWakes(events, DEFAULT_SCHEDULE)
+  const hidden = (...events: BabyEvent[]) => !withoutSupersededWakes(events).includes(autoWake)
 
-  it('drops the automatic wake once the parent logs a later one', () => {
-    expect(stale(down, autoWake, sleep('b', 'end', at(11, 8, 10)))).toEqual([autoId])
+  it('leaves out the automatic wake once the parent logs a later one', () => {
+    expect(hidden(down, autoWake, sleep('b', 'end', at(11, 8, 10)))).toBe(true)
   })
 
-  it('drops the automatic wake once the parent logs an earlier one', () => {
-    expect(stale(down, sleep('b', 'end', at(11, 6, 30)), autoWake)).toEqual([autoId])
+  it('leaves out the automatic wake once the parent logs an earlier one', () => {
+    expect(hidden(down, sleep('b', 'end', at(11, 6, 30)), autoWake)).toBe(true)
   })
 
-  it('keeps the automatic wake when the parent logged another sleep after it', () => {
-    expect(stale(down, autoWake, sleep('c', 'start', at(11, 9)), sleep('d', 'end', at(11, 10)))).toEqual([])
+  it('keeps it when it is the only wake, or the parent logged another sleep after it', () => {
+    expect(hidden(down, autoWake)).toBe(false)
+    expect(hidden(down, autoWake, sleep('c', 'start', at(11, 9)), sleep('d', 'end', at(11, 10)))).toBe(false)
   })
 
-  it('keeps the automatic wake when it is the only one, or the parent changed it', () => {
-    expect(stale(down, autoWake)).toEqual([])
-    expect(stale(down, { ...autoWake, note: 'slept in' }, sleep('b', 'end', at(11, 8, 10)))).toEqual([])
+  it('keeps it when the next wake is hours later', () => {
+    expect(hidden(down, autoWake, sleep('b', 'end', at(11, 14)))).toBe(false)
   })
 
-  it('keeps the automatic wake when the next wake is hours after day start', () => {
-    expect(stale(down, autoWake, sleep('b', 'end', at(11, 14)))).toEqual([])
+  it('keeps one the parent rewrote', () => {
+    const theirs: BabyEvent = { ...autoWake, note: 'slept in' }
+    expect(withoutSupersededWakes([down, theirs, sleep('b', 'end', at(11, 8, 10))])).toContain(theirs)
   })
 
-  it('keeps an automatic wake whose time the parent changed', () => {
-    expect(stale(down, { ...autoWake, at: at(11, 6, 15) }, sleep('b', 'end', at(11, 8, 10)))).toEqual([])
+  it('leaves it out when the sleep it ended has been deleted', () => {
+    expect(hidden(autoWake)).toBe(true)
   })
 
-  it('ignores a wake from a later night', () => {
-    expect(stale(down, autoWake, sleep('b', 'end', at(11, 19, 30)))).toEqual([])
+  it('leaves every other entry as it was, in the same order', () => {
+    const later = sleep('b', 'end', at(11, 8, 10))
+    expect(withoutSupersededWakes([later, autoWake, down])).toEqual([later, down])
   })
 })
 
@@ -117,9 +118,9 @@ describe('unwrittenNightSleep', () => {
     expect(unwrittenNightSleep([wake], new Set([wake.id]))).toEqual([])
   })
 
-  it('writes a wake the app itself removed under a new id, once: the server does not take a deleted id back', () => {
-    const removed = new Set([wake.id, removedMark(wake.id)])
-    expect(unwrittenNightSleep([wake], removed)).toEqual([{ ...wake, id: again }])
+  it('writes a wake an earlier build removed under a new id, once: the server does not take a deleted id back', () => {
+    const removed = [wake.id, removedMark(wake.id)]
+    expect(unwrittenNightSleep([wake], new Set(removed))).toEqual([{ ...wake, id: again }])
     expect(unwrittenNightSleep([wake], new Set([...removed, again]))).toEqual([])
   })
 })

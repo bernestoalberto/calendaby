@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { NodeSqlDriver } from '../src/db/node-driver.test-util'
 import { type Call, syncOnce } from '../src/domain/sync'
 import { SqliteEventStore } from '../src/domain/store'
+import { DEFAULT_NIGHT_SLEEP_CONFIG, NIGHT_SLEEP_NOTE, planNightSleep } from '../src/domain/nightSleep'
+import { DEFAULT_CHILD_ID, eventsForChild } from '../src/domain/children'
+import { DEFAULT_SCHEDULE } from '../src/domain/schedule'
 import { createApp } from './app.js'
 import { openDb } from './db.js'
 import { openShared } from './household.js'
@@ -586,5 +589,56 @@ describe('two phones, two accounts, one household', () => {
     }
     await syncOnce(mom, newerServer)
     expect((await mom.listTrackers()).find((t) => t.id === 'tummy')?.label).toBe('Belly time')
+  })
+})
+
+/** What one phone does about the night, as the app's effect does it. `written` is that phone's own `autoNightDone`. */
+async function nightPass(store: SqliteEventStore, written: Set<string>, now: number): Promise<void> {
+  const shown = eventsForChild(store.list(), DEFAULT_CHILD_ID)
+  const planned = planNightSleep(shown, DEFAULT_SCHEDULE, now, 'c1', { ...DEFAULT_NIGHT_SLEEP_CONFIG, lookbackNights: 1 }).filter((p) => !written.has(p.id))
+  for (const p of planned) {
+    written.add(p.id)
+    await store.appendWithId({ kind: 'sleep', phase: p.phase, at: p.at, note: NIGHT_SLEEP_NOTE }, p.id, 'Auto')
+  }
+}
+
+describe('the automatic night wake on two phones', () => {
+  const at = (day: number, hh: number, mm = 0) => new Date(2026, 11, day, hh, mm).getTime()
+  const NOW = at(11, 10)
+  const wakeTimes = (s: SqliteEventStore) => eventsForChild(s.list(), DEFAULT_CHILD_ID).flatMap((e) => (e.kind === 'sleep' && e.phase === 'end' ? [e.at] : []))
+
+  it("gives way to a parent's wake and comes back when it is undone, any number of times", async () => {
+    const mom = await phone()
+    const dad = await phone()
+    const calls = { mom: callAs('tok_mom'), dad: callAs('tok_dad') }
+    await join(calls.mom, calls.dad, 'Dad')
+    const written = { mom: new Set<string>(), dad: new Set<string>() }
+    const settle = async () => {
+      for (const _ of [1, 2]) {
+        await syncOnce(mom, calls.mom)
+        await syncOnce(dad, calls.dad)
+      }
+      await nightPass(mom, written.mom, NOW)
+      await nightPass(dad, written.dad, NOW)
+      await syncOnce(mom, calls.mom)
+      await syncOnce(dad, calls.dad)
+    }
+    await mom.append({ kind: 'sleep', phase: 'start', at: at(10, 19, 40) }, 'Mom')
+    await nightPass(mom, written.mom, NOW)
+    await settle()
+    expect(wakeTimes(dad)).toEqual([at(11, 7)])
+
+    for (const _ of [1, 2]) {
+      const mine = await dad.append({ kind: 'sleep', phase: 'end', at: at(11, 8, 10) }, 'Dad')
+      await settle()
+      expect(wakeTimes(mom)).toEqual([at(11, 8, 10)])
+      expect(wakeTimes(dad)).toEqual([at(11, 8, 10)])
+
+      await dad.remove(mine.id)
+      await settle()
+      expect(wakeTimes(mom)).toEqual([at(11, 7)])
+      expect(wakeTimes(dad)).toEqual([at(11, 7)])
+    }
+    expect(mom.list()).toEqual(dad.list())
   })
 })

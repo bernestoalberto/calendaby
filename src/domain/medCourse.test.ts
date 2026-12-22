@@ -89,6 +89,13 @@ describe('alert ids', () => {
   })
 })
 
+describe('a dose alert Android has not delivered yet', () => {
+  it('is kept for the hour its alarm may be late', () => {
+    expect(recentCourseAlertIds([course()], at(12, 14, 59))).toHaveLength(1)
+    expect(recentCourseAlertIds([course()], at(12, 15, 1))).toEqual([])
+  })
+})
+
 describe('addCourses', () => {
   const input = { name: 'Iron', days: 5, perDay: 1, note: '' }
   const ids = () => 'new'

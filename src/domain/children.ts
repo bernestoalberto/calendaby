@@ -1,5 +1,6 @@
 import type { ChildProfile } from './children.model.js'
 import type { BabyEvent } from './events.js'
+import { withoutSupersededWakes } from './nightSleep.js'
 
 export const DEFAULT_CHILD_ID = 'default'
 export const MAX_CHILDREN = 10
@@ -18,6 +19,7 @@ export function resolveActiveChild(children: readonly ChildProfile[], activeId: 
   return children.find((c) => c.id === id) ?? { ...children[0], id }
 }
 
+/** One baby's entries as the screens read them: without an automatic night wake a parent's own has replaced. */
 export function eventsForChild(events: readonly BabyEvent[], childId: string): BabyEvent[] {
-  return events.filter((e) => (e.childId ?? DEFAULT_CHILD_ID) === childId)
+  return withoutSupersededWakes(events.filter((e) => (e.childId ?? DEFAULT_CHILD_ID) === childId))
 }

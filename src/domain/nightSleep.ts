@@ -1,11 +1,10 @@
 import { dayKey } from './dayKey.js'
-import type { BabyEvent } from './events.js'
+import type { BabyEvent, DraftEvent } from './events.js'
 import type { NightSleepConfig, PlannedNightSleep, SleepEvent } from './nightSleep.model.js'
 import { atMinute, type Schedule } from './schedule.js'
 import { boundedInt } from './timingConfig.js'
 
 export const NIGHT_SLEEP_NOTE = 'Automatic night sleep'
-const DAY_MS = 86_400_000
 /** How long after day start a logged wake still counts as ending the night. */
 const LATE_WAKE_MS = 4 * 3_600_000
 const NIGHT_ID_PREFIX = 'auto-night'
@@ -39,21 +38,45 @@ function wakeLoggedLater(sleeps: readonly SleepEvent[], dayStartAt: number): boo
   return next?.phase === 'end' && next.at <= dayStartAt + LATE_WAKE_MS
 }
 
-/** An automatic wake as the app wrote it: once a parent has changed its time or note, it is theirs. */
-const isAutoWake = (e: SleepEvent, schedule: Schedule): boolean =>
-  e.id.startsWith(AUTO_WAKE_PREFIX) && e.note === NIGHT_SLEEP_NOTE && e.at === atMinute(e.at, schedule.dayStartMin)
+/** An automatic wake as the app wrote it: once a parent has rewritten its note, it is theirs. */
+const isAutoWake = (e: BabyEvent): boolean => e.kind === 'sleep' && e.id.startsWith(AUTO_WAKE_PREFIX) && e.note === NIGHT_SLEEP_NOTE
+
+/** True when `wake` ends no sleep (already ended, or its start was deleted), or a parent's own wake ends it just after. */
+function replaced(wake: SleepEvent, before: SleepEvent | undefined, next: SleepEvent | undefined): boolean {
+  const theirsNext = next?.phase === 'end' && !isAutoWake(next) && next.at - wake.at <= LATE_WAKE_MS
+  return before?.phase !== 'start' || theirsNext
+}
 
 /**
- * Automatic wakes that a parent's own wake has replaced, so the app removes them: the parent logged one later that night,
- * or an earlier one that had already ended the sleep.
+ * One baby's entries without an automatic wake that a parent's own has replaced. Nothing is deleted, so undoing the
+ * parent's wake brings the automatic one back, on every phone.
  */
-export function staleNightWakes(events: readonly BabyEvent[], schedule: Schedule): string[] {
+export function withoutSupersededWakes(events: readonly BabyEvent[]): BabyEvent[] {
   const sleeps = sleepsInOrder(events)
-  return sleeps.flatMap((wake, i) => {
-    if (!isAutoWake(wake, schedule)) return []
-    const before = sleeps[i - 1]
-    const endedAlready = before?.phase === 'end' && before.at > atMinute(wake.at - DAY_MS, schedule.nightStartMin)
-    return endedAlready || wakeLoggedLater(sleeps, wake.at) ? [wake.id] : []
+  const hidden = new Set(sleeps.filter((e, i) => isAutoWake(e) && replaced(e, sleeps[i - 1], sleeps[i + 1])).map((e) => e.id))
+  return events.filter((e) => !hidden.has(e.id))
+}
+
+/** An edit that moves an automatic entry makes it the parent's own, so it is no longer hidden or treated as automatic. */
+export function ownedByParent(existing: BabyEvent, draft: DraftEvent): DraftEvent {
+  if (draft.kind !== 'sleep' || draft.note !== NIGHT_SLEEP_NOTE || draft.at === existing.at) return draft
+  return { ...draft, note: undefined }
+}
+
+/** How an earlier build noted that it had removed its own wake. */
+export const removedMark = (id: string): string => `removed:${id}`
+
+/**
+ * The planned entries this phone has not written yet. One a parent deleted stays deleted. A wake an earlier build removed
+ * comes back under a second id, because the server never takes a deleted id again.
+ */
+export function unwrittenNightSleep(planned: readonly PlannedNightSleep[], written: ReadonlySet<string>): PlannedNightSleep[] {
+  return planned.flatMap((p) => {
+    if (written.has(removedMark(p.id))) {
+      const id = `${p.id}-again`
+      return written.has(id) ? [] : [{ ...p, id }]
+    }
+    return written.has(p.id) ? [] : [p]
   })
 }
 
@@ -72,25 +95,10 @@ function planNight(sleeps: readonly SleepEvent[], night: Date, childId: string, 
     known = [...sleeps, { kind: 'sleep', phase: 'start', at: start, id: planned[0].id, loggedBy: '' }]
   }
   const settled = end + config.endGraceMin * 60_000
-  // Asleep at day start too, so a wake is never added that `staleNightWakes` would then remove.
+  // Asleep at day start too, so no wake is added that would only be hidden again.
   const stillDown = asleepAt(known, end) && asleepAt(known, settled)
   if (now >= settled && stillDown && !wakeLoggedLater(known, end)) planned.push({ id: nightSleepId(childId, night, 'end'), at: end, phase: 'end' })
   return planned
-}
-
-/** Kept beside the written ids when the app removes its own wake, so undoing the parent's wake can bring it back. */
-export const removedMark = (id: string): string => `removed:${id}`
-
-/**
- * The planned entries this phone has not written yet. One a parent deleted stays deleted. A wake the app removed itself comes
- * back under a second id, because the server never takes a deleted id again.
- */
-export function unwrittenNightSleep(planned: readonly PlannedNightSleep[], written: ReadonlySet<string>): PlannedNightSleep[] {
-  return planned.flatMap((p) => {
-    if (!written.has(p.id)) return [p]
-    const id = `${p.id}-again`
-    return written.has(removedMark(p.id)) && !written.has(id) ? [{ ...p, id }] : []
-  })
 }
 
 /**

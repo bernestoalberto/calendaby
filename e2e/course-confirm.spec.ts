@@ -24,6 +24,8 @@ test('a course said in one sentence starts only after the parent confirms it', a
   await sheet.getByRole('button', { name: 'Not now' }).click()
   await expect(sheet).toBeHidden()
   await expect(course).toHaveCount(0)
+  // The feed in the same sentence was logged whether or not the course starts.
+  await expect(page.getByRole('article', { name: 'Last Feed' })).toContainText('4oz')
 
   await say.getByRole('textbox').fill('started amoxicillin for 10 days twice a day')
   await say.getByRole('textbox').press('Enter')

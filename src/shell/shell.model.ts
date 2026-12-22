@@ -50,6 +50,8 @@ export type OverlaysProps = Readonly<{
   onCloseSleepPrompt: () => void
   /** Courses read from "Say it", waiting for the parent to start them; empty for none. */
   courseRequest: readonly MedCourseInput[]
+  /** Dose alerts will ring on this phone. */
+  reminding: boolean
   onStartCourseRequest: () => void
   onCloseCourseRequest: () => void
   editing: BabyEvent[] | null

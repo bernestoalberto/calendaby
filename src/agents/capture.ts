@@ -69,10 +69,12 @@ export function parseLog(text: string, now: Date, trackers?: readonly TrackerDef
     const at = resolveTime(clause, now) ?? carriedAt ?? now.getTime()
     carriedAt = at
     const { course, rest } = parseCourse(clause.toLowerCase())
-    if (course && !courses.some((c) => c.name.toLowerCase() === course.name.toLowerCase())) courses.push(course)
+    // The same medicine said twice may not agree, so the second saying is flagged and not merged.
+    const repeated = course !== undefined && courses.some((c) => c.name.toLowerCase() === course.name.toLowerCase())
+    if (course && !repeated) courses.push(course)
     // "fed 120 ml and started amoxicillin …" is a feed too: the words of the course are taken out, the others are read.
     const found = parseClause(rest, at, trackers)
-    if (found.length === 0 && !course) unsure.push(clause)
+    if (found.length === 0 && (!course || repeated)) unsure.push(clause)
     drafts.push(...found)
   }
   return { drafts: mergeMeasures(drafts), unsure, ...(courses.length > 0 ? { courses } : {}) }
@@ -253,7 +255,7 @@ function parseTemperature(c: string, at: number): DraftEvent | undefined {
 const COURSE_DAYS = /\b(\d{1,2})\s*days?\b/
 const COURSE_PER_DAY = /\b(?:(\d)\s*(?:x|times)\s*(?:a|per|each)?\s*(?:day|daily)|(once|twice|thrice)\s*(?:a\s*day|daily))\b/
 // The medicine is the word the amount follows, so "started day care 5 days" names nothing.
-const COURSE_NAME = /\b(?:started?|starting|began|begin|on)\s+(?:(?:taking|giving)\s+)?(?:a\s+)?(?:course\s+of\s+)?([a-z][a-z-]{2,30})(?=\s+(?:for\s+)?(?:\d|once\b|twice\b|thrice\b|course\b))(?:\s+course\b)?|\b([a-z][a-z-]{2,30})\s+course\b/
+const COURSE_NAME = /\b(?:started?|starting|began|begin|on)\s+(?:(?:taking|giving)\s+)?(?:a\s+)?(?:course\s+of\s+)?(vitamin d|gripe water|[a-z][a-z-]{2,30})(?=\s+(?:for\s+)?(?:\d|once\b|twice\b|thrice\b|course\b))(?:\s+course\b)?|\b(vitamin d|gripe water|[a-z][a-z-]{2,30})\s+course\b/
 const COURSE_DOSE = /^\s*(\d+(?:\.\d+)?)\s*ml\b/
 // A course is a medical record, so the sentence has to show it is about medicine: a drug name, or one of these words.
 const COURSE_WORDS = /\b(course|prescription|prescribed|antibiotics?|medicine|medication|meds|taking)\b/
@@ -282,7 +284,7 @@ function parseCourse(c: string): { course?: MedCourseInput; rest: string } {
   const note = COURSE_NOTE.exec(c)
   const rest = [named[0], dose?.[0], days[0], perDay[0], note?.[0]].reduce<string>((left, part) => (part ? left.replace(part, ' ') : left), c)
   return {
-    course: { name: name.charAt(0).toUpperCase() + name.slice(1), days: length, perDay: times, note: note?.[1] ?? '', ...(dose ? { doseMl: Number(dose[1]) } : {}) },
+    course: { name: (name.charAt(0).toUpperCase() + name.slice(1)).replace(/ d$/, ' D'), days: length, perDay: times, note: note?.[1] ?? '', ...(dose ? { doseMl: Number(dose[1]) } : {}) },
     rest,
   }
 }

@@ -14,8 +14,8 @@ const NOTE_MAX = 60
  * dose after the course is over. Android holds at most 500 alarms per app; this many covers 3 courses of 10 days, 4 a day.
  */
 const MAX_COURSE_ALERTS = 120
-/** How late a dose alert may still ring (the phone may delay it); until then opening the app must not cancel it. */
-const LATE_RING_MS = 15 * 60_000
+/** How late a dose alert may still ring (Android gives it a one-hour window); until then opening the app must not cancel it. */
+const LATE_RING_MS = 3_600_000
 const DAY_MS = 86_400_000
 /** Notification ids: base + course slot * IDS_PER_COURSE + day * MAX_COURSE_DOSES + time. Clear of reminders (300k) and tracker timers (400k). */
 const COURSE_ID_BASE = 500_000
@@ -134,7 +134,7 @@ export function courseAlerts(courses: readonly MedCourse[], babyNames: Readonly<
     .slice(0, MAX_COURSE_ALERTS)
 }
 
-/** Ids of doses due in the last few minutes, whose alert may still be about to ring. */
+/** Ids of doses due in the last hour, whose alert may still be about to ring. */
 export function recentCourseAlertIds(courses: readonly MedCourse[], now: number): number[] {
   return courses.flatMap((c) =>
     doses(c)

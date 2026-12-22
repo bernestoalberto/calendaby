@@ -17,7 +17,8 @@ test.beforeEach(async ({ page }) => {
   })
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
-  await page.waitForFunction(() => Object.keys(window.__tools).length === 9)
+  await page.getByRole('button', { name: 'Skip all' }).click({ timeout: 3_000 }).catch(() => undefined)
+  await page.waitForFunction(() => Object.keys(window.__tools).length === 11)
 })
 
 test('an assistant can log a sentence, and the parent sees it and can undo it', async ({ page }) => {
