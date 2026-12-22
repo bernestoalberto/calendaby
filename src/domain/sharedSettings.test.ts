@@ -14,10 +14,10 @@ describe('sharedSettings', () => {
     expect(LEGACY_SHARED_KEYS).toEqual(['baby', 'birth', 'tummyGoal', 'babySex'])
     expect(SHARED_KEYS).toEqual([
       'baby', 'birth', 'tummyGoal', 'babySex', 'dayStart', 'nightStart', 'wakeWindows', 'napLength',
-      'unit', 'sleepGoalHours', 'sleepGoalAuto',
+      'unit', 'sleepGoalHours', 'sleepGoalAuto', 'timeZone',
       'list.amountsOz', 'list.amountsMl', 'list.durations', 'list.activityMinutes', 'list.sleepAgo', 'list.meds', 'list.feedTags', 'list.diaperTags',
     ])
-    expect(SHARED_KEYS).toHaveLength(19)
+    expect(SHARED_KEYS).toHaveLength(20)
     expect(DEFAULT_DAY_START).toBe('07:00')
     expect(DEFAULT_NIGHT_START).toBe('19:00')
     for (const key of SHARED_KEYS) expect(isSharedKey(key)).toBe(true)

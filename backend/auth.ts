@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { verifyToken } from '@clerk/backend'
+import { createClerkClient, verifyToken } from '@clerk/backend'
 import type { AuthDeps, AuthResult, Verifier } from './auth.model.js'
 
 const DEVICE_TOKEN_PATTERN = /^dev_[0-9a-f]{64}$/
@@ -68,4 +68,35 @@ export async function authenticate(
 export async function authorize(request: Request, verify?: Verifier): Promise<Response | null> {
   const result = await authenticate(request, verify)
   return result instanceof Response ? result : null
+}
+
+/** Off Vercel only: VOICE_DEV_USER_ID stands in for a sign-in, so the voice routes can be tried locally without a token. */
+export function voiceDevUser(): string | undefined {
+  return process.env.VERCEL ? undefined : process.env.VOICE_DEV_USER_ID || undefined
+}
+
+function oauthVerifier(secretKey: string, audience?: string): Verifier {
+  const clerk = createClerkClient({ secretKey })
+  return async (token) => {
+    try {
+      const access = await clerk.idPOAuthAccessToken.verify(token, audience ? { audience } : undefined)
+      return access.revoked || access.expired ? null : access.subject
+    } catch {
+      return null
+    }
+  }
+}
+
+/**
+ * The user behind an OAuth access token that Clerk issued to a linked assistant (Google Home account linking, Gemini),
+ * or the 401/503 to return. `audience` requires the token to be meant for that endpoint. Unlike authenticate, there is
+ * no open mode: without CLERK_SECRET_KEY nothing is accepted.
+ */
+export async function authenticateLinked(request: Request, verify?: Verifier, audience?: string): Promise<Response | { userId: string }> {
+  const secretKey = process.env.CLERK_SECRET_KEY
+  const check = verify ?? (secretKey ? oauthVerifier(secretKey, audience) : undefined)
+  if (!check) return Response.json({ error: SIGN_IN_NOT_CONFIGURED_MESSAGE }, { status: HTTP_SERVICE_UNAVAILABLE })
+  const token = bearerToken(request)
+  const userId = token ? await check(token) : null
+  return userId ? { userId } : Response.json({ error: SIGN_IN_REQUIRED_MESSAGE }, { status: HTTP_UNAUTHORIZED })
 }

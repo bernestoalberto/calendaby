@@ -152,6 +152,7 @@ import { widgetCards } from './domain/widgetTiles'
 import { buildWidgetSnapshot, type WidgetAction } from './domain/widgetSnapshot'
 import { useSpeech } from './useSpeech'
 import { consumeWidgetAction, onWidgetAction, updateWidget } from './widget'
+import { deviceTimeZone, shareTimeZone } from './domain/timeZone'
 import './App.css'
 
 // Today loads with the app; the other screens load the first time they are opened, so the first paint stays small.
@@ -195,8 +196,9 @@ function storeOpen(): Promise<SqliteEventStore> {
   // The privacy rule is bound before the store reaches React, so no notification is ever built without it.
   opened ??= openDriver()
     .then((driver) => SqliteEventStore.open(driver, localStorage))
-    .then((store) => {
+    .then(async (store) => {
       bindNotificationPrivacy(store)
+      await shareTimeZone(store, deviceTimeZone())
       return store
     })
   return opened

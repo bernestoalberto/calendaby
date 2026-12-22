@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp } from './app'
-import { authenticate, authorize } from './auth'
+import { authenticate, authenticateLinked, authorize } from './auth'
 import { openDb } from './db'
 
 const verify = async (token: string) => (token === 'good' ? 'user_1' : null)
@@ -64,5 +64,14 @@ describe('authenticate on Vercel', () => {
 
   it('stays open off Vercel without a key', async () => {
     expect(await authenticate(req(), undefined, { isVercel: false })).toEqual({ userId: null })
+  })
+})
+
+describe('authenticateLinked', () => {
+  it('needs a valid linked-app token, with no open mode', async () => {
+    expect(await authenticateLinked(req())).toMatchObject({ status: 503 })
+    expect(await authenticateLinked(req('Bearer good'), verify)).toEqual({ userId: 'user_1' })
+    expect((await authenticateLinked(req('Bearer bad'), verify)) instanceof Response).toBe(true)
+    expect((await authenticateLinked(req(`Bearer dev_${'a'.repeat(64)}`), verify)) instanceof Response).toBe(true)
   })
 })
