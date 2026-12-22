@@ -1,4 +1,5 @@
 import type { BabyEvent } from '../domain/events'
+import { countDayStart, DEFAULT_SCHEDULE, type Schedule } from '../domain/schedule'
 import { isVisitNote } from '../domain/visitNotes'
 
 export interface HandoffBrief {
@@ -28,6 +29,8 @@ interface Shift {
   past: BabyEvent[]
   recent: BabyEvent[]
   windowHours: number
+  /** When today's counted day began. */
+  dayFrom: number
 }
 
 function lastOf<K extends BabyEvent['kind']>(past: BabyEvent[], kind: K): Of<K> | undefined {
@@ -72,11 +75,9 @@ function medLines({ past, t }: Shift): string[] {
     })
 }
 
-function tummyLines({ now, past }: Shift): string[] {
-  const midnight = new Date(now)
-  midnight.setHours(0, 0, 0, 0)
+function tummyLines({ dayFrom, past }: Shift): string[] {
   const tummyMin = past
-    .filter((e) => e.at >= midnight.getTime())
+    .filter((e) => e.at >= dayFrom)
     .reduce((sum, e) => sum + (e.kind === 'activity' && e.type === 'tummy' ? (e.durationMin ?? 0) : 0), 0)
   return tummyMin ? [`Tummy time ${tummyMin} min today`] : []
 }
@@ -105,8 +106,7 @@ function todayCountTotals(past: BabyEvent[], midnight: number): Map<string, numb
   return totals
 }
 
-function trackLines({ now, past, t }: Shift): string[] {
-  const midnight = new Date(now).setHours(0, 0, 0, 0)
+function trackLines({ dayFrom: midnight, past, t }: Shift): string[] {
   const countTotals = todayCountTotals(past, midnight)
   const seen = new Set<string>()
   const lines: string[] = []
@@ -131,11 +131,11 @@ function noteLines({ recent }: Shift): string[] {
  * Builds the 30-second summary a caregiver reads when taking over.
  * `windowHours` bounds the totals so the brief covers the outgoing shift, not the whole history.
  */
-export function buildHandoff(events: BabyEvent[], now: Date, windowHours = 8): HandoffBrief {
+export function buildHandoff(events: BabyEvent[], now: Date, windowHours = 8, schedule: Schedule = DEFAULT_SCHEDULE): HandoffBrief {
   const t = now.getTime()
   const past = events.filter((e) => e.at <= t).sort((a, b) => b.at - a.at)
   const recent = past.filter((e) => t - e.at <= windowHours * HOUR)
-  const shift: Shift = { now, t, past, recent, windowHours }
+  const shift: Shift = { now, t, past, recent, windowHours, dayFrom: countDayStart(t, schedule) }
   const sections = [feedLines, diaperLines, medLines, tummyLines, trackLines, pumpLines, noteLines]
   return { headline: headlineFor(shift), lines: sections.flatMap((section) => section(shift)) }
 }

@@ -32,7 +32,9 @@ Known limit: if a household already shares an edited diaper tag list, a sync can
 
 Not followed: the work ran on `main`, not branch `claude/project-thread-xfj4fq`, and without the orchestration plan and code review (`packs/calendaby-dev`). Run `code-reviewer` and `quality-reviewer` over the phase 1 diff before committing.
 
-## Phase 2: feeding flow (not started)
+## Phase 2: feeding flow (built except the Sleep card merge)
+
+Status 2026-12-21: item 6 (feed wakes baby, `feedWake.ts`), 5 (Breastfeeding tab with Nursing | Pumping, pump timer, typed nursing minutes), 9 (Activity timer; `logTimers` setting, its own map beside the tracker timers rather than reusing them) and 10 (Last pump card, `todayCards-v9`) are built. Item 11, the merged Sleep card, is **not built**. Browser test: `e2e/breastfeeding.spec.ts` (320 px).
 
 Items 5 Breastfeeding with a pumping timer, 6 feeding wakes the baby, 9 Activity timer and manual entry, 10 Pump card, 11 Sleep card merge.
 
@@ -43,9 +45,9 @@ Items 5 Breastfeeding with a pumping timer, 6 feeding wakes the baby, 9 Activity
 
 Done when: a bottle saved while asleep in the day ends the sleep, and one at night does not; pump and activity timers survive leaving the screen; an earlier nursing session can be typed in; a browser test covers the Breastfeeding switch at 320px.
 
-## Phase 3: health (temperature built, prescription course not started)
+## Phase 3: health (built)
 
-Temperature used option A (the `track` kind, no server change): seed `temperatureTracker-v1`, fever note from `feverNote`. Phase 2 left out the Sleep card merge.
+Temperature used option A (the `track` kind, no server change): seed `temperatureTracker-v1`, fever note from `feverNote`. The prescription course is per phone (setting `medCourses`, `src/domain/medCourse.ts`) and its reminders are one-off alerts for today and tomorrow, renewed on each alert sync, instead of repeating reminders with an end date: no new column and no 20-reminder cap problem. Only the quick-log path shows the fever note.
 
 Item 4 temperature and a prescription course.
 
@@ -56,7 +58,7 @@ Item 4 temperature and a prescription course.
 
 Done when: a temperature shows in the Timeline in °F or °C; a 10-day course logs dose 1 and schedules at most 4 repeating reminders that stop after day 10; Today shows the day and the next dose.
 
-## Phase 4: your day and photos (not started)
+## Phase 4: your day and photos (built, not tried on a phone)
 
 Items 7 custom 24-hour day and 8 photos on notes.
 
@@ -65,7 +67,7 @@ Items 7 custom 24-hour day and 8 photos on notes.
 
 Done when: with the day set to 7 to 7, a 6 AM feed counts in yesterday's totals; a note photo reaches the second phone in `backend/sync.test.ts`; an agent request built from events with photos contains no image data.
 
-## Phase 5: the agent (not started)
+## Phase 5: the agent (built, not tried on a phone; the model-driven WebMCP eval was not run)
 
 Item 12: teach the existing agent the new logs.
 

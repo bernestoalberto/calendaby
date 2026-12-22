@@ -61,7 +61,8 @@ export function Timeline({ events, on, timing, ...ctx }: Readonly<TimelineProps>
     pickerRef.current?.focus()
   }
 
-  const summary = useMemo(() => summarizeDay(events, new Date(to), schedule), [events, to, schedule])
+  // The Timeline lists calendar days, so its totals do too, whatever time Today counts its day from.
+  const summary = useMemo(() => summarizeDay(events, new Date(to), { ...schedule, countFromMin: undefined }), [events, to, schedule])
   const items = useMemo(() => buildDayItems(events, day, now, timing), [events, day, now, timing])
   const map = useMemo(() => buildDayMap(events, day, now, today), [events, day, now, today])
   const filterOptions = useChoices('timelineFilter', on).flatMap(filterOption)

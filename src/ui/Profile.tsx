@@ -72,6 +72,8 @@ interface Props {
   sleepLimitH: number
   onSleepLimit: (hours: number) => void
   feedMax: FeedMax
+  countFrom: string
+  onCountFrom: (value: string) => void
   onFeedMax: (unit: Unit, value: number) => void
   logGap: LogGapSetting
   onLogGap: (next: LogGapSetting) => void
@@ -270,6 +272,8 @@ export function Profile(p: Readonly<Props>) {
           sleepLimitH={p.sleepLimitH}
           onSleepLimit={p.onSleepLimit}
           feedMax={p.feedMax}
+          countFrom={p.countFrom}
+          onCountFrom={p.onCountFrom}
           onFeedMax={p.onFeedMax}
           sleepAuto={p.sleepAuto}
           onSleepAuto={p.onSleepAuto}

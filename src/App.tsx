@@ -24,6 +24,7 @@ import { useChildList } from './state/useChildList'
 import { findCoParentDuplicates } from './domain/duplicateEvents'
 import { checkLogRule } from './domain/logRules'
 import { parseTimingConfig } from './domain/timingConfig'
+import { COUNT_FROM_KEY, DEFAULT_COUNT_FROM } from './domain/schedule'
 import { FEED_MAX_KEYS, parseFeedMax } from './domain/feedMax'
 import { wakeForFeed } from './domain/feedWake'
 import { feedChipAmounts, FEED_CHIP_KEYS, parseFeedChips } from './domain/feedChips'
@@ -125,6 +126,7 @@ import type { RedFlag } from './knowledge/red-flags.model'
 import type { LogTab } from './ui/Logger'
 import { applyTheme, ThemeContext } from './ui/themeContext'
 import { ChoicesContext, storeChoicesReader } from './ui/choicesContext'
+import { NotePhotoContext } from './ui/notePhotoContext'
 import { FeedMaxContext } from './ui/feedMaxContext'
 import { babyAge, localDay, type Unit } from './ui/time'
 import { useSync } from './ui/useSync'
@@ -142,7 +144,7 @@ import { useAppSelector } from './state/useAppState'
 import { Today } from './ui/Today'
 import { forgetPendingJoin, peekPendingJoin } from './pendingJoin'
 import { shareText } from './share'
-import { describeDay, describeGrowth, describeInsights, describeMilestones, describeUpcoming, describeVaccines, registerWebMcpTools, type MeasurementInput, type WebMcpHandlers } from './webmcp'
+import { describeDay, describeGrowth, describeInsights, describeMedCourses, describeMilestones, describeTemperatures, describeUpcoming, describeVaccines, registerWebMcpTools, type MeasurementInput, type WebMcpHandlers } from './webmcp'
 import { buildWidgetSnapshot, type WidgetAction } from './domain/widgetSnapshot'
 import { useSpeech } from './useSpeech'
 import { consumeWidgetAction, onWidgetAction, updateWidget } from './widget'
@@ -250,6 +252,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [insights, setInsights] = useState<StoredInsight[]>([])
   const [unit, setUnit] = useState<Unit>(() => (store.setting('unit') === 'ml' ? 'ml' : 'oz'))
   const [lists, setLists] = useState(() => store.allOptions())
+  const [countFrom, setCountFrom] = useState(() => store.setting(COUNT_FROM_KEY) ?? DEFAULT_COUNT_FROM)
   const [feedMax, setFeedMax] = useState(() => parseFeedMax((key) => store.setting(key)))
   const [feedChips, setFeedChips] = useState(() => parseFeedChips((key) => store.setting(key), feedMax))
   const [nightAuto, setNightAuto] = useState(() => store.setting('autoNightSleep') !== 'off')
@@ -501,11 +504,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const reminderRing = useMemo(() => ({ masterOn: reminders, accessDenied: notifAccess === 'denied' }), [reminders, notifAccess])
 
   const schedule = useMemo(
-    () => parseSchedule({ dayStart: curDayStart, nightStart: curNightStart, wakeWindows: curWakeWindows, napLength: curNapLength }),
-    [curDayStart, curNightStart, curWakeWindows, curNapLength],
+    () => parseSchedule({ dayStart: curDayStart, nightStart: curNightStart, wakeWindows: curWakeWindows, napLength: curNapLength, countFrom }),
+    [curDayStart, curNightStart, curWakeWindows, curNapLength, countFrom],
   )
   const on = useMemo(() => featureFlags(featureRows), [featureRows])
-  const brief = useMemo(() => buildHandoff(childEvents, new Date(now)), [childEvents, now])
+  const brief = useMemo(() => buildHandoff(childEvents, new Date(now), undefined, schedule), [childEvents, now, schedule])
   const day = useMemo(() => summarizeDay(childEvents, new Date(now), schedule), [childEvents, now, schedule])
   const sessions = useMemo(() => sleepSessions(childEvents), [childEvents])
   const { forecast, napDropped } = useMemo(() => napOutlook(childEvents, now, schedule), [childEvents, now, schedule])
@@ -842,16 +845,20 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.setSetting(COURSE_SETTING, JSON.stringify(next))
   }
 
-  /** Starts a course and logs its first dose now. At most MAX_COURSES run at once. */
-  function startCourse(input: MedCourseInput) {
-    const course = buildCourse(input, activeChild.id, nowMs(), randomId())
-    if (!course) return
-    if (courses.length >= MAX_COURSES) {
+  /** Starts courses and logs each first dose now. At most MAX_COURSES run at once, one per medicine. */
+  function startCourses(inputs: MedCourseInput[]) {
+    const running = new Set(courseViews.map((v) => v.name.toLowerCase()))
+    const added = inputs
+      .filter((input) => !running.has(input.name.trim().toLowerCase()))
+      .map((input) => buildCourse(input, activeChild.id, nowMs(), randomId()))
+      .filter((c) => c !== undefined)
+    if (added.length === 0) return
+    if (courses.length + added.length > MAX_COURSES) {
       setToast({ text: `You can run ${MAX_COURSES} courses at once. Stop one first.` })
       return
     }
-    saveCourses([...courses, course])
-    void quickLog(courseDoseDraft(course, course.startedAt))
+    saveCourses([...courses, ...added])
+    void quickLog(...added.map((c) => courseDoseDraft(c, c.startedAt)))
   }
 
   function giveCourseDose(courseId: string) {
@@ -1028,17 +1035,21 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   async function logText() {
     if (!text.trim()) return
-    const { drafts, unsure } = await capture.capture(text, new Date(nowMs()), trackers)
+    const { drafts, unsure, courses: started } = await capture.capture(text, new Date(nowMs()), trackers)
     const { added, problems } = await logAll(drafts)
-    setToast({ text: logOutcome(added, problems, unsure), undo: added.length ? added : undefined })
+    if (started) startCourses(started)
+    const fever = drafts.map((d) => feverNote(d, weeks, redFlags)).find(Boolean)
+    setToast({ text: [logOutcome(added, problems, unsure), fever?.say].filter(Boolean).join('. '), undo: added.length ? added : undefined })
     setText(unsure.join(', '))
   }
 
   /** The browser's own assistant (WebMCP) may log with the offline rules only; the parent sees it and can undo it. */
   async function logForAssistant(said: string): Promise<string> {
-    const { drafts, unsure } = parseLog(said, new Date(nowMs()))
+    const { drafts, unsure, courses: started } = parseLog(said, new Date(nowMs()))
     const { added, problems } = await logAll(drafts)
-    const outcome = logOutcome(added, problems, unsure)
+    // Only the parent starts a prescription course.
+    const skipped = (started ?? []).map((c) => `Not started: the ${c.name} course is for the parent to start`)
+    const outcome = [logOutcome(added, problems, unsure), ...skipped].filter((t) => t !== 'Nothing to log').join('. ') || 'Nothing to log'
     setToast({ text: `Assistant: ${outcome}`, undo: added.length ? added : undefined })
     return outcome
   }
@@ -1074,6 +1085,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       milestones: () => describeMilestones(milestoneReport(milestones, childEvents, wholeMonths(curBirth || undefined, nowMs())), curBaby),
       vaccines: () => describeVaccines(vaccineReport(childEvents.filter((e) => e.kind === 'vaccine'), weeksOld(curBirth || undefined, nowMs()), localDay, checkupSchedule), curBaby),
       insights: () => describeInsights(insights, curBaby),
+      temperatures: () => describeTemperatures(childEvents, curBaby),
+      medCourses: () => describeMedCourses(courseViews, curBaby),
     }
   })
   useEffect(
@@ -1088,6 +1101,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         milestones: () => assistant.current?.milestones() ?? '',
         vaccines: () => assistant.current?.vaccines() ?? '',
         insights: () => assistant.current?.insights() ?? '',
+        temperatures: () => assistant.current?.temperatures() ?? '',
+        medCourses: () => assistant.current?.medCourses() ?? '',
       }),
     [],
   )
@@ -1193,6 +1208,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         // Visit notes never leave the phone for the assistant.
         events: forAgent(childEvents),
         trackers: toAgentTrackers(trackers),
+        courses: courseViews.map(({ name, dayText, nextAt, note }) => ({ name, dayText, nextAt, note })),
       })
       const { added } = await logAll(res.drafts)
       setOnline(true)
@@ -1457,6 +1473,16 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.setSetting('sleepGoalHours', String(hours)).then(sync.soon)
   }
 
+  const notePhotos = useMemo(
+    () => ({ load: (id: string) => store.getNotePhoto(id), save: (id: string, photo: string) => store.saveNotePhoto(id, photo) }),
+    [store],
+  )
+
+  function changeCountFrom(value: string) {
+    setCountFrom(value)
+    void store.setSetting(COUNT_FROM_KEY, value)
+  }
+
   function changeFeedMax(forUnit: Unit, value: number) {
     const next = { ...feedMax, [forUnit]: value }
     setFeedMax(next)
@@ -1556,6 +1582,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   return (
     <ThemeContext.Provider value={theme}>
     <ChoicesContext value={choicesReader}>
+    <NotePhotoContext value={notePhotos}>
     <FeedMaxContext value={feedMax}>
     <div className="app">
       <a className="skip-link" href="#main">
@@ -1665,7 +1692,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         )}
         {tab === 'log' && (
           <Logger
-            onStartCourse={startCourse}
+            onStartCourse={(input) => startCourses([input])}
             logTimers={runningLogTimers}
             onLogTimer={changeLogTimer}
             limits={timing}
@@ -1856,6 +1883,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             onSleepLimit={changeSleepLimit}
             feedMax={feedMax}
             onFeedMax={changeFeedMax}
+            countFrom={countFrom}
+            onCountFrom={changeCountFrom}
             sleepAuto={sleepAuto}
             onSleepAuto={changeSleepAuto}
             logGap={logGapSetting}
@@ -1941,6 +1970,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       />
     </div>
     </FeedMaxContext>
+    </NotePhotoContext>
     </ChoicesContext>
     </ThemeContext.Provider>
   )

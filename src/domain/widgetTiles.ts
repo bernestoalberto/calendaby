@@ -1,4 +1,5 @@
-import { addDays, napOutlook, startOfDay } from './analytics'
+import { napOutlook } from './analytics'
+import { countDayStart } from './schedule'
 import type { BabyEvent } from './events'
 import { formatMinutes, summarizeDay } from './summary'
 import type { TrackerDef } from './trackerStore.model'
@@ -104,6 +105,13 @@ function trackersTile(c: Context): WidgetTile {
   }
 }
 
+/** The same time of day, one day on, so a count-from time other than midnight carries over. */
+function nextDayStart(dayFrom: number): number {
+  const d = new Date(dayFrom)
+  d.setDate(d.getDate() + NEXT_DAY)
+  return d.getTime()
+}
+
 const BUILDERS: Partial<Record<WidgetTile['id'], Builder>> = {
   feed: (c) => ({ id: 'feed', label: c.label('feed'), tone: 'feed', at: c.last.feedAt ?? NO_TIME, text: NO_VALUE, ...count(c.day.feeds), action: 'feed', dayTo: c.dayTo, reset: countReset }),
   diaper: (c) => ({ id: 'diaper', label: c.label('diaper'), tone: 'diaper', at: c.last.diaperAt ?? NO_TIME, text: NO_VALUE, ...count(c.day.changes), action: 'diaper', dayTo: c.dayTo, reset: countReset }),
@@ -116,7 +124,7 @@ const BUILDERS: Partial<Record<WidgetTile['id'], Builder>> = {
 
 /** One tile per selected Dashboard card, in the dashboard's order; a card the widget has no tile for is skipped. */
 export function buildWidgetTiles(events: readonly BabyEvent[], now: number, options: WidgetOptions, last: WidgetLastTimes): WidgetTile[] {
-  const dayFrom = startOfDay(now)
+  const dayFrom = countDayStart(now, options.schedule)
   const context: Context = {
     events,
     now,
@@ -124,7 +132,7 @@ export function buildWidgetTiles(events: readonly BabyEvent[], now: number, opti
     last,
     day: summarizeDay([...events], new Date(now), options.schedule),
     dayFrom,
-    dayTo: addDays(dayFrom, NEXT_DAY),
+    dayTo: nextDayStart(dayFrom),
     label: (id) => options.labels[id] ?? id,
   }
   return options.cards.flatMap((id) => {

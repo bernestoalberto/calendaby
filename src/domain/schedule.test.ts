@@ -4,6 +4,7 @@ import {
   DEFAULT_SCHEDULE,
   activeWindow,
   atMinute,
+  countDayStart,
   formatWakeWindows,
   isDaytime,
   minuteOfDay,
@@ -171,5 +172,22 @@ describe('activeWindow', () => {
       minutes: null,
       napIndex: 2,
     })
+  })
+})
+
+describe('countDayStart', () => {
+  const ms = (d: number, h: number, m = 0) => new Date(2026, 9, d, h, m).getTime()
+  it('is local midnight by default', () => {
+    expect(countDayStart(ms(22, 15), DEFAULT_SCHEDULE)).toBe(ms(22, 0))
+  })
+  it('is today at the set time once it has passed, yesterday before it', () => {
+    const s = { ...DEFAULT_SCHEDULE, countFromMin: 7 * 60 }
+    expect(countDayStart(ms(22, 7), s)).toBe(ms(22, 7))
+    expect(countDayStart(ms(22, 6, 59), s)).toBe(ms(21, 7))
+  })
+  it('reads the setting and ignores nonsense', () => {
+    expect(parseSchedule({ countFrom: '07:00' }).countFromMin).toBe(420)
+    expect(parseSchedule({ countFrom: 'x' }).countFromMin).toBeUndefined()
+    expect(parseSchedule({}).countFromMin).toBeUndefined()
   })
 })

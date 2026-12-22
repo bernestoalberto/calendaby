@@ -2,6 +2,16 @@ import { z } from 'zod'
 import type { SqlDriver } from '../db/driver'
 import { findDuplicate } from './duplicateEvents'
 import { BabyEvent, type DraftEvent } from './events'
+import {
+  CREATE_NOTE_PHOTO_SQL,
+  cacheNotePhoto as cacheNotePhotoRow,
+  getNotePhoto as getNotePhotoRow,
+  markNotePhotoUploaded as markNotePhotoUploadedRow,
+  missingNotePhotoIds as missingNotePhotoIdRows,
+  pendingNotePhotos as pendingNotePhotoRows,
+  saveNotePhoto as saveNotePhotoRow,
+} from './notePhotoStore'
+import type { PendingNotePhoto } from './notePhoto.model'
 import { activityId, type ActivityType } from './activities'
 import type { AgeNorm } from './ageNorms'
 import type { FeedAgeBand } from './feedGuidance.model'
@@ -97,7 +107,7 @@ export class DuplicateEventError extends Error {
   }
 }
 
-const SCHEMA_VERSION = 34
+const SCHEMA_VERSION = 35
 /** Data copied during a schema step, idempotent because it reruns if the app stops before the version is saved. */
 const MIGRATION_DATA_STEPS: Partial<Record<number, (db: SqlDriver) => Promise<void>>> = { 34: importLegacyChildren }
 const GET_SCHEMA_VERSION_SQL = 'PRAGMA user_version'
@@ -385,6 +395,7 @@ const MIGRATIONS: Record<number, string[]> = {
   32: MIGRATE_TRACKERS_32_SQL,
   33: MIGRATE_TRACKERS_33_SQL,
   34: MIGRATE_CHILDREN_34_SQL,
+  35: [CREATE_NOTE_PHOTO_SQL],
 }
 
 const LIST_TODAY_CARDS_SQL = 'SELECT id, label, sort, size, features, enabled FROM today_card ORDER BY sort, id'
@@ -1005,6 +1016,31 @@ export class SqliteEventStore implements EventStore, ReminderWriter {
     const usedSlots = new Set(await this.occupiedReminderSlots())
     const newReminders = data.reminders.filter((r) => !usedSlots.has(r.slot))
     await inOrder(newReminders, (r) => this.saveReminder(r))
+  }
+
+  /** Keeps a photo taken on this phone and queues it for the household. */
+  saveNotePhoto(id: string, photo: string): Promise<void> {
+    return saveNotePhotoRow(this.db, id, photo)
+  }
+
+  cacheNotePhoto(id: string, photo: string): Promise<void> {
+    return cacheNotePhotoRow(this.db, id, photo)
+  }
+
+  getNotePhoto(id: string): Promise<string | undefined> {
+    return getNotePhotoRow(this.db, id)
+  }
+
+  pendingNotePhotos(): Promise<PendingNotePhoto[]> {
+    return pendingNotePhotoRows(this.db)
+  }
+
+  markNotePhotoUploaded(id: string): Promise<void> {
+    return markNotePhotoUploadedRow(this.db, id)
+  }
+
+  missingNotePhotoIds(ids: readonly string[]): Promise<string[]> {
+    return missingNotePhotoIdRows(this.db, ids)
   }
 
   /** Drops every table and the schema version, so the next open starts like a fresh install with only the seeds. */

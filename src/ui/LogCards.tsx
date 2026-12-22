@@ -19,6 +19,7 @@ import type { NewTrackerInput, TrackerDef } from '../domain/trackerStore.model'
 import { MEASURE, type MeasureType } from '../domain/trackerSync.model'
 import type { VaccineType } from '../domain/vaccines'
 import type { When } from '../domain/when'
+import { NotePhotoPicker } from './NotePhotoPicker'
 import { useChoices } from './choicesContext'
 import { stoolFlag } from './stoolFlag'
 import { useFeedMax } from './feedMaxContext'
@@ -705,6 +706,7 @@ function NoteCard({ form, set }: Readonly<LogCardProps>) {
         <span className="field-label">Note</span>
         <textarea rows={4} value={form.note} onChange={(e) => set({ note: e.target.value })} placeholder="Rash on left cheek, extra fussy after lunch…" />
       </label>
+      <NotePhotoPicker photoId={form.photo} onPhoto={(photo) => set({ photo })} />
     </section>
   )
 }

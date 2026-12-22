@@ -91,7 +91,7 @@ test('an overnight sleep needs times only', async ({ page }) => {
 
 test('a picked time overrides the nursing stopwatch', async ({ page }) => {
   await page.goto('/')
-  await logTab(page, 'Breast')
+  await logTab(page, 'Breastfeeding')
   await page.getByRole('button', { name: 'Start', exact: true }).first().click()
   await page.clock.setFixedTime(new Date(NOW.getTime() + 10 * 60_000))
   await page.getByRole('button', { name: 'Pause' }).click()

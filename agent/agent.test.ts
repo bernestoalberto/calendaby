@@ -384,3 +384,29 @@ describe('schedule and timezone shift in getPredictions and getOutlook', () => {
     expect(res.open).toEqual({ tab: 'profile', sheet: 'whatsNew' })
   })
 })
+
+describe('getMedCourses and getTemperatures', () => {
+  const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 1, text: 1, reasoning: undefined } }
+  const calling = (toolName: string) => ({ content: [{ type: 'tool-call' as const, toolCallId: 'c1', toolName, input: '{}' }], finishReason: { unified: 'tool-calls' as const, raw: 'tool-calls' }, usage, warnings: [] })
+  const stop = { content: [{ type: 'text' as const, text: 'Day 3 of 10.' }], finishReason: { unified: 'stop' as const, raw: 'stop' }, usage, warnings: [] }
+  const base = { mode: 'chat', now: '2026-10-22T16:10:00-04:00' } as const
+  const toolResults = (model: MockLanguageModelV4) => JSON.stringify(model.doGenerateCalls[1].prompt.filter((m) => m.role === 'tool'))
+
+  it('answers which day of the antibiotic it is from getMedCourses', async () => {
+    const model = new MockLanguageModelV4({ doGenerate: [calling('getMedCourses'), stop] })
+    const courses = [{ name: 'Amoxicillin', dayText: 'Day 3 of 10', nextAt: Date.parse('2026-10-22T20:00:00-04:00'), note: 'with food' }]
+    const res = await runAgent({ ...base, prompt: 'What day of the antibiotic are we on?', courses }, openDb(':memory:'), model)
+    expect(toolResults(model)).toContain('Day 3 of 10')
+    expect(toolResults(model)).toContain('20:00')
+    expect(res.reply).toBe('Day 3 of 10.')
+  })
+
+  it('lists temperature readings from getTemperatures and nothing else', async () => {
+    const model = new MockLanguageModelV4({ doGenerate: [calling('getTemperatures'), stop] })
+    const reading = { id: 't1', kind: 'track' as const, at: now.getTime() - 3_600_000, loggedBy: 'dad', trackerId: 'temperature', label: 'Temperature', measure: 'number' as const, value: 100.4, unit: '°F' }
+    const other = { ...reading, id: 't2', trackerId: 'books', label: 'Books', value: 7 }
+    await runAgent({ ...base, prompt: 'What was the temperature?', events: [reading, other] }, openDb(':memory:'), model)
+    expect(toolResults(model)).toContain('100.4')
+    expect(toolResults(model)).not.toContain('Books')
+  })
+})

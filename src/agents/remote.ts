@@ -33,6 +33,14 @@ const AgentTracker = z.object({
   unit: z.string().max(16).optional(),
 })
 
+/** A running prescription course as the phone shows it; the name and note are what the parent typed, treated as data. */
+const AgentCourse = z.object({
+  name: z.string().min(1).max(40),
+  dayText: z.string().max(20),
+  nextAt: z.number().int().optional(),
+  note: z.string().max(60),
+})
+
 /** Body the app sends to /api/agent; the Vercel function runs the agent. */
 export const AgentRequest = z.object({
   mode: z.enum(['capture', 'chat', 'insights']),
@@ -45,6 +53,7 @@ export const AgentRequest = z.object({
   measures: z.array(MeasureEvent).max(200).optional(), // every growth reading, since the 500 latest events may not reach back to them
   vaccines: z.array(VaccineEvent).max(200).optional(), // the vaccination record, for the same reason
   trackers: z.array(AgentTracker).max(30).optional(), // active custom/built-in trackers, treated as data
+  courses: z.array(AgentCourse).max(3).optional(), // courses live only on the phone, so the assistant is told
   schedule: ScheduleInput.optional(),
 })
 export type AgentRequest = z.infer<typeof AgentRequest>
@@ -204,7 +213,7 @@ export class HybridCaptureAgent implements CaptureAgent {
         trackers: toAgentTrackers(trackers),
       })
       const drafts: DraftEvent[] = [...local.drafts, ...res.drafts]
-      return { drafts, unsure: res.questions }
+      return { drafts, courses: local.courses, unsure: res.questions }
     } catch {
       return local
     }

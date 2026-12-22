@@ -5,7 +5,7 @@ import { passes, type EvalFile } from './score'
 
 const file = data as EvalFile
 // Raise this when the rules improve; never lower it to get a green run.
-const RULES_BASELINE = 9
+const RULES_BASELINE = 11
 
 it(`rules parser scores at least ${RULES_BASELINE}/${file.cases.length} on the capture eval`, () => {
   const now = new Date(file.now)

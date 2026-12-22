@@ -1,8 +1,10 @@
+import type { InviteProblem } from './household.model.js'
 import { createHash, randomInt } from 'node:crypto'
 import { createClient, type Client } from '@libsql/client'
 import { BabyEvent } from '../src/domain/events.js'
 import { EntitlementSource, EntitlementState, type Entitlement } from './entitlementTypes.js'
 import { mergeList } from '../src/domain/mergeList.js'
+import { NOTE_PHOTO_LIMIT, NotePhotoData, NotePhotoId } from '../src/domain/notePhoto.js'
 import { PhotoSetting } from '../src/domain/photo.js'
 import { ChildFieldChangeSchema, planChildChanges } from '../src/domain/childSync.js'
 import type { ChildField, ChildFieldChange, ChildFieldRow } from '../src/domain/childSync.model.js'
@@ -41,8 +43,6 @@ interface Member {
   role: 'owner' | 'member'
   joinedAt: number
 }
-
-type InviteProblem = 'invalid' | 'too_many_attempts' | 'owner_leaving' | 'not_owner'
 
 /** A problem the caller can show the parent. The message never says whether a code existed, expired or was used. */
 export class HouseholdError extends Error {
@@ -99,6 +99,10 @@ export interface SharedStore {
   getBabyPhoto(householdId: string): Promise<string | undefined>
   /** Saves or clears (`''`) the household's shared baby photo. */
   setBabyPhoto(householdId: string, photo: string): Promise<void>
+  /** One photo attached to a note, or undefined. Scoped to the household: another household's id finds nothing. */
+  getNotePhoto(householdId: string, id: string): Promise<string | undefined>
+  /** Keeps a note photo under its id. An id already stored stays as it is; past NOTE_PHOTO_LIMIT it throws `photo_limit`. */
+  putNotePhoto(householdId: string, id: string, photo: string): Promise<void>
   /**
    * Changes after `since` (0 for everything), oldest first, with the number to ask from next time. At most `limit` come
    * back; `more` says to ask again from `seq`.
@@ -163,6 +167,9 @@ const LIST_HOUSEHOLD_SETTINGS_SQL = 'SELECT key, value FROM household_setting WH
 const GET_PHOTO_SQL = 'SELECT photo FROM household_photo WHERE household_id = ?'
 const SET_PHOTO_SQL = `INSERT INTO household_photo (household_id, photo, updated_at) VALUES (?, ?, ?)
   ON CONFLICT (household_id) DO UPDATE SET photo = excluded.photo, updated_at = excluded.updated_at`
+const GET_NOTE_PHOTO_SQL = 'SELECT photo FROM note_photo WHERE household_id = ? AND id = ?'
+const COUNT_NOTE_PHOTOS_SQL = 'SELECT COUNT(*) AS n FROM note_photo WHERE household_id = ?'
+const INSERT_NOTE_PHOTO_SQL = 'INSERT OR IGNORE INTO note_photo (household_id, id, photo, created_at) VALUES (?, ?, ?, ?)'
 const DELETE_PHOTO_SQL = 'DELETE FROM household_photo WHERE household_id = ?'
 const FILL_TRACKER_FIELD_SQL =
   'INSERT OR IGNORE INTO household_tracker_field (household_id, tracker_id, field, value, updated_at) VALUES (?, ?, ?, ?, ?)'
@@ -211,6 +218,7 @@ const FORGET_HOUSEHOLD_SQL = [
   'DELETE FROM event WHERE household_id = ?',
   'DELETE FROM household_setting WHERE household_id = ?',
   'DELETE FROM household_photo WHERE household_id = ?',
+  'DELETE FROM note_photo WHERE household_id = ?',
   'DELETE FROM household_tracker_field WHERE household_id = ?',
   'DELETE FROM household_child_field WHERE household_id = ?',
   'DELETE FROM invite WHERE household_id = ?',
@@ -334,6 +342,16 @@ const MIGRATIONS: string[][] = [
       created_at INTEGER NOT NULL
     )`,
     'CREATE INDEX feedback_by_user ON feedback (user_id, created_at)',
+  ],
+  [
+    // Pictures attached to notes. The note event holds only the id, so pulls and the agent never carry image data.
+    `CREATE TABLE note_photo (
+      household_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      photo TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (household_id, id)
+    )`,
   ],
 ]
 
@@ -666,6 +684,19 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
         return
       }
       await db.execute({ sql: SET_PHOTO_SQL, args: [householdId, valid, now()] })
+    },
+
+    async getNotePhoto(householdId, id) {
+      const { rows } = await db.execute({ sql: GET_NOTE_PHOTO_SQL, args: [householdId, NotePhotoId.parse(id)] })
+      return rows[0] ? text(rows[0].photo) : undefined
+    },
+
+    async putNotePhoto(householdId, id, photo) {
+      const valid = { id: NotePhotoId.parse(id), photo: NotePhotoData.parse(photo) }
+      if ((await db.execute({ sql: GET_NOTE_PHOTO_SQL, args: [householdId, valid.id] })).rows[0]) return
+      const { rows } = await db.execute({ sql: COUNT_NOTE_PHOTOS_SQL, args: [householdId] })
+      if (Number(rows[0]?.n ?? 0) >= NOTE_PHOTO_LIMIT) throw new HouseholdError('photo_limit', 'Photo limit reached for this household.')
+      await db.execute({ sql: INSERT_NOTE_PHOTO_SQL, args: [householdId, valid.id, valid.photo, now()] })
     },
 
     async changesSince(householdId, since, limit = 500) {

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { NotePhotoId } from './notePhoto.js'
 
 const base = {
   id: z.string().min(1),
@@ -51,6 +52,8 @@ const NoteEvent = z.object({
   kind: z.literal('note'),
   note: z.string().min(1),
   visit: VisitLink.optional(),
+  /** The id of a picture kept apart from the event (see notePhoto.ts); the event never holds image data. */
+  photo: NotePhotoId.optional(),
 })
 
 /** Tummy time, bath, play. `type` is an id from the `activity_types` table, so new ones need no code. */

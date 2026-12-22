@@ -19,6 +19,7 @@ export const pillTab = (tab: LogTab): LogTab => (tab === BREAST_TABS.pumping ? B
 export const emptyForm = (med: string, activity: string): LogForm => ({
   tags: [],
   note: '',
+  photo: '',
   milk: 'breastmilk',
   amount: null,
   contents: null,
@@ -118,7 +119,7 @@ const med: Build = (form, at) => {
 /** Solids are logged at any age: the age advice is a note on screen, never a reason to block Save. */
 const solids: Build = (form, at) => (form.note.trim() ? { kind: 'feed', at, method: 'solids', note: form.note.trim() } : undefined)
 
-const note: Build = (form, at) => (form.note.trim() ? { kind: 'note', at, note: form.note.trim() } : undefined)
+const note: Build = (form, at) => (form.note.trim() ? { kind: 'note', at, note: form.note.trim(), ...(form.photo ? { photo: form.photo } : {}) } : undefined)
 
 function trackDraft(form: LogForm, at: number, tracker: TrackerDef): DraftEvent | undefined {
   const unit = tracker.unit || undefined

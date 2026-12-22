@@ -19,6 +19,12 @@ describe('HybridCaptureAgent', () => {
     expect(res.drafts).toHaveLength(2)
   })
 
+  it('keeps a course the rules understood when the rest goes to the agent', async () => {
+    const call = vi.fn().mockResolvedValue({ reply: '', drafts: [], questions: [] })
+    const res = await new HybridCaptureAgent(call).capture('started amoxicillin for 10 days twice daily, grandma visited', now)
+    expect(res.courses).toEqual([{ name: 'Amoxicillin', days: 10, perDay: 2, note: '' }])
+  })
+
   it('sends only the leftovers and merges what comes back', async () => {
     const reply: AgentResponse = {
       reply: 'Logged a note.',

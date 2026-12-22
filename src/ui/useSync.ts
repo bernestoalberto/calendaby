@@ -1,6 +1,7 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react'
 import { callBackend } from '../agents/remote'
 import type { SqliteEventStore } from '../domain/store'
+import { syncNotePhotos } from '../domain/notePhotoSync'
 import { hasSyncChanges, newSyncProgress, readSyncPosition, syncOnce } from '../domain/sync'
 import type { SyncStatus } from '../domain/sync.model'
 import { failedStatus, succeededStatus } from './syncDiagnostics'
@@ -15,7 +16,12 @@ async function performSync(
   progress: ReturnType<typeof newSyncProgress>,
 ): Promise<void> {
   try {
-    const result = await syncOnce(store, (op, body) => callBackend(op, body), progress)
+    const call = (op: string, body: unknown) => callBackend(op, body)
+    const result = await syncOnce(store, call, progress)
+    // Pictures are best effort and never fail the event sync; an older server just keeps them on this phone.
+    const photos = await syncNotePhotos(store, call).catch(() => undefined)
+    // A fetched picture is a change the screen has to show.
+    progress.pulled += photos?.fetched ?? 0
     const now = Date.now()
     setStatus((s) => succeededStatus(s, result, now))
   } catch (err) {

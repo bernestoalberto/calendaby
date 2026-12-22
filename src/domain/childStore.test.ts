@@ -95,7 +95,7 @@ describe('childStore (schema v34)', () => {
     await expect(SqliteEventStore.open(db)).rejects.toThrow('killed')
     await SqliteEventStore.open(db)
     const [{ user_version }] = await db.query<{ user_version: number }>('PRAGMA user_version')
-    expect(user_version).toBe(34)
+    expect(user_version).toBe(35)
     expect((await listStoredChildren(db, PRIMARY)).map((c) => c.id)).toEqual(['default', 'leo'])
   })
 

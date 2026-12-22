@@ -50,3 +50,12 @@ describe('visit notes', () => {
     expect(text).toContain('Note: fussy after bath')
   })
 })
+
+describe('forAgent and note photos', () => {
+  it('sends the words of a note with a photo and nothing about the photo', () => {
+    const note = { id: 'n1', kind: 'note', at: 1, loggedBy: 'mom', note: 'Rash on the arm', photo: 'a'.repeat(32) } as const
+    const [sent] = forAgent([note])
+    expect(sent).toEqual({ id: 'n1', kind: 'note', at: 1, loggedBy: 'mom', note: 'Rash on the arm' })
+    expect(JSON.stringify(sent)).not.toContain('photo')
+  })
+})

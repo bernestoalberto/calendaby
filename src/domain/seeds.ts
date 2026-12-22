@@ -25,6 +25,7 @@ import type { UiChoiceLabelRename, UiChoiceSeedRow } from './choices.model'
 import { DEFAULT_UI_CHOICES, UI_CHOICE_RENAMES_V1, UI_CHOICE_RENAMES_V2, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4, UI_CHOICES_V5, UI_CHOICES_V6 } from './choices.seed'
 import { TEMPERATURE_QUICK_PICKS, TEMPERATURE_TRACKER_ID } from './temperature'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings'
+import { COUNT_FROM_KEY, DEFAULT_COUNT_FROM } from './schedule'
 import type { SolidsConfig } from './solids.model'
 import { DEFAULT_SOLIDS_CONFIG, SOLIDS_SETTING_KEYS } from './solids.seed'
 import type { TrackerScheduleConfig } from './trackerSchedule.model'
@@ -592,12 +593,27 @@ export const SEEDS: Seed[] = [
     ],
   },
   {
+    id: 'whatsNew-v11',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('say-more', 'Say more in one sentence', 'Try "temp 100.4", "yellow seedy poop", "pumped 15 min" or "started amoxicillin for 10 days 3 times a day" in the Say it box.', 'today', '', 'Today > Say it', 150)`,
+    ],
+  },
+  {
     // A pinned Temperature number tracker with fever-line quick picks. A parent's own tracker with this id is kept.
     id: 'temperatureTracker-v1',
     since: Infinity,
     statements: [
       `INSERT OR IGNORE INTO activity_types (id, label, measure, unit, icon, color, quick, state, pinned, sort) VALUES (${sqlText(TEMPERATURE_TRACKER_ID)}, 'Temperature', 'number', '°F', 'pill', 'sage', ${sqlText(JSON.stringify(TEMPERATURE_QUICK_PICKS))}, 'active', 1, (SELECT COALESCE(MAX(sort), -1) + 1 FROM activity_types))`,
       `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('log-temperature', 'Log a temperature', 'Tap a reading on the Temperature tracker. A fever shows the call-the-pediatrician note for your baby''s age. Change the unit to °C in Activity > Manage trackers.', 'activity', '', 'Activity > Temperature', 140)`,
+    ],
+  },
+  {
+    id: 'countDayFrom-v1',
+    since: Infinity,
+    statements: [
+      `${INSERT_SETTING_SQL} (${sqlText(COUNT_FROM_KEY)}, ${sqlText(DEFAULT_COUNT_FROM)})`,
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('count-day-from', 'Count the day from your time', 'If your day runs 7 to 7 instead of midnight to midnight, set it once. Today''s totals, the handoff and the widget follow it.', 'profile', 'customize', 'Profile > Quick picks & goals > Count the day from', 160)`,
     ],
   },
   {

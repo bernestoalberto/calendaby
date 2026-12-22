@@ -2957,3 +2957,16 @@ main {
     justify-self: start;
   }
 }
+
+/* A note's photo never pushes the sheet or Timeline wider than the screen. */
+.note-photo {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+/* The file input is visually hidden but focusable, so its label shows the focus. */
+label.pill:focus-within {
+  outline: 2px solid currentcolor;
+  outline-offset: 2px;
+}

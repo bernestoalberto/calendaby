@@ -69,7 +69,7 @@ test('there is no quick row, and the cards log in its place', async ({ page }) =
   await press(page, 'Last Feed', 'Bottle')
   await expectLogger(page, 'Bottle')
   await press(page, 'Last Feed', 'Breast')
-  await expectLogger(page, 'Breast')
+  await expectLogger(page, 'Breastfeeding')
   await press(page, 'Last Diaper', 'Log diaper')
   await expectLogger(page, 'Diaper')
   // Last Medicine left Today (todayCards-v2); medicine is still logged from the Log screen.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BabyEvent, DraftEvent } from '../domain/events'
+import { DEFAULT_SCHEDULE } from '../domain/schedule'
 import { buildHandoff, handoffText } from './handoff'
 
 const now = new Date(2026, 9, 22, 18, 0)
@@ -46,5 +47,16 @@ describe('buildHandoff', () => {
 
   it('handles an empty log', () => {
     expect(buildHandoff([], now)).toEqual({ headline: 'No sleep logged yet', lines: ['No feed logged yet'] })
+  })
+})
+
+describe('a day counted from 7 AM', () => {
+  it('counts tummy time since 7 AM, not since midnight', () => {
+    const day = (h: number, m = 0) => new Date(2026, 9, 22, h, m).getTime()
+    const tummy = (id: string, at: number, min: number) => ({ id, kind: 'activity' as const, type: 'tummy', durationMin: min, at, loggedBy: 'dad' })
+    const events = [tummy('a', day(6), 10), tummy('b', day(8), 5)]
+    const schedule = { ...DEFAULT_SCHEDULE, countFromMin: 7 * 60 }
+    expect(handoffText(buildHandoff(events, new Date(day(10)), 8, schedule))).toContain('Tummy time 5 min today')
+    expect(handoffText(buildHandoff(events, new Date(day(10)), 8))).toContain('Tummy time 15 min today')
   })
 })

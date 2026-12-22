@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { LOG_GAP_CHOICES, parseLogGap, type LogGapSetting } from '../domain/logReminder'
 import { OPTION_LISTS, parseSwatch, type ListId } from '../domain/options'
+import { parseClockMin } from '../domain/schedule'
 import { FEED_MAX_CEILING, parseFeedMaxInput, SMALLEST_FEED_MAX } from '../domain/feedMax'
 import type { FeedMax } from '../domain/feedMax.model'
 import { parseSleepLimit } from '../domain/sleepWhen'
@@ -13,6 +14,9 @@ interface Props {
   sleepLimitH: number
   onSleepLimit: (hours: number) => void
   feedMax: FeedMax
+  /** Local HH:MM Today's totals, the handoff and the widget count the day from. */
+  countFrom: string
+  onCountFrom: (value: string) => void
   onFeedMax: (unit: Unit, value: number) => void
   /** The goal follows the baby's age and recent log instead of the number below. */
   sleepAuto: boolean
@@ -170,6 +174,18 @@ export function Customize(p: Readonly<Props>) {
             else p.onSleepLimit(hours)
           }}
         />
+      </label>
+      <label className="field">
+        <span className="field-label">Count the day from</span>
+        <input
+          type="time"
+          defaultValue={p.countFrom}
+          onBlur={(e) => {
+            if (parseClockMin(e.target.value) === undefined) e.target.value = p.countFrom
+            else if (e.target.value !== p.countFrom) p.onCountFrom(e.target.value)
+          }}
+        />
+        <small className="muted">Today&apos;s totals, the handoff and the widget start here instead of midnight. Midnight is 00:00.</small>
       </label>
       <FeedMaxField unit="oz" label="Largest bottle (oz)" {...p} />
       <FeedMaxField unit="ml" label="Largest bottle (mL)" {...p} />

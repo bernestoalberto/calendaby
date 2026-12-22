@@ -1,10 +1,14 @@
 import { MEASURE } from '../domain/trackerSync.model.js'
 import type { DiaperContents, FeedMethod, FeedSide } from './capture.model.js'
 import { DraftEventSchema, type DraftEvent } from '../domain/events.js'
+import type { MedCourseInput } from '../domain/medCourse.model.js'
+import { TEMPERATURE_TRACKER_ID } from '../domain/temperature.js'
 import type { TrackerDef } from '../domain/trackerStore.model.js'
 
 export interface CaptureResult {
   drafts: DraftEvent[]
+  /** Set when a sentence started a prescription course; the app starts it and logs the first dose. */
+  courses?: MedCourseInput[]
   /** Clauses the agent could not turn into an event; the UI asks the parent about these. */
   unsure: string[]
 }
@@ -54,17 +58,23 @@ export const AMOUNT = new RegExp(String.raw`${RUN_START}(\d+(?:\.\d+)?)\s*(${ML}
 export function parseLog(text: string, now: Date, trackers?: readonly TrackerDef[]): CaptureResult {
   const drafts: DraftEvent[] = []
   const unsure: string[] = []
+  const courses: MedCourseInput[] = []
   // A time stated once ("at 3 fed 120ml and changed a wet diaper") carries to the clauses after it.
   let carriedAt: number | undefined
 
   for (const clause of splitClauses(text)) {
     const at = resolveTime(clause, now) ?? carriedAt ?? now.getTime()
     carriedAt = at
+    const course = parseCourse(clause.toLowerCase())
+    if (course) {
+      courses.push(course)
+      continue
+    }
     const found = parseClause(clause, at, trackers)
     if (found.length === 0) unsure.push(clause)
     drafts.push(...found)
   }
-  return { drafts: mergeMeasures(drafts), unsure }
+  return { drafts: mergeMeasures(drafts), unsure, ...(courses.length > 0 ? { courses } : {}) }
 }
 
 /** "6,2 kg" is 6.2 kg, not a clause break. A run after "at" or without a unit is left alone. */
@@ -86,12 +96,16 @@ function parseClause(clause: string, at: number, trackers?: readonly TrackerDef[
   const pump = parsePump(c, at)
   // A pumping clause is not a feed, even when it says "breast".
   const feed = pump ? undefined : parseFeed(c, at)
-  const builtIn = [pump, parseMeasure(c, at), parseActivity(c, at), feed, parseSleep(c, at), parseDiaper(c, at), parseMed(c, at)].filter(
+  const custom = trackers ? parseCustomTracker(c, at, trackers) : undefined
+  // The built-in Temperature tracker is read by parseTemperature, which knows °C from °F; a parent's own tracker wins.
+  const builtInTemperature = custom?.kind === 'track' && custom.trackerId === TEMPERATURE_TRACKER_ID
+  const own = builtInTemperature ? undefined : custom
+  const temperature = own ? undefined : parseTemperature(c, at)
+  const builtIn = [pump, temperature, parseMeasure(c, at), parseActivity(c, at), feed, parseSleep(c, at), parseDiaper(c, at), parseMed(c, at)].filter(
     (d): d is DraftEvent => d !== undefined,
   )
-  if (builtIn.length > 0 || !trackers) return builtIn
-  const custom = parseCustomTracker(c, at, trackers)
-  return custom ? [custom] : []
+  if (builtIn.length > 0) return builtIn
+  return own ? [own] : []
 }
 
 function parseSide(c: string): FeedSide | undefined {
@@ -106,7 +120,41 @@ function feedMethod(c: string): FeedMethod {
 function parseFeed(c: string, at: number): DraftEvent | undefined {
   if (!FEED_WORDS.test(c)) return undefined
   const method = feedMethod(c)
+  if (method === 'breast') {
+    const split = parseSideMinutes(c)
+    if (split) return { kind: 'feed', at, method, ...split }
+  }
   return { kind: 'feed', at, method, amountMl: parseAmountMl(c), side: method === 'breast' ? parseSide(c) : undefined }
+}
+
+const SIDE_MIN_CAP = 240
+// Minutes only: "1 hour" or "3 oz" beside a side is not a number of minutes.
+const MINUTES = String.raw`(?:\s*(?:m|min|mins|minutes?))?\b(?!\s*(?:h|hr|hrs|hours?|oz|ounces?|ml)\b)`
+// One pass over the clause, so a number counts for one side only: "left 10 right 5" and "10 left 5 right".
+const SIDE_MINUTES = new RegExp(String.raw`\b(left|right)(?:\s+side)?\s*(?:for\s+)?(\d+)${MINUTES}|${RUN_START}(\d+)${MINUTES}\s*(?:on\s+)?(?:the\s+)?(left|right)\b`, 'g')
+const EACH_SIDE = new RegExp(String.raw`${RUN_START}(\d+)${MINUTES}\s*(?:on\s+)?each\b`)
+const BOTH_SIDES = new RegExp(String.raw`\bboth(?:\s+sides)?\s*(?:for\s+)?(\d+)${MINUTES}|${RUN_START}(\d+)${MINUTES}\s*(?:on\s+)?both\b`)
+
+function minutesBySide(words: string): Record<'left' | 'right', number> {
+  const each = EACH_SIDE.exec(words)
+  if (each) return { left: Number(each[1]), right: Number(each[1]) }
+  const found = { left: 0, right: 0 }
+  for (const m of words.matchAll(SIDE_MINUTES)) found[(m[1] ?? m[4]) as 'left' | 'right'] = Math.min(SIDE_MIN_CAP, Number(m[2] ?? m[3]))
+  return found
+}
+
+/** "nursed 10 min left 8 min right": minutes on each side of an earlier session. A "20 min ago" is a time, not a length. */
+function parseSideMinutes(c: string): Partial<Extract<DraftEvent, { kind: 'feed' }>> | undefined {
+  const words = c.replace(AGO, ' ').replace(CLOCK, ' ')
+  const { left: leftMin, right: rightMin } = minutesBySide(words)
+  if (leftMin + rightMin === 0) {
+    const both = BOTH_SIDES.exec(words)
+    return both ? { side: 'both', durationMin: Math.min(SIDE_MIN_CAP, Number(both[1] ?? both[2])) } : undefined
+  }
+  let side: FeedSide = 'right'
+  if (leftMin && rightMin) side = 'both'
+  else if (leftMin) side = 'left'
+  return { side, durationMin: Math.min(SIDE_MIN_CAP, leftMin + rightMin), ...(leftMin ? { leftMin } : {}), ...(rightMin ? { rightMin } : {}) }
 }
 
 function parseSleep(c: string, at: number): DraftEvent | undefined {
@@ -119,8 +167,40 @@ function diaperContents(c: string): DiaperContents {
   return WET_WORDS.test(c) ? 'both' : 'dirty'
 }
 
+// The same words as the diaper form's colour and texture lists, so a typed line and a tapped one read alike.
+const STOOL_COLOURS: [string, RegExp][] = [
+  ['Yellow', /\byellow\b/],
+  ['Green', /\bgreen\b/],
+  ['Brown', /\bbrown\b/],
+  ['Black', /\bblack\b/],
+  ['Red', /\bred\b/],
+  ['White/grey', /\b(white|gr[ae]y|chalky|clay)\b/],
+]
+const STOOL_TEXTURES: [string, RegExp][] = [
+  ['Runny', /\brunny\b/],
+  ['Liquid', /\bliquid\b/],
+  ['Seedy', /\bseedy\b/],
+  ['Soft', /\bsoft\b/],
+  ['Solid', /\b(solid|hard|firm)\b/],
+  ['Mucus', /\bmuc(?:us|ousy)\b/],
+]
+
+// A colour counts only in a run of describing words beside the poop or diaper, never "the red rug".
+const STOOL_WORD = String.raw`(?:yellow|green|brown|black|red|white|gr[ae]y|chalky|clay|runny|liquid|seedy|soft|solid|hard|firm|mucus|mucousy|dirty|wet|poopy|and|with|was|is|looks|looked|very)\b`
+const STOOL_NOUN = String.raw`(?:poop|pooped|poo|diaper|nappy|stool)\b`
+const STOOL_PHRASES = new RegExp(String.raw`\b((?:${STOOL_WORD}[\s-]*)+)${STOOL_NOUN}(?!\s+rash)|\b${STOOL_NOUN}((?:\s+${STOOL_WORD})+)`, 'g')
+
+function stoolNote(c: string): string | undefined {
+  const about = [...c.matchAll(STOOL_PHRASES)].map((m) => `${m[1] ?? ''} ${m[2] ?? ''}`).join(' ')
+  const words = [...STOOL_COLOURS, ...STOOL_TEXTURES].filter(([, pattern]) => pattern.test(about)).map(([label]) => label)
+  return words.length > 0 ? words.join(', ') : undefined
+}
+
 function parseDiaper(c: string, at: number): DraftEvent | undefined {
-  return DIAPER_WORDS.test(c) ? { kind: 'diaper', at, contents: diaperContents(c) } : undefined
+  if (!DIAPER_WORDS.test(c)) return undefined
+  const contents = diaperContents(c)
+  const note = contents === 'wet' ? undefined : stoolNote(c)
+  return { kind: 'diaper', at, contents, ...(note ? { note } : {}) }
 }
 
 function parseMed(c: string, at: number): DraftEvent | undefined {
@@ -128,6 +208,52 @@ function parseMed(c: string, at: number): DraftEvent | undefined {
   if (!med) return undefined
   const dose = DOSE_ML.exec(c)
   return { kind: 'med', at, name: med[1], doseMl: dose ? Number(dose[1]) : undefined }
+}
+
+const NOT_BODY_TEMPERATURE = /\b(room|bath|water|outside|bottle|milk)\s+temp(erature)?\b/
+// The number has to sit next to "temp" or "fever", so another amount in the sentence is never read as a temperature.
+const READING_AFTER = /\b(?:temp|temperature|fever)\b(?:\s+(?:is|was|of|at|reading))*\s*:?\s*(\d{2,3}(?:\.\d)?)(?![\d.]|\s*(?:ml|oz))\s*°?\s*(?:([cf])\b)?/
+const READING_BEFORE = /(?:^|[^\d.])(\d{2,3}(?:\.\d)?)\s*°?\s*(?:([cf])\b\s*)?(?:temp|temperature|fever)\b/
+const FAHRENHEIT_RANGE = [90, 110] as const
+const CELSIUS_RANGE = [32, 43] as const
+/** Above this a bare number is Fahrenheit: no baby is 50 degrees Celsius. */
+const FAHRENHEIT_FLOOR = 50
+
+/** "temp 100.4", "fever of 38.5 c": a reading on the Temperature tracker. A number outside any real temperature is not guessed. */
+function parseTemperature(c: string, at: number): DraftEvent | undefined {
+  if (NOT_BODY_TEMPERATURE.test(c)) return undefined
+  const words = c.replace(AGO, ' ').replace(CLOCK, ' ')
+  const found = READING_AFTER.exec(words) ?? READING_BEFORE.exec(words)
+  if (!found) return undefined
+  const value = Number(found[1])
+  const celsius = found[2] ? found[2] === 'c' : value < FAHRENHEIT_FLOOR
+  const [low, high] = celsius ? CELSIUS_RANGE : FAHRENHEIT_RANGE
+  if (value < low || value > high) return undefined
+  return { kind: 'track', at, trackerId: TEMPERATURE_TRACKER_ID, label: 'Temperature', measure: 'number', value, unit: celsius ? '°C' : '°F' }
+}
+
+const COURSE_DAYS = /\b(\d{1,2})\s*days?\b/
+const COURSE_PER_DAY = /\b(?:(\d)\s*(?:x|times)\s*(?:a|per|each)?\s*(?:day|daily)|(once|twice|thrice)\s*(?:a\s*day|daily))\b/
+// The medicine is the word the amount follows, so "started day care 5 days" names nothing.
+const COURSE_NAME = /\b(?:started?|starting|began|begin|on)\s+(?:(?:taking|giving)\s+)?(?:a\s+)?(?:course\s+of\s+)?([a-z][a-z-]{2,})(?=\s+(?:for\s+)?(?:\d|once\b|twice\b|thrice\b|course\b))|\b([a-z][a-z-]{2,})\s+course\b/
+const COURSE_NOTE = /\b(with food|with meals|with milk|after meals|before meals|on an empty stomach)\b/
+const COURSE_NOT_NAMES = new Set(['antibiotics', 'medicine', 'medication', 'course', 'the', 'day', 'solids', 'formula', 'pumping', 'taking', 'giving'])
+const COURSE_MAX_DAYS = 60
+const COURSE_MAX_PER_DAY = 4
+const WORD_COUNTS: Record<string, number> = { once: 1, twice: 2, thrice: 3 }
+
+/** "started amoxicillin for 10 days 3 times a day with food": a prescription course, not a single dose. */
+function parseCourse(c: string): MedCourseInput | undefined {
+  const days = COURSE_DAYS.exec(c)
+  const perDay = COURSE_PER_DAY.exec(c)
+  const named = COURSE_NAME.exec(c)
+  const name = named?.[1] ?? named?.[2]
+  if (!days || !perDay || !name || COURSE_NOT_NAMES.has(name)) return undefined
+  const length = Number(days[1])
+  const times = perDay[1] ? Number(perDay[1]) : (WORD_COUNTS[perDay[2]] ?? 1)
+  // Out of range is asked about, never rounded: this is medicine.
+  if (length < 1 || length > COURSE_MAX_DAYS || times < 1 || times > COURSE_MAX_PER_DAY) return undefined
+  return { name: name.charAt(0).toUpperCase() + name.slice(1), days: length, perDay: times, note: COURSE_NOTE.exec(c)?.[1] ?? '' }
 }
 
 const LB_G = 453.592

@@ -20,6 +20,8 @@ export type BreastTab = (typeof BREAST_TABS)[keyof typeof BREAST_TABS]
 export interface LogForm {
   tags: string[]
   note: string
+  /** The id of a photo attached to a note ('' for none); the picture itself is kept apart. */
+  photo: string
   milk: 'breastmilk' | 'formula'
   amount: number | null
   contents: 'wet' | 'dirty' | 'both' | null

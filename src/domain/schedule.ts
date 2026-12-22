@@ -7,9 +7,14 @@ export interface Schedule {
   nightStartMin: number
   wakeWindows: WakeWindows
   napLength: number | null
+  /** Minutes after midnight the counted day starts (Today's totals, handoff, widget); absent or 0 is midnight. Per phone. */
+  countFromMin?: number
 }
 
 export const DEFAULT_NAP_LENGTH_MIN = 60
+/** The per-phone setting that holds when the counted day starts, and its starting value (midnight). */
+export const COUNT_FROM_KEY = 'countDayFrom'
+export const DEFAULT_COUNT_FROM = '00:00'
 
 /** For the trusted default strings only; stored values go through parseClockMin. */
 function defaultClockMin(clock: string): number {
@@ -72,6 +77,7 @@ export function parseSchedule(settings: {
   nightStart?: string
   wakeWindows?: string
   napLength?: string
+  countFrom?: string
 }): Schedule {
   let dayStartMin = parseClockMin(settings.dayStart) ?? DEFAULT_SCHEDULE.dayStartMin
   let nightStartMin = parseClockMin(settings.nightStart) ?? DEFAULT_SCHEDULE.nightStartMin
@@ -79,12 +85,14 @@ export function parseSchedule(settings: {
     dayStartMin = DEFAULT_SCHEDULE.dayStartMin
     nightStartMin = DEFAULT_SCHEDULE.nightStartMin
   }
+  const countFromMin = parseClockMin(settings.countFrom) ?? 0
   const napLength = settings.napLength ? (parseIntInRange(settings.napLength, 10, 240) ?? null) : null
   return {
     dayStartMin,
     nightStartMin,
     wakeWindows: parseWakeWindows(settings.wakeWindows),
     napLength,
+    ...(countFromMin ? { countFromMin } : {}),
   }
 }
 
@@ -103,6 +111,16 @@ export function atMinute(dayMidnight: number, min: number): number {
   const d = new Date(dayMidnight)
   d.setHours(0, min, 0, 0)
   return d.getTime()
+}
+
+/** Start of the counted day that `ms` falls in: today at the count-from time, or yesterday's while it is still earlier. */
+export function countDayStart(ms: number, schedule: Schedule): number {
+  const midnight = dayMidnightOf(ms)
+  const start = atMinute(midnight, schedule.countFromMin ?? 0)
+  if (start <= ms) return start
+  const d = new Date(midnight)
+  d.setDate(d.getDate() - 1)
+  return atMinute(d.getTime(), schedule.countFromMin ?? 0)
 }
 
 export function isDaytime(ms: number, schedule: Schedule): boolean {

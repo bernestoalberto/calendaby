@@ -1,6 +1,7 @@
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { BabyEvent } from '../src/domain/events.js'
+import { NotePhotoData, NotePhotoId } from '../src/domain/notePhoto.js'
 import { PhotoSetting } from '../src/domain/photo.js'
 import { ChildChangeBatch } from '../src/domain/childSync.js'
 import { MAX_TRACKER_CHANGES, TrackerFieldChange } from '../src/domain/trackerSync.js'
@@ -75,6 +76,7 @@ async function member(c: Context<Env>, provider: SharedProvider, name?: string) 
 function statusFor(problem: HouseholdError['problem']) {
   if (problem === 'too_many_attempts') return 429
   if (problem === 'not_owner') return 403
+  if (problem === 'photo_limit') return 429
   return 400
 }
 
@@ -209,6 +211,15 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
 
   route('setBabyPhoto', z.strictObject({ photo: PhotoSetting }), async ({ store, householdId }, { photo }) => {
     await store.setBabyPhoto(householdId, photo)
+    return { ok: true }
+  })
+
+  route('getNotePhoto', z.strictObject({ id: NotePhotoId }), async ({ store, householdId }, { id }) => ({
+    photo: (await store.getNotePhoto(householdId, id)) ?? '',
+  }))
+
+  route('putNotePhoto', z.strictObject({ id: NotePhotoId, photo: NotePhotoData }), async ({ store, householdId }, { id, photo }) => {
+    await store.putNotePhoto(householdId, id, photo)
     return { ok: true }
   })
 

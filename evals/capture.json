@@ -12,6 +12,8 @@
     { "text": "grandma visited", "expect": [{ "kind": "note", "at": "16:10" }] },
     { "text": "she drank half the bottle, about 60", "expect": [{ "kind": "feed", "method": "bottle", "amountMl": 60, "at": "16:10" }] },
     { "text": "changed her, just pee", "expect": [{ "kind": "diaper", "contents": "wet", "at": "16:10" }] },
-    { "text": "took a 40 minute nap that ended 10 min ago", "expect": [{ "kind": "sleep", "phase": "start", "at": "15:20" }, { "kind": "sleep", "phase": "end", "at": "16:00" }] }
+    { "text": "took a 40 minute nap that ended 10 min ago", "expect": [{ "kind": "sleep", "phase": "start", "at": "15:20" }, { "kind": "sleep", "phase": "end", "at": "16:00" }] },
+    { "text": "temp 100.4", "expect": [{ "kind": "track", "trackerId": "temperature", "value": 100.4, "at": "16:10" }] },
+    { "text": "yellow seedy poop", "expect": [{ "kind": "diaper", "contents": "dirty", "note": "Yellow, Seedy", "at": "16:10" }] }
   ]
 }

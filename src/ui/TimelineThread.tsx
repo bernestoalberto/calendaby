@@ -1,3 +1,4 @@
+import { NotePhotoImage } from './NotePhotoImage'
 import type { CSSProperties } from 'react'
 import type { BabyEvent } from '../domain/events'
 import { isDaytime } from '../domain/schedule'
@@ -100,6 +101,7 @@ function EventItem({ event: e, ctx }: Readonly<EventItemProps>) {
         {problem && <p className="warning">{problem.message}</p>}
         <BreastSplit event={e} />
         {e.note && <p className={isNote ? '' : 'event-note'}>{e.note}</p>}
+        {e.kind === 'note' && e.photo && <NotePhotoImage id={e.photo} />}
         <p className="by">
           {ctx.caregiverPhoto && e.loggedBy === ctx.caregiver && <img className="by-avatar" src={ctx.caregiverPhoto} alt="" />}
           by {e.loggedBy}

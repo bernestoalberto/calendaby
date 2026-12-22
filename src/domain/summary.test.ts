@@ -85,3 +85,35 @@ describe('sleepSessions', () => {
     expect(sleepSessions(events)).toEqual([{ start: at(2), end: at(3) }, { start: at(5) }])
   })
 })
+
+describe('a day counted from another time', () => {
+  const from7: Schedule = { ...DEFAULT_SCHEDULE, countFromMin: 7 * 60 }
+  const from19: Schedule = { ...DEFAULT_SCHEDULE, countFromMin: 19 * 60 }
+
+  it('counts a 6 AM feed in yesterday and a 7 AM feed in today when the day starts at 7', () => {
+    const events = [
+      ev({ kind: 'feed', at: at(6), method: 'bottle', amountMl: 100 }),
+      ev({ kind: 'feed', at: at(7), method: 'bottle', amountMl: 100 }),
+    ]
+    expect(summarizeDay(events, new Date(at(10)), from7).feeds).toBe(1)
+    expect(summarizeDay(events, new Date(at(6, 30)), from7).feeds).toBe(1)
+    expect(summarizeDay(events, new Date(at(6, 30, 23)), from7).feeds).toBe(1)
+  })
+
+  it('splits day and night sleep by the clock even when the counting day starts in the evening', () => {
+    const events = [
+      ev({ kind: 'sleep', at: at(20, 0, 21), phase: 'start' }),
+      ev({ kind: 'sleep', at: at(6), phase: 'end' }),
+      ev({ kind: 'sleep', at: at(9), phase: 'start' }),
+      ev({ kind: 'sleep', at: at(10), phase: 'end' }),
+    ]
+    const s = summarizeDay(events, new Date(at(12)), from19)
+    expect(s.nightSleepMinutes).toBe(600)
+    expect(s.daySleepMinutes).toBe(60)
+  })
+
+  it('is the same as a calendar day when it starts at midnight', () => {
+    const events = [ev({ kind: 'feed', at: at(0, 30), method: 'bottle', amountMl: 50 })]
+    expect(summarizeDay(events, new Date(at(10)), DEFAULT_SCHEDULE)).toEqual(summarizeDay(events, new Date(at(10)), { ...DEFAULT_SCHEDULE, countFromMin: 0 }))
+  })
+})

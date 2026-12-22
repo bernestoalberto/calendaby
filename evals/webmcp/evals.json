@@ -287,5 +287,37 @@
         "arguments": {}
       }
     ]
+  },
+  {
+    "name": "Ask for temperatures",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "What was her temperature the last few times?"
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "get_temperatures",
+        "arguments": {}
+      }
+    ]
+  },
+  {
+    "name": "Ask which day of the antibiotic",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "What day of the antibiotic are we on?"
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "get_med_courses",
+        "arguments": {}
+      }
+    ]
   }
 ]

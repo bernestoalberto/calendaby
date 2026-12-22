@@ -106,3 +106,105 @@ describe('resolveTime', () => {
     expect(resolveTime('fed', now)).toBeUndefined()
   })
 })
+
+describe('temperature', () => {
+  const temp = (text: string) => parseLog(text, now).drafts
+
+  it('logs a reading on the Temperature tracker, in the unit said or the one that fits', () => {
+    expect(temp('temp 100.4')).toEqual([{ kind: 'track', at: now.getTime(), trackerId: 'temperature', label: 'Temperature', measure: 'number', value: 100.4, unit: '°F' }])
+    expect(temp('temperature 38.5 c')[0]).toMatchObject({ value: 38.5, unit: '°C' })
+    expect(temp('she has a fever of 101.2F')[0]).toMatchObject({ value: 101.2, unit: '°F' })
+  })
+  it('does not guess a number that cannot be a temperature', () => {
+    expect(parseLog('temp 400', now)).toEqual({ drafts: [], unsure: ['temp 400'] })
+    expect(parseLog('has a fever', now).drafts).toEqual([])
+  })
+  it('keeps a medicine and a temperature in one line apart', () => {
+    const { drafts } = parseLog('gave tylenol 2.5 ml, temp 101', now)
+    expect(drafts.map((d) => d.kind)).toEqual(['med', 'track'])
+  })
+})
+
+describe('poop colour and texture', () => {
+  it('puts them in the diaper note, and yellow seedy poop is just a dirty diaper', () => {
+    expect(parseLog('yellow seedy poop', now)).toEqual({ drafts: [{ kind: 'diaper', at: now.getTime(), contents: 'dirty', note: 'Yellow, Seedy' }], unsure: [] })
+    expect(parseLog('wet and dirty diaper, green runny', now).drafts[0]).toMatchObject({ kind: 'diaper' })
+    expect(parseLog('black poop', now).drafts[0]).toMatchObject({ contents: 'dirty', note: 'Black' })
+  })
+  it('adds nothing to a plain diaper', () => {
+    expect(parseLog('wet diaper', now).drafts).toEqual([{ kind: 'diaper', at: now.getTime(), contents: 'wet' }])
+  })
+})
+
+describe('pumping and an earlier nursing session', () => {
+  it('reads a pump with minutes and an amount', () => {
+    expect(parseLog('pumped 15 min 90 ml', now).drafts[0]).toMatchObject({ kind: 'pump', durationMin: 15, amountMl: 90 })
+  })
+  it('reads minutes on each side', () => {
+    expect(parseLog('nursed 10 min left 8 min right at 3', now).drafts[0]).toMatchObject({
+      kind: 'feed', method: 'breast', side: 'both', leftMin: 10, rightMin: 8, durationMin: 18, at: at(15),
+    })
+    expect(parseLog('nursed right 12 minutes', now).drafts[0]).toMatchObject({ side: 'right', rightMin: 12, durationMin: 12 })
+  })
+  it('does not take "20 min ago" for a side length', () => {
+    expect(parseLog('nursed left side 20 min ago', now).drafts[0]).toMatchObject({ method: 'breast', side: 'left', at: now.getTime() - 20 * 60_000 })
+    expect(parseLog('nursed left side 20 min ago', now).drafts[0]).not.toHaveProperty('leftMin')
+  })
+})
+
+describe('a medicine course', () => {
+  it('starts a course from one sentence', () => {
+    const { courses, drafts } = parseLog('started amoxicillin for 10 days 3 times a day with food', now)
+    expect(courses).toEqual([{ name: 'Amoxicillin', days: 10, perDay: 3, note: 'with food' }])
+    expect(drafts).toEqual([])
+  })
+  it('reads twice daily', () => {
+    expect(parseLog('antibiotic course 7 days twice daily', now).courses).toEqual([{ name: 'Antibiotic', days: 7, perDay: 2, note: '' }])
+  })
+  it('needs a length in days, and a plain dose is not a course', () => {
+    expect(parseLog('gave tylenol 2.5 ml', now).courses).toBeUndefined()
+  })
+})
+
+describe('parseLog with the trackers the app passes, and ordinary sentences', () => {
+  const now = new Date(2026, 9, 22, 16, 10)
+  const seeded = [{ id: 'temperature', label: 'Temperature', measure: 'number' as const, unit: '°F', icon: 'pill', color: 'sage', quick: [], goal: null, alertMin: null, alertRepeat: false, alertVibrate: 'pulse' as const, alertHaptic: 'success' as const, alertHapticPattern: '', alertMessage: '', state: 'active' as const, pinned: true, sort: 10, schedule: '' }]
+  const first = (text: string) => parseLog(text, now, seeded).drafts[0]
+
+  it('keeps Celsius readings Celsius with the seeded tracker', () => {
+    expect(first('temperature 38.5')).toMatchObject({ value: 38.5, unit: '°C' })
+    expect(first('temperature 38.5 c')).toMatchObject({ value: 38.5, unit: '°C' })
+    expect(first('her temperature was 101.2 F')).toMatchObject({ value: 101.2, unit: '°F' })
+  })
+
+  it.each(['room temperature 72', 'bath temp 37 c', 'fed at room temp 90 ml'])('logs no temperature from "%s"', (text) => {
+    expect(parseLog(text, now, seeded).drafts.filter((d) => d.kind === 'track')).toEqual([])
+  })
+
+  it('uses each nursing number once and only for minutes', () => {
+    expect(first('nursed left 10 right 5')).toMatchObject({ side: 'both', leftMin: 10, rightMin: 5, durationMin: 15 })
+    expect(first('nursed both sides 20 min')).toMatchObject({ side: 'both', durationMin: 20 })
+    expect(first('breastfed 10 min each side')).toMatchObject({ side: 'both', leftMin: 10, rightMin: 10, durationMin: 20 })
+    expect(first('nursed right 1 hour')).not.toHaveProperty('durationMin', 1)
+    expect(first('nursed left 3 oz')).not.toHaveProperty('leftMin')
+  })
+
+  it('takes a stool colour only from words about the poop', () => {
+    expect(first('poop on the red rug')).not.toHaveProperty('note')
+    expect(first('poop was green and runny')).toMatchObject({ note: 'Green, Runny' })
+    expect(first('black poop')).toMatchObject({ note: 'Black' })
+  })
+
+  it.each([
+    'started day care 5 days 2 times a day',
+    'started solids for 3 days twice a day',
+    'started amoxicillin for 3 days 6 times a day',
+    'started amoxicillin for 90 days twice a day',
+  ])('starts no course from "%s"', (text) => {
+    expect(parseLog(text, now).courses).toBeUndefined()
+  })
+
+  it('reads the medicine after "taking"', () => {
+    expect(parseLog('started taking amoxicillin 10 days twice a day', now).courses).toMatchObject([{ name: 'Amoxicillin' }])
+  })
+})

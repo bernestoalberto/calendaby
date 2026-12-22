@@ -1,6 +1,6 @@
-import { screen } from '../knowledge/red-flags'
-import type { RedFlag } from '../knowledge/red-flags.model'
-import type { DraftEvent } from './events'
+import { screen } from '../knowledge/red-flags.js'
+import type { RedFlag } from '../knowledge/red-flags.model.js'
+import type { DraftEvent } from './events.js'
 
 /** The built-in number tracker temperatures are logged on (seed `temperatureTracker-v1`). */
 export const TEMPERATURE_TRACKER_ID = 'temperature'

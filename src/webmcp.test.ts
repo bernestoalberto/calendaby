@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkedLogText, checkedMeasurement, describeDay, describeGrowth, describeInsights, describeMilestones, describeUpcoming, describeVaccines, registerWebMcpTools, type WebMcpHandlers } from './webmcp'
+import { checkedLogText, checkedMeasurement, describeDay, describeGrowth, describeInsights, describeMedCourses, describeMilestones, describeTemperatures, describeUpcoming, describeVaccines, registerWebMcpTools, type WebMcpHandlers } from './webmcp'
 
 interface Registered {
   name: string
@@ -32,6 +32,8 @@ const handlers = (): WebMcpHandlers => ({
   milestones: vi.fn(() => 'Rolls over: not yet'),
   vaccines: vi.fn(() => 'DTaP: 1 dose'),
   insights: vi.fn(() => '- Weight is up'),
+  temperatures: vi.fn(() => '- 100.4°F'),
+  medCourses: vi.fn(() => '- Amoxicillin: Day 3 of 10'),
 })
 
 const withContext = (modelContext: unknown) => vi.stubGlobal('document', { modelContext })
@@ -237,7 +239,7 @@ describe('registerWebMcpTools', () => {
     expect(() => registerWebMcpTools(handlers())()).not.toThrow()
   })
 
-  it('offers the nine tools with descriptions and object schemas', () => {
+  it('offers the eleven tools with descriptions and object schemas', () => {
     const ctx = fakeContext()
     withContext(ctx)
     registerWebMcpTools(handlers())
@@ -245,7 +247,9 @@ describe('registerWebMcpTools', () => {
       'get_growth',
       'get_handoff_brief',
       'get_insights',
+      'get_med_courses',
       'get_milestones',
+      'get_temperatures',
       'get_today_summary',
       'get_upcoming_predictions',
       'get_vaccines',
@@ -305,5 +309,20 @@ describe('registerWebMcpTools', () => {
     const stop = registerWebMcpTools(handlers())
     stop()
     expect([...ctx.signals.values()].every((s) => s?.aborted)).toBe(true)
+  })
+})
+
+describe('describeTemperatures and describeMedCourses', () => {
+  const reading = (at: number, value: number) => ({ id: `t${at}`, childId: 'c', loggedBy: 'me', kind: 'track' as const, at, trackerId: 'temperature', label: 'Temperature', measure: 'number' as const, value, unit: '°F' })
+
+  it('lists readings newest first and says when there are none', () => {
+    const text = describeTemperatures([reading(1_000, 98.6), reading(2_000, 100.4)], 'EJ')
+    expect(text.indexOf('100.4')).toBeLessThan(text.indexOf('98.6'))
+    expect(describeTemperatures([], 'EJ')).toBe('No temperature logged for EJ yet.')
+  })
+
+  it('says which day of the course it is', () => {
+    expect(describeMedCourses([{ id: 'a', name: 'Amoxicillin', dayText: 'Day 3 of 10', note: 'with food' }], 'EJ')).toContain('Amoxicillin: Day 3 of 10, no more doses today (with food)')
+    expect(describeMedCourses([], 'EJ')).toBe('No prescription course is running for EJ.')
   })
 })

@@ -125,3 +125,10 @@ describe('holdsAmount', () => {
     expect(holdsAmount({ ...blank, growth: { ...EMPTY_MEASURE_TEXT, weight: '12' } })).toBe(true)
   })
 })
+describe('a note with a photo', () => {
+  it('keeps the photo id on the note and leaves it off when there is none', () => {
+    const id = 'a'.repeat(32)
+    expect(save('note', { note: 'rash', photo: id })[0]).toMatchObject({ kind: 'note', photo: id })
+    expect(save('note', { note: 'rash' })[0]).not.toHaveProperty('photo')
+  })
+})

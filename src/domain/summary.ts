@@ -1,6 +1,6 @@
 import type { SleepPair } from './summary.model.js'
 import type { BabyEvent } from './events.js'
-import { atMinute, isDaytime, type Schedule } from './schedule.js'
+import { atMinute, countDayStart, isDaytime, type Schedule } from './schedule.js'
 
 export interface DaySummary {
   feeds: number
@@ -35,14 +35,24 @@ function addWakeEvent(s: DaySummary, e: BabyEvent): void {
   } else if (e.kind === 'diaper') addDiaper(s, e.contents)
 }
 
-/** Totals since local midnight. Sleep that started before midnight counts from midnight. */
+/** Milliseconds of [start, end) that fall in day hours, over every calendar day the span touches. */
+function daylightOverlap(start: number, end: number, schedule: Schedule): number {
+  const first = new Date(start)
+  first.setHours(0, 0, 0, 0)
+  let total = 0
+  for (let day = first.getTime(); day < end; ) {
+    total += overlap(start, end, atMinute(day, schedule.dayStartMin), atMinute(day, schedule.nightStartMin))
+    const next = new Date(day)
+    next.setDate(next.getDate() + 1)
+    day = next.getTime()
+  }
+  return total
+}
+
+/** Totals since the counted day began (local midnight unless a count-from time is set). Sleep that started before midnight counts from midnight. */
 export function summarizeDay(events: BabyEvent[], now: Date, schedule: Schedule): DaySummary {
-  const start = new Date(now)
-  start.setHours(0, 0, 0, 0)
-  const from = start.getTime()
   const to = now.getTime()
-  const morning = atMinute(from, schedule.dayStartMin)
-  const evening = atMinute(from, schedule.nightStartMin)
+  const from = countDayStart(to, schedule)
   const s: DaySummary = {
     feeds: 0,
     feedMl: 0,
@@ -68,8 +78,9 @@ export function summarizeDay(events: BabyEvent[], now: Date, schedule: Schedule)
     const segStart = Math.max(session.start, from)
     const segEnd = Math.min(session.end ?? to, to)
     if (segEnd > segStart) {
-      dayMin += overlap(segStart, segEnd, morning, evening) / 60_000
-      nightMin += (overlap(segStart, segEnd, from, morning) + overlap(segStart, segEnd, evening, to)) / 60_000
+      const dayMs = daylightOverlap(segStart, segEnd, schedule)
+      dayMin += dayMs / 60_000
+      nightMin += (segEnd - segStart - dayMs) / 60_000
     }
     if (session.start >= from && isDaytime(session.start, schedule)) s.naps++
   }
