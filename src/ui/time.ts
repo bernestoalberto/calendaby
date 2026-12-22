@@ -1,4 +1,4 @@
-import { wholeMonths } from '../domain/milestones'
+import { wholeMonths } from '../domain/milestones.js'
 
 export function toLocalInput(ms: number): string {
   const d = new Date(ms)
