@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, test } from './fixtures'
 
 /** The narrowest phone the app supports, and root text sizes up to Android's largest (about 2x). */
 const NARROW_WIDTH_PX = 320
@@ -7,7 +7,6 @@ const DEFAULT_TEXT_SIZE = '100%'
 const TEXT_SIZES = [DEFAULT_TEXT_SIZE, '130%', '150%', '200%'] as const
 /** The tab that opens the Appointments screen. */
 const VISITS_LABEL = 'Visits'
-const TOUR_WAIT_MS = 3000
 const APP_OPEN_WAIT_MS = 20_000
 
 interface TabFit {
@@ -39,8 +38,6 @@ for (const size of TEXT_SIZES) {
     await page.setViewportSize({ width: NARROW_WIDTH_PX, height: NARROW_HEIGHT_PX })
     await page.goto('/')
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible({ timeout: APP_OPEN_WAIT_MS })
-    // Empty storage opens the What's new tour; dismiss it when it shows.
-    await page.getByRole('button', { name: 'Skip all' }).click({ timeout: TOUR_WAIT_MS }).catch(() => undefined)
     await page.addStyleTag({ content: `html { font-size: ${size} !important; }` })
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: VISITS_LABEL })).toBeVisible()
 

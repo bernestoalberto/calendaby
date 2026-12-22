@@ -1,13 +1,16 @@
 import { dayKey } from './dayKey.js'
 import type { BabyEvent, DraftEvent } from './events.js'
-import type { NightSleepConfig, PlannedNightSleep, SleepEvent } from './nightSleep.model.js'
+import type { NightSleepConfig, PlannedNightSleep } from './nightSleep.model.js'
 import { atMinute, type Schedule } from './schedule.js'
+import { sleepPairs } from './summary.js'
+import type { SleepEvent, SleepPair } from './summary.model.js'
 import { boundedInt } from './timingConfig.js'
 
 export const NIGHT_SLEEP_NOTE = 'Automatic night sleep'
 /** How long after day start a logged wake still counts as ending the night. */
-const LATE_WAKE_MS = 4 * 3_600_000
+export const LATE_WAKE_MS = 4 * 3_600_000
 const NIGHT_ID_PREFIX = 'auto-night'
+const AUTO_START_PREFIX = `${NIGHT_ID_PREFIX}-start-`
 const AUTO_WAKE_PREFIX = `${NIGHT_ID_PREFIX}-end-`
 
 export const DEFAULT_NIGHT_SLEEP_CONFIG: NightSleepConfig = { enabled: true, endGraceMin: 60, lookbackNights: 3 }
@@ -38,8 +41,27 @@ function wakeLoggedLater(sleeps: readonly SleepEvent[], dayStartAt: number): boo
   return next?.phase === 'end' && next.at <= dayStartAt + LATE_WAKE_MS
 }
 
+const isAuto = (e: BabyEvent, prefix: string): boolean => e.kind === 'sleep' && e.id.startsWith(prefix) && e.note === NIGHT_SLEEP_NOTE
+
 /** An automatic wake as the app wrote it: once a parent has rewritten its note, it is theirs. */
-const isAutoWake = (e: BabyEvent): boolean => e.kind === 'sleep' && e.id.startsWith(AUTO_WAKE_PREFIX) && e.note === NIGHT_SLEEP_NOTE
+export const isAutoWake = (e: BabyEvent): boolean => isAuto(e, AUTO_WAKE_PREFIX)
+
+/** The parent's own sleeps that run from a start to a wake. */
+function theirSleeps(sleeps: readonly SleepEvent[]): SleepPair[] {
+  return sleepPairs(sleeps.filter((e) => !isAuto(e, AUTO_START_PREFIX) && !isAutoWake(e))).filter((p) => p.end !== undefined)
+}
+
+const insideOne = (e: SleepEvent, theirs: readonly SleepPair[]): boolean => theirs.some(({ start, end }) => start.at < e.at && e.at < (end?.at ?? start.at))
+
+/**
+ * The automatic starts a parent's own sleep has replaced: one that begins before anything ends the automatic sleep, which
+ * would leave it with no wake, or one logged from start to wake across it.
+ */
+function supersededStarts(sleeps: readonly SleepEvent[], theirs: readonly SleepPair[]): Set<string> {
+  const replacedStart = (e: SleepEvent, next: SleepEvent | undefined) =>
+    isAuto(e, AUTO_START_PREFIX) && ((next?.phase === 'start' && !isAuto(next, AUTO_START_PREFIX)) || insideOne(e, theirs))
+  return new Set(sleeps.filter((e, i) => replacedStart(e, sleeps[i + 1])).map((e) => e.id))
+}
 
 /** True when `wake` ends no sleep (already ended, or its start was deleted), or a parent's own wake ends it just after. */
 function replaced(wake: SleepEvent, before: SleepEvent | undefined, next: SleepEvent | undefined): boolean {
@@ -48,12 +70,19 @@ function replaced(wake: SleepEvent, before: SleepEvent | undefined, next: SleepE
 }
 
 /**
- * One baby's entries without an automatic wake that a parent's own has replaced. Nothing is deleted, so undoing the
- * parent's wake brings the automatic one back, on every phone.
+ * One baby's entries without the automatic ones a parent's own have replaced. Nothing is deleted, so undoing the
+ * parent's entry brings the automatic one back, on every phone.
  */
 export function withoutSupersededWakes(events: readonly BabyEvent[]): BabyEvent[] {
   const sleeps = sleepsInOrder(events)
-  const hidden = new Set(sleeps.filter((e, i) => isAutoWake(e) && replaced(e, sleeps[i - 1], sleeps[i + 1])).map((e) => e.id))
+  const theirs = theirSleeps(sleeps)
+  const hidden = supersededStarts(sleeps, theirs)
+  const startHidden = (wake: SleepEvent) => hidden.has(wake.id.replace(AUTO_WAKE_PREFIX, AUTO_START_PREFIX))
+  // Judged on what is left, so a wake that still ends the parent's sleep stays.
+  const left = sleeps.filter((e) => !hidden.has(e.id))
+  left.forEach((e, i) => {
+    if (isAutoWake(e) && ((startHidden(e) && insideOne(e, theirs)) || replaced(e, left[i - 1], left[i + 1]))) hidden.add(e.id)
+  })
   return events.filter((e) => !hidden.has(e.id))
 }
 

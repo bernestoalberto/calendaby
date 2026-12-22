@@ -1,3 +1,4 @@
+import type { DoseRing } from '../ui/courseConfirm.model'
 import type { HandoffBrief } from '../agents/handoff'
 import type { ActivityType } from '../domain/activities'
 import type { ChildProfile } from '../domain/children.model'
@@ -50,8 +51,7 @@ export type OverlaysProps = Readonly<{
   onCloseSleepPrompt: () => void
   /** Courses read from "Say it", waiting for the parent to start them; empty for none. */
   courseRequest: readonly MedCourseInput[]
-  /** Dose alerts will ring on this phone. */
-  reminding: boolean
+  doseRing: DoseRing
   onStartCourseRequest: () => void
   onCloseCourseRequest: () => void
   editing: BabyEvent[] | null

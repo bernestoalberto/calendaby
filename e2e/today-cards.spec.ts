@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 // A fixed day, so "ago" badges and the quiet-stretch reminder do not depend on when this runs.
 const at = (hour: number, minute = 0) => new Date(2026, 10, 20, hour, minute).getTime()

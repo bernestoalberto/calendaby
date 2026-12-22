@@ -168,8 +168,8 @@ main {
   padding: 0;
   border: 0;
   border-radius: var(--r-round);
-  background: linear-gradient(135deg, light-dark(var(--primary), var(--primary-2)), light-dark(var(--primary-2), var(--sage-2)));
-  color: #fff;
+  background: var(--button-fill, linear-gradient(135deg, light-dark(var(--primary), var(--primary-2)), light-dark(var(--primary-2), var(--sage-2))));
+  color: var(--button-ink, var(--on-primary));
   font-weight: 700;
   font-size: 0.875rem;
 }
@@ -448,8 +448,8 @@ main {
 }
 
 .pill.primary {
-  background: var(--primary-2);
-  color: #fff;
+  background: var(--button-fill, var(--primary-2));
+  color: var(--button-ink, var(--on-primary));
   box-shadow: var(--shadow-up);
 }
 
@@ -792,8 +792,8 @@ main {
 }
 
 .composer .send {
-  background: var(--primary-2);
-  color: #fff;
+  background: var(--button-fill, var(--primary-2));
+  color: var(--button-ink, var(--on-primary));
 }
 
 .composer .send:disabled {
@@ -2337,8 +2337,8 @@ dialog::backdrop {
 
 .bubble.you {
   justify-self: end;
-  background: var(--primary-2);
-  color: #fff;
+  background: var(--button-fill, var(--primary-2));
+  color: var(--button-ink, var(--on-primary));
   border-bottom-right-radius: 6px;
 }
 
@@ -2402,8 +2402,8 @@ dialog::backdrop {
 }
 
 .listen[aria-pressed='true'] {
-  background: var(--primary-2);
-  color: #fff;
+  background: var(--button-fill, var(--primary-2));
+  color: var(--button-ink, var(--on-primary));
 }
 
 /* Keyboard and screen reader users can jump past the top bar. Hidden until it has focus. */
@@ -2414,8 +2414,8 @@ dialog::backdrop {
   z-index: 100;
   padding: 10px 16px;
   border-radius: var(--r-pill);
-  background: var(--primary-2);
-  color: #fff;
+  background: var(--button-fill, var(--primary-2));
+  color: var(--button-ink, var(--on-primary));
   font-weight: 600;
   text-decoration: none;
 }

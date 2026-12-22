@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, openProfile, test, type Page } from './fixtures'
 
 const SHOTS = process.env.SHOTS_DIR ?? 'test-results'
 const PHONE = { width: 360, height: 800 }
@@ -32,10 +32,6 @@ async function edgeColour(page: Page): Promise<number[]> {
 
 function meanDifference(a: number[], b: number[]): number {
   return a.reduce((acc, v, i) => acc + Math.abs(v - b[i]), 0) / a.length
-}
-
-async function openProfile(page: Page) {
-  await page.getByRole('button', { name: 'Baby profile' }).click()
 }
 
 /** A dark, busy PNG drawn in the page: many small dark rectangles, the worst case for text on top. */
@@ -99,7 +95,7 @@ test('my own reminder can be added, edited, kept over a reload and deleted', asy
   await expect(page.locator('.reminder-row')).toHaveCount(0)
 })
 
-test('own background photo survives a reload and is hidden at night', async ({ page }) => {
+test('own background photo survives a reload and stays at night', async ({ page }) => {
   await page.setViewportSize(PHONE)
   await page.goto('/')
   await openProfile(page)
@@ -125,7 +121,7 @@ test('own background photo survives a reload and is hidden at night', async ({ p
   await page.getByRole('tab', { name: 'Night' }).click()
   await expect(root).toHaveAttribute('data-theme', 'dark')
   const nightLayer = await page.evaluate(() => getComputedStyle(document.body, '::before').content)
-  expect(nightLayer).toBe('none')
+  expect(nightLayer).not.toBe('none')
 
   await page.getByRole('button', { name: 'Remove photo' }).click()
   await expect(page.getByRole('button', { name: 'Remove photo' })).toHaveCount(0)

@@ -1,11 +1,10 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, test } from './fixtures'
 
 const NARROW_VIEWPORT = { width: 320, height: 640 }
 const MAX_STEPS = 60
 const MAX_OZ = '12.0'
 const MAX_ML = '360'
 const STORE_OPEN_MS = 30_000
-const TOUR_WAIT_MS = 3_000
 const TIMELINE_NOTE = /Yellow, Seedy/
 
 test.use({ locale: 'en-US', viewport: NARROW_VIEWPORT })
@@ -16,8 +15,6 @@ const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible({ timeout: STORE_OPEN_MS })
-  // A fresh install opens the What's new tour; skip it when it shows.
-  await page.getByRole('button', { name: 'Skip all' }).click({ timeout: TOUR_WAIT_MS }).catch(() => undefined)
   await openLog(page)
 })
 

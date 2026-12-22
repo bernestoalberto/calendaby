@@ -1,7 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 test('the first Tab stop is a skip link that jumps past the top bar', async ({ page }) => {
   await page.goto('/')
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  // Closing the welcome tour leaves focus mid-page; a reload starts from the top, as a returning parent does.
+  await page.reload()
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
   await page.keyboard.press('Tab')
   const skip = page.getByRole('link', { name: 'Skip to main content' })

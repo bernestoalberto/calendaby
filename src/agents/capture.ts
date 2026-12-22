@@ -50,7 +50,7 @@ const ASLEEP_WORDS = /\b(asleep|down|nap|napping|sleeping|fell asleep|bedtime|in
 const DIAPER_WORDS = /\b(diaper|nappy|pee|peed|poop|pooped|poo|wet|dirty)\b/
 const WET_WORDS = /\b(wet|pee|peed)\b/
 const DIRTY_WORDS = /\b(dirty|poop|pooped|poo)\b/
-const MED_NAMES = /\b(tylenol|acetaminophen|paracetamol|ibuprofen|motrin|advil|vitamin d|gripe water|simethicone)\b/
+const MED_NAMES = /\b(tylenol|acetaminophen|paracetamol|ibuprofen|motrin|advil|vitamin d3?|gripe water|simethicone)\b/
 export const DOSE_ML = new RegExp(String.raw`${RUN_START}(\d+(?:\.\d+)?)\s*${ML}\b`)
 const NOW_WORDS = /\b(just now|right now|now)\b/
 export const AGO = /(?:^|\D)(\d+)\s*(m|min|mins|minutes|h|hr|hrs|hours?)\s+ago\b/
@@ -255,7 +255,7 @@ function parseTemperature(c: string, at: number): DraftEvent | undefined {
 const COURSE_DAYS = /\b(\d{1,2})\s*days?\b/
 const COURSE_PER_DAY = /\b(?:(\d)\s*(?:x|times)\s*(?:a|per|each)?\s*(?:day|daily)|(once|twice|thrice)\s*(?:a\s*day|daily))\b/
 // The medicine is the word the amount follows, so "started day care 5 days" names nothing.
-const COURSE_NAME = /\b(?:started?|starting|began|begin|on)\s+(?:(?:taking|giving)\s+)?(?:a\s+)?(?:course\s+of\s+)?(vitamin d|gripe water|[a-z][a-z-]{2,30})(?=\s+(?:for\s+)?(?:\d|once\b|twice\b|thrice\b|course\b))(?:\s+course\b)?|\b(vitamin d|gripe water|[a-z][a-z-]{2,30})\s+course\b/
+const COURSE_NAME = /\b(?:started?|starting|began|begin|on)\s+(?:(?:taking|giving)\s+)?(?:a\s+)?(?:course\s+of\s+)?(vitamin d3?(?:\s+drops)?|gripe water(?:\s+drops)?|[a-z][a-z-]{2,30})(?=\s+(?:for\s+)?(?:\d|once\b|twice\b|thrice\b|course\b))(?:\s+course\b)?|\b(vitamin d3?(?:\s+drops)?|gripe water(?:\s+drops)?|[a-z][a-z-]{2,30})\s+course\b/
 const COURSE_DOSE = /^\s*(\d+(?:\.\d+)?)\s*ml\b/
 // A course is a medical record, so the sentence has to show it is about medicine: a drug name, or one of these words.
 const COURSE_WORDS = /\b(course|prescription|prescribed|antibiotics?|medicine|medication|meds|taking)\b/
@@ -275,7 +275,7 @@ function parseCourse(c: string): { course?: MedCourseInput; rest: string } {
   const days = COURSE_DAYS.exec(c)
   const perDay = COURSE_PER_DAY.exec(c)
   const named = COURSE_NAME.exec(c)
-  const name = named?.[1] ?? named?.[2]
+  const name = (named?.[1] ?? named?.[2])?.replace(/\s+drops$/, '')
   if (!days || !perDay || !named || !name || !isMedicine(name, c)) return { rest: c }
   const length = Number(days[1])
   const times = perDay[1] ? Number(perDay[1]) : (WORD_COUNTS[perDay[2]] ?? 1)
@@ -284,7 +284,7 @@ function parseCourse(c: string): { course?: MedCourseInput; rest: string } {
   const note = COURSE_NOTE.exec(c)
   const rest = [named[0], dose?.[0], days[0], perDay[0], note?.[0]].reduce<string>((left, part) => (part ? left.replace(part, ' ') : left), c)
   return {
-    course: { name: (name.charAt(0).toUpperCase() + name.slice(1)).replace(/ d$/, ' D'), days: length, perDay: times, note: note?.[1] ?? '', ...(dose ? { doseMl: Number(dose[1]) } : {}) },
+    course: { name: (name.charAt(0).toUpperCase() + name.slice(1)).replace(/ d(3?)$/, ' D$1'), days: length, perDay: times, note: note?.[1] ?? '', ...(dose ? { doseMl: Number(dose[1]) } : {}) },
     rest,
   }
 }

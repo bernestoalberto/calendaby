@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_THEME, themeVars } from './domain/theme'
 
 // The dark palette is written twice (OS setting and Mode switch), so each block is read and checked on its own.
 const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8')
@@ -43,6 +44,10 @@ describe.each(Object.entries(palettes))('%s palette', (_, tokens) => {
 
   it.each(['--primary', '--primary-2'])('shows the top-bar "+" icon on %s', (fill) => {
     expect(contrast(value('--on-primary'), value(fill))).toBeGreaterThanOrEqual(3)
+  })
+
+  it('reads the words on the main button', () => {
+    expect(contrast(value('--on-primary'), value('--primary-2'))).toBeGreaterThanOrEqual(TEXT_CONTRAST)
   })
 
   it.each(KINDS)('shows the %s mark on the day map', (kind) => {
@@ -153,5 +158,12 @@ describe.each([
 
   it.each(PAGE_TEXT.flatMap((t) => [[t, 'black', [0, 0, 0]], [t, 'white', [255, 255, 255]]] as const))('%s over a %s photo is at least 4.5:1', (token, _, photoRgb) => {
     expect(contrast(rgb(resolve(token)), over([...photoRgb]))).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('a picked colour on the main button', () => {
+  it.each(['#ffcc00', '#00ff88', '#4466ff', '#000000', '#ffffff', '#cc2255'])('reads the words on %s', (picked) => {
+    const theme = themeVars({ ...DEFAULT_THEME, accent: picked })
+    expect(contrast(rgb(theme.style['--button-ink']), rgb(theme.style['--accent']))).toBeGreaterThanOrEqual(TEXT_CONTRAST)
   })
 })

@@ -262,3 +262,15 @@ describe('a course of a two-word medicine', () => {
     expect(parseLog('started gripe water for 5 days twice a day', now).courses?.[0].name).toBe('Gripe water')
   })
 })
+
+describe('drops that are not vitamin d', () => {
+  it.each(['started eye drops for 7 days twice a day', 'started gas drops for 7 days twice a day'])('makes no course named after half the words of "%s"', (said) => {
+    expect(parseLog(said, new Date(2026, 11, 10, 9)).courses?.[0]?.name ?? '').not.toMatch(/^(Eye|Gas)$/)
+  })
+})
+
+describe('a course of vitamin d as parents say it', () => {
+  it.each(['started vitamin d3 for 30 days once a day', 'started vitamin d drops for 30 days once a day', 'started vitamin d3 drops 1 ml for 30 days once a day'])('reads "%s"', (said) => {
+    expect(parseLog(said, new Date(2026, 11, 10, 9)).courses?.[0].name).toMatch(/^Vitamin D3?$/)
+  })
+})

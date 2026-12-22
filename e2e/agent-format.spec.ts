@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 
 const reply = [
   "Baby's next nap is around **2:10 PM**.",

@@ -103,6 +103,31 @@ describe('withoutSupersededWakes', () => {
     expect(hidden(autoWake)).toBe(true)
   })
 
+  it('leaves out the automatic night once the parent logs their own over it, so no start is left without a wake', () => {
+    const autoStart: BabyEvent = { ...sleep(nightSleepId('c1', new Date(2026, 11, 10), 'start'), 'start', at(10, 19)), note: NIGHT_SLEEP_NOTE }
+    const theirs = [sleep('p1', 'start', at(10, 20, 30)), sleep('p2', 'end', at(11, 6))]
+    expect(withoutSupersededWakes([autoStart, ...theirs, autoWake])).toEqual(theirs)
+  })
+
+  it('leaves out the automatic night when the parent\'s own sleep runs across it', () => {
+    const autoStart: BabyEvent = { ...sleep(nightSleepId('c1', new Date(2026, 11, 10), 'start'), 'start', at(10, 19)), note: NIGHT_SLEEP_NOTE }
+    const early = [sleep('p1', 'start', at(10, 18, 30)), sleep('p2', 'end', at(11, 6))]
+    expect(withoutSupersededWakes([autoStart, ...early, autoWake])).toEqual(early)
+    const late = [sleep('p3', 'start', at(11, 1)), sleep('p4', 'end', at(11, 16))]
+    expect(withoutSupersededWakes([autoStart, ...late, autoWake])).toEqual(late)
+  })
+
+  it('keeps the automatic wake when the parent logged only when they fell asleep, so that sleep still ends', () => {
+    const autoStart: BabyEvent = { ...sleep(nightSleepId('c1', new Date(2026, 11, 10), 'start'), 'start', at(10, 19)), note: NIGHT_SLEEP_NOTE }
+    const theirs = sleep('p1', 'start', at(10, 20, 30))
+    expect(withoutSupersededWakes([autoStart, theirs, autoWake])).toEqual([theirs, autoWake])
+  })
+
+  it('keeps an automatic start that a wake follows', () => {
+    const autoStart: BabyEvent = { ...sleep(nightSleepId('c1', new Date(2026, 11, 10), 'start'), 'start', at(10, 19)), note: NIGHT_SLEEP_NOTE }
+    expect(withoutSupersededWakes([autoStart, autoWake])).toEqual([autoStart, autoWake])
+  })
+
   it('leaves every other entry as it was, in the same order', () => {
     const later = sleep('b', 'end', at(11, 8, 10))
     expect(withoutSupersededWakes([later, autoWake, down])).toEqual([later, down])

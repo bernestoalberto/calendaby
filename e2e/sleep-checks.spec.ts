@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, openProfile, test, withoutAutoNight, type Page } from './fixtures'
 
 // The same fixed evening as when.spec.ts.
 const NOW = new Date(2026, 10, 20, 18, 40)
@@ -39,6 +39,7 @@ test('"Just now" on a 14h sleep warns first, and "Save anyway" saves', async ({ 
     (data) => localStorage.setItem('calendaby.events.v1', data),
     JSON.stringify([{ id: 's1', kind: 'sleep', phase: 'start', at: start, loggedBy: 'Dad' }]),
   )
+  await withoutAutoNight(page, NOW)
   await page.goto('/')
   await logSleepTab(page)
   await page.getByRole('button', { name: 'Woke up', exact: true }).click()
@@ -81,6 +82,7 @@ test('editing a sleep to over 13h warns, and "Save anyway" saves', async ({ page
       { id: 's2', kind: 'sleep', phase: 'end', at: at(16), loggedBy: 'Dad' },
     ]),
   )
+  await withoutAutoNight(page, NOW)
   await page.goto('/')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Timeline' }).click()
   await page.getByRole('button', { name: /^Edit/ }).first().click()
@@ -101,6 +103,7 @@ test('editing the start of a running sleep to over 13h ago warns', async ({ page
     (data) => localStorage.setItem('calendaby.events.v1', data),
     JSON.stringify([{ id: 's1', kind: 'sleep', phase: 'start', at: start, loggedBy: 'Dad' }]),
   )
+  await withoutAutoNight(page, NOW)
   await page.goto('/')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Timeline' }).click()
   await page.getByRole('button', { name: 'Edit this sleep' }).click()
@@ -118,7 +121,7 @@ test('editing the start of a running sleep to over 13h ago warns', async ({ page
 
 test('lowering the limit to 10 makes an 11h past sleep warn', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Profile' }).click()
+  await openProfile(page)
   await page.getByLabel('Longest sleep before a warning (hours)').fill('10')
   await logSleepTab(page)
   await page.getByLabel('Woke up', { exact: true }).fill('12:00')
@@ -128,7 +131,7 @@ test('lowering the limit to 10 makes an 11h past sleep warn', async ({ page }) =
 
 test('an out-of-range limit goes back to the saved one on blur', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Profile' }).click()
+  await openProfile(page)
   const box = page.getByLabel('Longest sleep before a warning (hours)')
   await box.fill('99')
   await box.blur()
@@ -153,7 +156,7 @@ test('a sleep problem present at app open is notified once, not again after relo
   })
   const shown = () => page.evaluate(() => Number(sessionStorage.getItem('shown') ?? 0))
   await page.goto('/')
-  await page.getByRole('button', { name: 'Profile' }).click()
+  await openProfile(page)
   await page.getByRole('button', { name: 'Enable smart reminders' }).click()
   await expect(page.getByRole('button', { name: 'Turn off reminders' })).toBeVisible()
   // The orphan wake-up arrives with the next open, through the first MVP's storage key.

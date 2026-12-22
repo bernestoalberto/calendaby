@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, openProfile, test } from './fixtures'
 
 const at = (d: number, h: number) => new Date(2026, 9, d, h).getTime()
 
@@ -10,7 +10,7 @@ test('Today reminds when nothing was logged for a while', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Baby: nothing logged for 5h' })).toBeVisible()
   await page.screenshot({ path: process.env.SHOT ?? 'test-results/log-reminder.png' })
 
-  await page.getByRole('button', { name: 'Baby profile' }).click()
+  await openProfile(page)
   await page.getByLabel('Remind me when nothing is logged for').selectOption('off')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today' }).click()
   await expect(page.getByRole('heading', { name: /nothing logged for/ })).toHaveCount(0)

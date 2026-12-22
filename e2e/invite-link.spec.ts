@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 
 test('an invite link opens Profile and takes the code out of the address bar', async ({ page }) => {
   await page.goto('/?join=PK5-CPA')

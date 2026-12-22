@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, openProfile, test } from './fixtures'
 
 const GOOGLE = '**/*googletagmanager.com/**'
 const DISABLE_FLAG = 'ga-disable-G-MEV4FXM7CK'
@@ -14,7 +14,7 @@ test('nothing goes to Google until a parent turns sharing on, and it stops when 
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Timeline' }).click()
-  await page.getByRole('button', { name: 'Baby profile' }).click()
+  await openProfile(page)
   await expect(page.getByText('Help improve Calendaby')).toBeVisible()
   expect(asked).toEqual([])
 
@@ -31,7 +31,7 @@ test('nothing goes to Google until a parent turns sharing on, and it stops when 
 test('only listed events reach the container, and never the typed text', async ({ page }) => {
   await page.route(GOOGLE, (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
   await page.goto('/')
-  await page.getByRole('button', { name: 'Baby profile' }).click()
+  await openProfile(page)
   await page.getByRole('button', { name: 'Share anonymous usage' }).click()
   await expect(page.getByRole('button', { name: 'Turn off sharing' })).toBeVisible()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today' }).click()
@@ -48,10 +48,10 @@ test('only listed events reach the container, and never the typed text', async (
 test('the choice is remembered after a reload', async ({ page }) => {
   await page.route(GOOGLE, (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
   await page.goto('/')
-  await page.getByRole('button', { name: 'Baby profile' }).click()
+  await openProfile(page)
   await page.getByRole('button', { name: 'Share anonymous usage' }).click()
   await expect(page.getByRole('button', { name: 'Turn off sharing' })).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: 'Baby profile' }).click()
+  await openProfile(page)
   await expect(page.getByRole('button', { name: 'Turn off sharing' })).toBeVisible()
 })

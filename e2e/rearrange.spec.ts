@@ -1,6 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
-const TOUR_WAIT_MS = 3_000
 
 const order = (page: Page) => page.locator('[data-card]').evaluateAll((els) => els.map((el) => el.getAttribute('data-card')))
 const open = (page: Page) => page.getByRole('button', { name: 'Rearrange cards' }).click()
@@ -9,7 +8,6 @@ const done = (page: Page) => page.getByRole('button', { name: 'Done' }).click()
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('[data-card="sayIt"]')).toBeVisible()
-  await page.getByRole('button', { name: 'Skip all' }).click({ timeout: TOUR_WAIT_MS }).catch(() => undefined)
 })
 
 test('cards move with the keyboard, the order survives a reload, and reset restores it', async ({ page }) => {

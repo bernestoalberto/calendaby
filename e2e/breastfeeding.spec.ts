@@ -1,15 +1,13 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 
 const NARROW_VIEWPORT = { width: 320, height: 640 }
 const STORE_OPEN_MS = 30_000
-const TOUR_WAIT_MS = 3_000
 
 test.use({ locale: 'en-US', viewport: NARROW_VIEWPORT })
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible({ timeout: STORE_OPEN_MS })
-  await page.getByRole('button', { name: 'Skip all' }).click({ timeout: TOUR_WAIT_MS }).catch(() => undefined)
   await page.getByRole('banner').getByRole('button', { name: 'Log', exact: true }).click()
 })
 

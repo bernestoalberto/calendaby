@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 // Friday 20 November 2026, evening; the past day picked is Wednesday 18 November.
 const NOW = new Date(2026, 10, 20, 18, 40)

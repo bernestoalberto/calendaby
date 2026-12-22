@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 const NARROW_VIEWPORT = { width: 320, height: 640 }
 const WIDE_VIEWPORT = { width: 760, height: 900 }
@@ -17,8 +17,6 @@ test.setTimeout(FIRST_LOAD_MS * 2)
 /** Opens the Visits screen with one seeded event and starts a new note. */
 async function openNewNote(page: Page) {
   await page.addInitScript((data) => localStorage.setItem('calendaby.events.v1', data), JSON.stringify([SEEDED_EVENT]))
-  const skipAll = page.getByRole('button', { name: 'Skip all' })
-  await page.addLocatorHandler(skipAll, () => skipAll.click())
   await page.goto('/', { timeout: FIRST_LOAD_MS })
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Visits' }).click({ timeout: FIRST_LOAD_MS })
   const card = page.locator('[data-tour="visit-notes"]')

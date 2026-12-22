@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Capacitor } from '@capacitor/core'
+import type { DoseRing } from './ui/courseConfirm.model'
 import { setAnalytics, track } from './analytics'
 import { parseLog } from './agents/capture'
 import { mainProps } from './ui/focusMain'
@@ -219,6 +221,12 @@ function inOrder<T>(items: readonly T[], run: (item: T) => Promise<unknown>): Pr
 }
 
 const NIGHT_DONE_KEY = 'autoNightDone'
+
+/** A web page can only ring while it is open. */
+function doseRing(on: boolean): DoseRing {
+  if (!on) return 'off'
+  return Capacitor.isNativePlatform() ? 'always' : 'open'
+}
 const NIGHT_DONE_KEEP = 60
 const NIGHT_LOGGED_BY = 'Automatic'
 
@@ -1939,7 +1947,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         onPickSleepTime={saveSleepTime}
         onCloseSleepPrompt={() => setSleepPrompt(null)}
         courseRequest={courseRequest}
-        reminding={reminders && notifAccess === 'granted'}
+        doseRing={doseRing(reminders && notifAccess === 'granted')}
         onStartCourseRequest={() => {
           setCourseRequest([])
           startCourses(courseRequest)

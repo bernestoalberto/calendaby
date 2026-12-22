@@ -1,11 +1,19 @@
 import type { BabyEvent, DraftEvent } from './events.js'
 import type { LogAdvice } from './logRules.model.js'
-import { sleepSessions, type SleepSession } from './summary.js'
+import { isAutoWake, LATE_WAKE_MS } from './nightSleep.js'
+import { sleepPairs, sleepSessions, type SleepSession } from './summary.js'
 
 const MINUTE = 60_000
 
 function clock(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+/** The sleep an automatic wake ended, when a wake at `at` could be the parent's own for that night. */
+function replaceableNight(events: BabyEvent[], at: number): SleepSession | undefined {
+  const last = sleepPairs(events).at(-1)
+  if (!last?.end || !isAutoWake(last.end) || at > last.end.at + LATE_WAKE_MS) return undefined
+  return { start: last.start.at, end: last.end.at }
 }
 
 function checkSleepDraft(
@@ -91,7 +99,10 @@ export function checkLogRule(draft: DraftEvent, events: BabyEvent[], now: number
   const last = sessions.at(-1)
   const current = last && last.end === undefined ? last : undefined
 
-  if (draft.kind === 'sleep') return checkSleepDraft(draft, current)
+  if (draft.kind === 'sleep') {
+    const night = draft.phase === 'end' ? replaceableNight(events, draft.at) : undefined
+    return checkSleepDraft(draft, current ?? night)
+  }
   if (isAwakeOnlyEvent(draft)) return checkAwakeOnlyDraft(draft, sessions, current)
 
   if (current && draft.at >= current.start && SLEEP_INFO_KINDS.has(draft.kind)) {

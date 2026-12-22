@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, test } from './fixtures'
 
 /** Folded outer screen, unfolded inner screen, phone in landscape, and a tablet. */
 const SCREENS = [
@@ -8,12 +8,10 @@ const SCREENS = [
   { name: 'tablet', width: 1280, height: 800, rail: true },
 ] as const
 const APP_OPEN_WAIT_MS = 90_000
-const TOUR_WAIT_MS = 3000
 
 const openApp = async (page: Page) => {
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible({ timeout: APP_OPEN_WAIT_MS })
-  await page.getByRole('button', { name: 'Skip all' }).click({ timeout: TOUR_WAIT_MS }).catch(() => undefined)
 }
 
 for (const screen of SCREENS) {

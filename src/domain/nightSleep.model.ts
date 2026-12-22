@@ -1,7 +1,3 @@
-import type { BabyEvent } from './events.js'
-
-export type SleepEvent = Extract<BabyEvent, { kind: 'sleep' }>
-
 export interface NightSleepConfig {
   enabled: boolean
   /** How long after day start a night with no wake entry waits before the app records the wake itself. */

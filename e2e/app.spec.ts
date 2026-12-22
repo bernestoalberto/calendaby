@@ -1,5 +1,5 @@
 import { networkInterfaces } from 'node:os'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, test } from './fixtures'
 
 const errors: string[] = []
 
@@ -9,7 +9,6 @@ test.beforeEach(async ({ page }) => {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
-  await page.getByRole('button', { name: 'Skip all' }).click({ timeout: 3_000 }).catch(() => undefined)
 })
 
 test.afterEach(() => {
@@ -18,12 +17,17 @@ test.afterEach(() => {
 
 const openLog = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Log', exact: true }).click()
 
-for (const screen of ['Today', 'Timeline', 'Analytics', 'Agent']) {
+for (const screen of ['Today', 'Timeline', 'Activity', 'Visits', 'Agent']) {
   test(`${screen} opens`, async ({ page }) => {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: screen }).click()
     await expect(page.getByRole('heading').first()).toBeVisible()
   })
 }
+
+test('Analytics opens from the Today totals card', async ({ page }) => {
+  await page.getByRole('button', { name: 'Full stats' }).click()
+  await expect(page.getByRole('heading', { name: 'Trends' })).toBeVisible()
+})
 
 test('Log opens from the top bar plus button, not the bottom bar', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: 'Main' })

@@ -1,10 +1,12 @@
 import type { MedCourseInput } from '../domain/medCourse.model'
 
+/** Whether dose alerts ring: always (the phone app), only while the page is open (web), or not at all. */
+export type DoseRing = 'always' | 'open' | 'off'
+
 export interface CourseConfirmProps {
   courses: readonly MedCourseInput[]
   baby: string
-  /** Reminders are on for this phone and notifications are allowed, so dose alerts will ring. */
-  reminding: boolean
+  ring: DoseRing
   onStart: () => void
   onClose: () => void
 }

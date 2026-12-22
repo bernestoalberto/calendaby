@@ -110,6 +110,13 @@ interface ThemeCss {
   style: Record<string, string>
 }
 
+/** Black or white, whichever reads better on a picked colour: white alone fails on yellows and greens. */
+function buttonInk(fill: string): string {
+  const [r, g, b] = [1, 3, 5].map((from) => channel(fill, from)).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  return 1.05 / (luminance + 0.05) >= (luminance + 0.05) / 0.05 ? '#ffffff' : '#000000'
+}
+
 /** Page-wide settings as attributes and CSS variables for the root element. The default theme yields nothing. */
 export function themeVars(theme: Theme): ThemeCss {
   const attrs: Record<string, string> = {}
@@ -119,6 +126,7 @@ export function themeVars(theme: Theme): ThemeCss {
   if (theme.accent) {
     attrs['data-accent'] = ''
     style['--accent'] = readableAccent(theme.accent)
+    style['--button-ink'] = buttonInk(style['--accent'])
   }
   if (theme.shape !== 'round') Object.assign(style, SHAPES[theme.shape])
   if (theme.density === 'compact') Object.assign(style, { '--gap': '10px', '--pad': '12px' })
@@ -145,6 +153,7 @@ export function sectionVars(theme: Theme, id: SectionId): ThemeCss {
   if (fill.color) {
     attrs['data-accent'] = ''
     style['--accent'] = readableAccent(fill.color)
+    style['--button-ink'] = buttonInk(style['--accent'])
   }
   if (fill.look && fill.look !== 'default') attrs['data-look'] = fill.look
   if (own.shape) Object.assign(style, SHAPES[own.shape])

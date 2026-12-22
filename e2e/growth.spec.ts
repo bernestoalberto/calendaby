@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, openProfile, test, withoutAutoNight } from './fixtures'
 
 const at = (d: number, h: number, m = 0) => new Date(2026, 9, d, h, m).getTime()
 const nav = (page: import('@playwright/test').Page) => page.getByRole('navigation', { name: 'Main' })
@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 
 async function setBaby(page: import('@playwright/test').Page, birth: string, sex: string) {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Baby profile' }).click()
+  await openProfile(page)
   await page.locator('input[type=date]').fill(birth)
   await page.getByLabel('Sex (for growth charts, optional)').selectOption(sex)
 }
@@ -85,6 +85,8 @@ test('the sleep log shows what cannot be right and marks the entries in the Time
 })
 
 test('the sleep goal for a newborn follows the CDC range and can be above 15 hours', async ({ page }) => {
+  // Recorded nights would count as this baby's own recent days and replace the age goal.
+  await withoutAutoNight(page, new Date(2026, 9, 29, 12, 0))
   await setBaby(page, '2026-10-15', '')
   await nav(page).getByRole('button', { name: 'Today' }).click()
   await expect(page.getByText(/15\.5h goal/)).toBeVisible()

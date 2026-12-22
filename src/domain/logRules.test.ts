@@ -57,3 +57,22 @@ describe('checkLogRule', () => {
     })
   })
 })
+
+describe('a wake logged after the automatic one', () => {
+  const at = (hh: number, mm = 0) => new Date(2026, 11, 11, hh, mm).getTime()
+  const night: BabyEvent[] = [
+    { id: 'a', kind: 'sleep', phase: 'start', at: at(1), loggedBy: 'Dad' },
+    { id: 'auto-night-end-default-x', kind: 'sleep', phase: 'end', at: at(7), note: 'Automatic night sleep', loggedBy: 'Auto' },
+  ]
+  const wake = (when: number) => checkLogRule({ kind: 'sleep', phase: 'end', at: when }, night, at(12))
+
+  it('is allowed, earlier or a few hours later', () => {
+    expect(wake(at(6, 30))).toBeUndefined()
+    expect(wake(at(8, 10))).toBeUndefined()
+  })
+
+  it('is still refused hours later, or before the sleep began', () => {
+    expect(wake(at(11, 30))?.severity).toBe('error')
+    expect(wake(at(0, 30))?.severity).toBe('error')
+  })
+})

@@ -236,6 +236,7 @@
 /* A picked colour (page-wide on <html>, or per section) drives every purple surface from one --accent.
    :is() keeps this above the palette blocks in specificity. */
 :is(:root, [data-sec])[data-accent] {
+  --button-fill: var(--accent);
   --primary: color-mix(in oklab, var(--accent) var(--p-mix), var(--tone));
   --primary-2: color-mix(in oklab, white var(--lift), var(--accent));
   --fill: var(--accent);

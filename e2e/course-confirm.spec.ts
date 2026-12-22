@@ -1,8 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 
 const NARROW_VIEWPORT = { width: 320, height: 640 }
 const STORE_OPEN_MS = 30_000
-const TOUR_WAIT_MS = 3_000
 const SENTENCE = 'fed 120 ml and started amoxicillin 5 ml for 10 days twice a day with food'
 
 test.use({ locale: 'en-US', viewport: NARROW_VIEWPORT })
@@ -10,7 +9,6 @@ test.use({ locale: 'en-US', viewport: NARROW_VIEWPORT })
 test('a course said in one sentence starts only after the parent confirms it', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible({ timeout: STORE_OPEN_MS })
-  await page.getByRole('button', { name: 'Skip all' }).click({ timeout: TOUR_WAIT_MS }).catch(() => undefined)
 
   const say = page.locator('[data-card="sayIt"]')
   const sheet = page.getByRole('dialog', { name: 'Start this course?' })

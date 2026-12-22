@@ -1,15 +1,18 @@
-import type { CourseConfirmProps } from './courseConfirm.model'
+import type { CourseConfirmProps, DoseRing } from './courseConfirm.model'
 import { Sheet } from './controls'
 import { CheckIcon } from './icons'
 
 const TITLE = 'Start this course?'
-const WILL_RING = 'You get a reminder for each dose until the last day.'
-const SILENT = 'Reminders are off on this phone, so nothing will ring. Turn them on in Profile with Enable smart reminders.'
+const RING_TEXT: Record<DoseRing, string> = {
+  always: 'You get a reminder for each dose until the last day.',
+  open: 'You get a reminder for each dose, but only while Calendaby is open in this browser.',
+  off: 'Reminders are off on this phone, so nothing will ring. Turn them on in Profile with Enable smart reminders.',
+}
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** Shows what was understood as a prescription course; nothing is saved until the parent presses Start. */
-export function CourseConfirm({ courses, baby, reminding, onStart, onClose }: Readonly<CourseConfirmProps>) {
+export function CourseConfirm({ courses, baby, ring, onStart, onClose }: Readonly<CourseConfirmProps>) {
   return (
     <Sheet
       title={TITLE}
@@ -31,7 +34,7 @@ export function CourseConfirm({ courses, baby, reminding, onStart, onClose }: Re
             </p>
           </section>
         ))}
-        <p className="muted">Check it against the label. {reminding ? WILL_RING : SILENT}</p>
+        <p className="muted">Check it against the label. {RING_TEXT[ring]}</p>
         <button type="button" className="pill quiet" onClick={onClose}>
           Not now
         </button>

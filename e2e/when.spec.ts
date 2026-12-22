@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 // A fixed evening, so "today" and "yesterday" do not depend on when this runs.
 const NOW = new Date(2026, 10, 20, 18, 40)
@@ -56,13 +56,13 @@ test('a picked time logs a diaper, Now resets it, and the edit sheet corrects it
   await expect(reset).toHaveCount(0)
 
   await open(page, 'Timeline')
-  await expect(page.locator('.event time')).toHaveText(/(6|18):25/)
+  await expect(page.locator('.event', { hasText: 'Wet' }).locator('time')).toHaveText(/(6|18):25/)
   await page.getByRole('button', { name: 'Edit Diaper' }).click()
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByLabel('Time', { exact: true })).toHaveValue('18:25')
   await sheet.getByLabel('Time', { exact: true }).fill('09:10')
   await sheet.getByRole('button', { name: 'Save changes' }).click()
-  await expect(page.locator('.event time')).toHaveText(/9:10/)
+  await expect(page.locator('.event', { hasText: 'Wet' }).locator('time')).toHaveText(/9:10/)
 })
 
 test('an unreadable time blocks Save instead of meaning now', async ({ page }) => {
@@ -100,7 +100,7 @@ test('a picked time overrides the nursing stopwatch', async ({ page }) => {
   await started.fill('17:00')
   await page.getByRole('button', { name: 'Save Nursing' }).click()
   await open(page, 'Timeline')
-  await expect(page.locator('.event time')).toHaveText(/(5|17):00/)
+  await expect(page.locator('.event', { hasText: 'Nursing' }).locator('time')).toHaveText(/(5|17):00/)
 })
 
 test('an edit that puts the wake-up before the sleep is refused', async ({ page }) => {
@@ -110,7 +110,7 @@ test('an edit that puts the wake-up before the sleep is refused', async ({ page 
   ])
   await page.goto('/')
   await open(page, 'Timeline')
-  await page.getByRole('button', { name: 'Edit this sleep' }).click()
+  await page.getByRole('listitem').filter({ hasText: 'Nap' }).getByRole('button', { name: 'Edit this sleep' }).click()
   const sheet = page.getByRole('dialog')
   await sheet.getByLabel('Woke up', { exact: true }).fill('12:00')
   await sheet.getByRole('button', { name: 'Save changes' }).click()

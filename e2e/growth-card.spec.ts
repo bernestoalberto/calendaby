@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, openProfile, test } from './fixtures'
 
 const NOW = new Date(2026, 9, 29, 12, 0)
 const BIRTH = '2026-07-29'
@@ -15,7 +15,7 @@ test('every Growth tile stays inside the Today card at 320px', async ({ page }) 
   await page.clock.setFixedTime(NOW)
   await page.addInitScript((data) => localStorage.setItem('calendaby.events.v1', data), JSON.stringify([MEASURE]))
   await page.goto('/')
-  await page.getByRole('button', { name: 'Baby profile' }).click()
+  await openProfile(page)
   await page.locator('input[type=date]').fill(BIRTH)
   await page.getByLabel('Sex (for growth charts, optional)').selectOption(SEX)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today' }).click()

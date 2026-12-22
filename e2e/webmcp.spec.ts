@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 
 type Tool = { execute: (args: unknown) => Promise<string>; annotations?: { readOnlyHint?: boolean } }
 declare global {
@@ -17,7 +17,6 @@ test.beforeEach(async ({ page }) => {
   })
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
-  await page.getByRole('button', { name: 'Skip all' }).click({ timeout: 3_000 }).catch(() => undefined)
   await page.waitForFunction(() => Object.keys(window.__tools).length === 11)
 })
 
