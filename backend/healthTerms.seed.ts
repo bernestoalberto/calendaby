@@ -1,4 +1,4 @@
-import type { HealthTerm } from './healthTerms.model.js'
+import type { GmailQueryTerm, HealthTerm } from './healthTerms.model.js'
 
 const INCLUDE = [
   'doctor', 'pediatrician', 'pediatric', 'clinic', 'hospital', 'medical', 'check up', 'well visit', 'well child', 'well baby',
@@ -15,6 +15,13 @@ const EXCLUDE = ['vet', 'vets', 'veterinary', 'veterinarian', '% off', 'coupon']
 // A doctor whose surname is Vet. Not read in a location, where Dr is Drive.
 const EXCEPT = ['dr vet', 'dr. vet']
 
+const GMAIL_BOOKING = ['appt', 'booking', 'booked', 'session', 'visit', 'consultation', 'reminder', 'confirmed']
+const GMAIL_CARE = [
+  'physical therapy', 'occupational therapy', 'speech therapy', 'therapist', 'pharmacy', 'vaccine', 'vaccination', 'immunization',
+  'doctor', 'dentist', 'dental', 'obgyn', 'prenatal', 'postpartum', 'lactation', 'midwife', 'ultrasound', 'urgent care',
+]
+const GMAIL_EXCLUDE = ['veterinary', 'veterinarian']
+
 const term = (text: string, kind: HealthTerm['kind']): HealthTerm => ({ term: text, kind, notAfterNumber: false, skipLocation: false })
 
 /** Starting rows of `health_term`; a row already in the table is never overwritten. */
@@ -24,4 +31,13 @@ export const DEFAULT_HEALTH_TERMS: readonly HealthTerm[] = [
   { ...term('pt', 'include'), notAfterNumber: true },
   ...EXCLUDE.map((text) => term(text, 'exclude')),
   ...EXCEPT.map((text) => ({ ...term(text, 'except'), skipLocation: true })),
+]
+
+const queryTerms = (terms: string[], kind: GmailQueryTerm['kind']): GmailQueryTerm[] => terms.map((text) => ({ term: text, kind }))
+
+/** Starting rows of `gmail_query_term`; a row already in the table is never overwritten. */
+export const DEFAULT_GMAIL_QUERY_TERMS: readonly GmailQueryTerm[] = [
+  ...queryTerms(GMAIL_BOOKING, 'booking'),
+  ...queryTerms(GMAIL_CARE, 'care'),
+  ...queryTerms(GMAIL_EXCLUDE, 'exclude'),
 ]

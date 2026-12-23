@@ -81,7 +81,8 @@ function statusFor(problem: HouseholdError['problem']) {
   return 400
 }
 
-function failure(c: Context<Env>, err: unknown) {
+/** The answer for a shared store call that failed. */
+export function failure(c: Context<Env>, err: unknown) {
   if (err instanceof InvalidBatch) return c.json({ error: err.message }, 400)
   if (err instanceof HouseholdError) {
     return c.json({ error: err.message, problem: err.problem }, statusFor(err.problem))

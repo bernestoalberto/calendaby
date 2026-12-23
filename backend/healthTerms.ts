@@ -1,6 +1,6 @@
 import type { Appointment } from '../src/domain/appointments.js'
 import type { CalEvent } from './calendar.js'
-import type { FlaggedAppointment, FlaggedCalendarEvent, HealthMatcher, HealthTerm, VisitText } from './healthTerms.model.js'
+import type { FlaggedAppointment, FlaggedCalendarEvent, GmailQueryTerm, HealthMatcher, HealthTerm, VisitText } from './healthTerms.model.js'
 
 const REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/g
 const WORD_CHAR = String.raw`[\p{L}\p{N}]`
@@ -13,6 +13,21 @@ const NOT_AFTER_NUMBER = String.raw`(?<!\d(?:\s*[ap]\.?m\.?)?\s*)`
 // "check up" is also written "check-up" and "checkup".
 const WORD_GAP = String.raw`[\s/-]*`
 const PLURAL_MIN_LENGTH = 4
+/** How far back both Gmail searches look. */
+export const GMAIL_LOOKBACK = 'newer_than:90d'
+const WIDER_QUERY_BASE = `${GMAIL_LOOKBACK} -category:promotions -category:social -category:forums`
+const ONE_WORD = /^[\p{L}\p{N}]+$/u
+
+/** The wider Gmail search, or undefined when the table has no word for one of the two groups. */
+export function widerGmailQuery(terms: readonly GmailQueryTerm[]): string | undefined {
+  const words = (kind: GmailQueryTerm['kind']) =>
+    terms.filter((t) => t.kind === kind).map((t) => (ONE_WORD.test(t.term) ? t.term : `"${t.term}"`))
+  const booking = words('booking')
+  const care = words('care')
+  if (booking.length === 0 || care.length === 0) return undefined
+  const excludes = words('exclude').map((word) => `-${word}`)
+  return [WIDER_QUERY_BASE, ...excludes, `(${booking.join(' OR ')})`, `(${care.join(' OR ')})`].join(' ')
+}
 
 /** The term as a pattern: its own characters are plain text, and it matches whole words only. */
 function termPattern({ term: text, notAfterNumber }: HealthTerm): RegExp {

@@ -700,14 +700,22 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   useEffect(() => {
     if (!canUseCalendar) return
+    let current = true
     void callBackend<{ connected: boolean; email?: string }>('googleStatus', {})
       .then((res) => {
-        if (!res.connected) return
+        if (!current || !res.connected) return
         setGoogleConnected(true)
         setGoogleEmail(res.email)
       })
       .catch(() => undefined)
-  }, [canUseCalendar])
+    // Another account, or none: what is known about this one's Gmail must not carry over.
+    return () => {
+      current = false
+      setGoogleConnected(false)
+      setGoogleEmail(undefined)
+      lastGmailCheck.current = 0
+    }
+  }, [account.email, canUseCalendar])
 
   useEffect(() => {
     return watchNativeGoogleOAuth(
@@ -759,7 +767,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     const onVisible = () => document.visibilityState === 'visible' && go()
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [alertSettingsLoaded, canUseCalendar, isGoogleConnected, on])
+  }, [account.email, alertSettingsLoaded, canUseCalendar, isGoogleConnected, on])
 
   /**
    * Asks the assistant for new insight cards when something about the baby changed (a measurement, a milestone answer, a
@@ -1880,6 +1888,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             busy={calBusy || connecting}
             error={connectError ?? calError}
             googleConnected={isGoogleConnected}
+            accountKey={account.email}
             onConnectGoogle={account.connectGoogle ? () => void connectGmail('calendar') : undefined}
             onSync={() => void syncGmail()}
             onDecide={(id, status) => void decide(id, status)}

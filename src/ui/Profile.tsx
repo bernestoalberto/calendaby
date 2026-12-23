@@ -1,4 +1,3 @@
-import { Capacitor } from '@capacitor/core'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ChildProfile, NewChildInput } from '../domain/children.model'
 import type { FeedMax } from '../domain/feedMax.model'
@@ -32,6 +31,7 @@ import { FeedbackForm } from './FeedbackForm'
 import { Family } from './Family'
 import type { SyncStatus } from '../domain/sync.model'
 import { FaceIcon, MoonIcon, ShareIcon } from './icons'
+import { PRIVACY_URL, TERMS_URL } from './legalLinks'
 import { PhotoPicker } from './PhotoPicker'
 import { SEX_CHOICES } from '../domain/growth'
 import { babyAge, localDay, type Unit } from './time'
@@ -119,9 +119,6 @@ function reminderStatusLabel(reminders: boolean, access: NotificationAccess): st
   if (access === 'denied') return 'Blocked'
   return reminders ? 'On' : 'Off'
 }
-
-const PRIVACY_URL = Capacitor.isNativePlatform() ? 'https://calendaby.vercel.app/privacy.html' : '/privacy.html'
-const TERMS_URL = Capacitor.isNativePlatform() ? 'https://calendaby.vercel.app/terms.html' : '/terms.html'
 
 function visibleSectionIds(showAccount: boolean, showFamily: boolean, hasDashboard: boolean, hasWhatsNew: boolean, hasWidget: boolean): string[] {
   return [

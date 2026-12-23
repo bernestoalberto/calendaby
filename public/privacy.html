@@ -132,13 +132,38 @@
         <li>
           <strong>AI Assistant &amp; Insights (OpenRouter):</strong> When you use the optional AI capture, Ask/Agent
           chat, or AI Insights, the text you enter and relevant recent log context are sent to our server and forwarded
-          to OpenRouter to generate a response. Vaccine lot numbers, clinic locations, and vaccine notes are stripped
-          before any request is sent to the AI model.
+          to OpenRouter to generate a response. From your vaccination record, lot numbers, clinic locations and vaccine
+          notes are stripped before any request is sent to the AI model.
         </li>
         <li>
-          <strong>Google Calendar &amp; Gmail (Optional):</strong> Only if you explicitly connect Google Calendar or
-          Gmail import, Calendaby reads appointment-related emails or calendar events to propose doctor visits and
-          check for nap clashes.
+          <p>
+            <strong>Google Calendar &amp; Gmail (Optional):</strong> Only if you connect your Google account. Access is
+            read-only. We may store a Google refresh token on our server so we can read your Gmail and Calendar for you.
+          </p>
+          <p>
+            <strong>Gmail appointments:</strong> Calendaby searches when you connect Gmail, when you tap Sync Gmail, and
+            automatically when you open or return to the app (about every 30 minutes at most while it stays open). It
+            searches the last 90 days of mail for appointments. The sender, subject, date and up to 4,000 characters of
+            each matching message are sent to OpenRouter and its AI model provider. Messages that are not health
+            appointments can match, and messages can be sent again on later checks. If you turn on Wider health search,
+            the search also covers therapy, pharmacy, dental and other health appointments for your baby or a caregiver,
+            up to 30 messages. If you turn on Wider health search, we store that choice, the version of the text you
+            agreed to and the time, under your account. We do not keep the message. We store the appointment's title, provider, location, time,
+            who it is for and its status, on our server and your device.
+          </p>
+          <p>
+            <strong>Calendar:</strong> We read all events on your primary Google Calendar for the period shown, including
+            their locations, to pick out health appointments and check for nap clashes. We do not store them.
+          </p>
+          <p>
+            <strong>Assistant:</strong> To answer your questions it can run any search of your Gmail, read your Calendar
+            and see your imported appointments. What it retrieves is sent to OpenRouter and its AI model provider.
+          </p>
+          <p>
+            Calendaby's use and transfer of information received from Google APIs will adhere to the Google API Services
+            User Data Policy, including the Limited Use requirements. We do not sell it, use it for advertising or use it
+            to train general AI models.
+          </p>
         </li>
         <li>
           <strong>Subscriptions &amp; Payments (Google Play &amp; Stripe):</strong> On Android, Google Play processes

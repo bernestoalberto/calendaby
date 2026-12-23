@@ -15,7 +15,10 @@ export interface CalendarProps {
   busy: boolean
   error?: string
   googleConnected?: boolean
+  /** Tells one signed-in account from the next, so its Wider health search state never carries over. */
+  accountKey?: string
   onConnectGoogle?: () => void
+  /** Reads Gmail now; also runs once after the wider search is turned on. */
   onSync: () => void
   onDecide: (id: string, status: 'confirmed' | 'dismissed') => void
   /** The active child: switching child starts the notes card over, so a draft never saves to the wrong one. */
@@ -39,6 +42,8 @@ export interface VisitRowProps {
   /** Shown under the text. */
   children?: ReactNode
 }
+
+export type ConnectCardProps = Pick<CalendarProps, 'busy' | 'onConnectGoogle'>
 
 export interface WhoBadgeProps {
   visit: Pick<Appointment, 'who'>

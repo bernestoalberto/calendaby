@@ -2,7 +2,8 @@ import { tool } from 'ai'
 import { z } from 'zod'
 import type { Db } from '../backend/db.js'
 import { userCalendar, type CalEvent } from '../backend/calendar.js'
-import { gmailMailbox, googleAccessToken, type Mail } from '../backend/gmail.js'
+import { gmailMailbox, googleAccessToken } from '../backend/gmail.js'
+import type { Mail } from '../backend/gmail.model.js'
 import { flagCalendarEvents } from '../backend/healthTerms.js'
 import { userOperations } from '../backend/operations.js'
 import { DAY_MS } from '../src/domain/durations.js'
@@ -49,7 +50,9 @@ export function googleTools(google: Google, db: Db, now: number) {
       }),
     }),
     listAppointments: tool({
-      description: "List the baby's doctor appointments the parent imported from Gmail, with their status.",
+      description:
+        'List the health appointments the parent imported from Gmail, with their status. ' +
+        `who says who each is for: baby, caregiver or unknown; missing means the baby. Never guess an unknown one. ${DATA_NOTE}`,
       inputSchema: z.object({}),
       execute: () => userOperations.listAppointments.run(db, {}, google.userId),
     }),

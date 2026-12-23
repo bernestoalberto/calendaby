@@ -682,4 +682,11 @@ export const SEEDS: Seed[] = [
       `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('health-filter', 'Only health visits', 'The Visits screen now shows only health appointments, such as doctor, therapy and pharmacy visits. Anything else we find is under Other events.', 'calendar', 'health-filter', 'Bottom bar > Visits', 190)`,
     ],
   },
+  {
+    id: 'whatsNew-v14',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('wider-health-search', 'Find more health appointments', 'Once Gmail is connected, turn on Wider health search on the Visits screen to also find therapy, pharmacy, dental and other health appointments, for your baby or a caregiver. It is off until you turn it on.', 'calendar', 'health-filter', 'Bottom bar > Visits > Wider health search', 200)`,
+    ],
+  },
 ]

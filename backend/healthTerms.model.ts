@@ -14,6 +14,14 @@ export const HealthTermSchema = z.object({
 })
 export type HealthTerm = z.infer<typeof HealthTermSchema>
 
+/** One row of `gmail_query_term`. The wider Gmail search needs a `booking` and a `care` word, and no `exclude` word. */
+export const GmailQueryTermSchema = z.object({
+  /** Letters, digits, spaces and hyphens only, so a row cannot change the shape of the query. */
+  term: z.string().trim().regex(/^[\p{L}\p{N}][\p{L}\p{N} -]*$/u),
+  kind: z.enum(['booking', 'care', 'exclude']),
+})
+export type GmailQueryTerm = z.infer<typeof GmailQueryTermSchema>
+
 export interface HealthMatcher {
   kind: HealthTerm['kind']
   skipLocation: boolean

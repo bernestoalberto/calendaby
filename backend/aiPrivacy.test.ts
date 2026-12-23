@@ -7,7 +7,7 @@ import { POST } from '../api/agent'
 import { createApp } from './app'
 import { openDb } from './db'
 import { errorSummary } from './errorSummary'
-import type { Mail } from './gmail'
+import type { Mail } from './gmail.model'
 
 const NOW = '2026-10-22T16:10:00-04:00'
 const PRIVATE_TEXT = 'Rash visit for Mia at Oak Clinic'

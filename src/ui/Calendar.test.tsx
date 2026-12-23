@@ -100,6 +100,14 @@ describe('Calendar', () => {
     expect(hidden).toContain('From your email')
   })
 
+  it('offers the wider health search only when signed in with Google connected', () => {
+    const heading = 'Wider health search'
+    expect(render({}, { googleConnected: true })).toContain(heading)
+    expect(render({}, { googleConnected: false, onConnectGoogle: noop })).not.toContain(heading)
+    expect(render({})).not.toContain(heading)
+    expect(render({}, { signedIn: false, googleConnected: true })).not.toContain(heading)
+  })
+
   it('has the tour target signed in and signed out', () => {
     expect(render({})).toContain(TOUR_TARGET)
     expect(render({}, { signedIn: false })).toContain(TOUR_TARGET)

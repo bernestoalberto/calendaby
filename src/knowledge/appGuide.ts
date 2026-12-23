@@ -61,7 +61,7 @@ const APP_GUIDE: readonly AppGuideEntry[] = [
     title: 'Doctor visits & Appointments',
     where: 'Bottom bar > Visits',
     steps: [
-      'Tap "Sync Gmail" to scan for appointment emails as proposals, then Confirm or Dismiss each one.',
+      'Tap "Sync Gmail" to scan for appointment emails as proposals, then Confirm or Dismiss each one. With Wider health search on, it also looks for therapy, pharmacy, dental and other health appointments, for your baby or a caregiver.',
       'Visits shows health appointments (doctor, therapy, pharmacy and similar). Anything else found in Gmail or Google Calendar is under "Other events" on the same screen; confirming a found email there moves it to the main list.',
       'Confirmed visits appear in the two-week agenda and flag overlaps with predicted naps or feeds.',
       'Open a visit to see "What to expect" (checkup details, recorded vaccines, and leave-by time).',

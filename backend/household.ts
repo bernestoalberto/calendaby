@@ -12,6 +12,7 @@ import { MAX_HOUSEHOLD_TRACKERS, TrackerFieldChange } from '../src/domain/tracke
 import type { TrackerField, TrackerFieldRow } from '../src/domain/trackerSync.model.js'
 import { FEEDBACK_DAILY_LIMIT } from '../src/domain/feedback.js'
 import type { FeedbackEntry, FeedbackInput, FeedbackResult } from '../src/domain/feedback.model.js'
+import type { GmailConsent } from '../src/domain/gmailConsent.model.js'
 import { isListKey, MAX_LIST_ITEMS, parseListValue, SettingChange, type SharedSetting } from '../src/domain/sharedSettings.js'
 
 /** A stored event body, or undefined when it is not valid JSON or no longer a known event. */
@@ -126,6 +127,12 @@ export interface SharedStore {
   getGoogleToken(userId: string): Promise<{ refreshToken: string; scopes: string; email: string } | undefined>
   /** Deletes any stored Google OAuth refresh token for a user. */
   deleteGoogleToken(userId: string): Promise<void>
+  /** The user's agreement to the wider Gmail search, whatever its version, or undefined when there is none. */
+  getGmailConsent(userId: string): Promise<GmailConsent | undefined>
+  /** Records that the user agreed, now, to this version of the consent text. */
+  setGmailConsent(userId: string, version: number): Promise<void>
+  /** Withdraws the user's agreement. */
+  removeGmailConsent(userId: string): Promise<void>
   /** Keeps a message for the owner, unless the sender already sent their daily allowance. */
   addFeedback(userId: string, input: FeedbackInput): Promise<FeedbackResult>
   /** The newest messages first, for the owner script. Never served over HTTP. */
@@ -207,6 +214,10 @@ const UPSERT_GOOGLE_TOKEN_SQL = `INSERT INTO google_token (user_id, refresh_toke
     email = excluded.email, updated_at = excluded.updated_at`
 const GET_GOOGLE_TOKEN_SQL = 'SELECT refresh_token, scopes, email FROM google_token WHERE user_id = ?'
 const DELETE_GOOGLE_TOKEN_SQL = 'DELETE FROM google_token WHERE user_id = ?'
+const GET_GMAIL_CONSENT_SQL = 'SELECT version, agreed_at FROM gmail_consent WHERE user_id = ?'
+const UPSERT_GMAIL_CONSENT_SQL = `INSERT INTO gmail_consent (user_id, version, agreed_at) VALUES (?, ?, ?)
+  ON CONFLICT (user_id) DO UPDATE SET version = excluded.version, agreed_at = excluded.agreed_at`
+const DELETE_GMAIL_CONSENT_SQL = 'DELETE FROM gmail_consent WHERE user_id = ?'
 
 const FORGET_USER_SQL = [
   'DELETE FROM member WHERE user_id = ?',
@@ -216,6 +227,7 @@ const FORGET_USER_SQL = [
   'DELETE FROM invite WHERE created_by = ?',
   'DELETE FROM failed_try WHERE user_id = ?',
   'DELETE FROM feedback WHERE user_id = ?',
+  DELETE_GMAIL_CONSENT_SQL,
 ]
 const FORGET_HOUSEHOLD_SQL = [
   'DELETE FROM event WHERE household_id = ?',
@@ -355,6 +367,14 @@ const MIGRATIONS: string[][] = [
       photo TEXT NOT NULL,
       created_at INTEGER NOT NULL,
       PRIMARY KEY (household_id, id)
+    )`,
+  ],
+  [
+    // docs/PLAN_GMAIL_HEALTH.md. Who agreed to the wider Gmail search, and to which version of the text.
+    `CREATE TABLE gmail_consent (
+      user_id TEXT PRIMARY KEY,
+      version INTEGER NOT NULL,
+      agreed_at INTEGER NOT NULL
     )`,
   ],
 ]
@@ -800,6 +820,19 @@ export async function openShared(options: Options = {}): Promise<SharedStore> {
 
     async deleteGoogleToken(userId) {
       await db.execute({ sql: DELETE_GOOGLE_TOKEN_SQL, args: [userId] })
+    },
+
+    async getGmailConsent(userId) {
+      const row = (await db.execute({ sql: GET_GMAIL_CONSENT_SQL, args: [userId] })).rows[0]
+      return row ? { version: Number(row.version), agreedAt: Number(row.agreed_at) } : undefined
+    },
+
+    async setGmailConsent(userId, version) {
+      await db.execute({ sql: UPSERT_GMAIL_CONSENT_SQL, args: [userId, version, now()] })
+    },
+
+    async removeGmailConsent(userId) {
+      await db.execute({ sql: DELETE_GMAIL_CONSENT_SQL, args: [userId] })
     },
   }
 }

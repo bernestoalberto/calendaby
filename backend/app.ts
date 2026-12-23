@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { CalEvent } from './calendar.js'
-import { isBabyVisit, type Appointment } from '../src/domain/appointments.js'
+import { isBabyVisit, withoutDuplicates } from '../src/domain/appointments.js'
 import { authenticate } from './auth.js'
 import type { Verifier } from './auth.model.js'
 import { mountEntitlement, PAID_ROUTES, requireEntitlement } from './entitlement.js'
@@ -15,6 +15,8 @@ import { flagCalendarEvents } from './healthTerms.js'
 import { mountFollowUps } from './followUps.js'
 import type { FollowUpSuggester } from './followUps.model.js'
 import { googleConnectionStatus, GoogleError } from './gmail.js'
+import type { Importer } from './gmail.model.js'
+import { hasGmailConsent, mountGmailConsent } from './gmailConsent.js'
 import {
   exchangeGoogleAuthCode,
   GOOGLE_SCOPES,
@@ -24,9 +26,6 @@ import {
 import type { GoogleOAuthConfig } from './googleOAuth.model.js'
 import { userOperations } from './operations.js'
 import { mountSharing, type Env, type SharedProvider } from './sharing.js'
-
-/** Finds proposed appointments in the user's mail. Injected so tests never touch Gmail or a model. */
-export type Importer = (userId: string, now: string) => Promise<Appointment[]>
 
 interface AppOptions {
   verify?: Verifier
@@ -93,8 +92,16 @@ export function createApp(
     if (!userId) return c.json({ error: 'Sign in required' }, 401)
     if (!importer) return c.json({ error: 'Import is not configured' }, 503)
     try {
-      const found = await importer(userId, input.data.now)
-      return c.json({ found: found.length, added: db.putAppointments(userId, found) })
+      // Manual and automatic imports both come through here, so this is the one place that decides on the wider search.
+      if (!(await hasGmailConsent(userId, shared))) {
+        const found = await importer(userId, input.data.now)
+        return c.json({ found: found.length, added: db.putAppointments(userId, found) })
+      }
+      const storedIds = new Set(db.appointments(userId).map((a) => a.id))
+      const found = await importer(userId, input.data.now, { terms: db.listGmailQueryTerms(), storedIds })
+      // Read again: another import may have stored the same visit in the meantime.
+      const fresh = withoutDuplicates(found, db.appointments(userId))
+      return c.json({ found: found.length, added: db.putAppointments(userId, fresh) })
     } catch (err) {
       console.error('import failed', errorSummary(err))
       return c.json({ error: err instanceof GoogleError ? err.message : 'Could not read Gmail' }, 502)
@@ -160,12 +167,15 @@ export function createApp(
     if (!userId) return c.json({ error: 'Sign in required' }, 401)
     if (shared) {
       const store = await shared()
+      // Consent goes first: if a step fails, the request fails and the wider search is never left on after a disconnect.
+      await store.removeGmailConsent(userId)
       await store.deleteGoogleToken(userId)
     }
     return c.json({ disconnected: true })
   })
   if (shared) {
     mountSharing(app, shared, (userId) => db.forgetAppointments(userId), notifyFeedback)
+    mountGmailConsent(app, shared)
     mountEntitlement(app, { provider: shared, play, stripe, now })
   }
   return app

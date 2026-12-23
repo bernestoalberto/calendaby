@@ -5,8 +5,8 @@ import { CHECKUPS, parseCheckupSchedule } from '../src/knowledge/checkups.js'
 import type { CheckupSchedule, Region } from '../src/knowledge/checkups.model.js'
 import { GUIDES } from '../src/knowledge/guidance.js'
 import { GuideSchema, type Guide } from '../src/knowledge/guidance.model.js'
-import { HealthTermSchema, type HealthTerm } from './healthTerms.model.js'
-import { DEFAULT_HEALTH_TERMS } from './healthTerms.seed.js'
+import { GmailQueryTermSchema, HealthTermSchema, type GmailQueryTerm, type HealthTerm } from './healthTerms.model.js'
+import { DEFAULT_GMAIL_QUERY_TERMS, DEFAULT_HEALTH_TERMS } from './healthTerms.seed.js'
 import { RedFlagSchema, type RedFlag } from '../src/knowledge/red-flags.model.js'
 import { DEFAULT_RED_FLAGS } from '../src/knowledge/red-flags.seed.js'
 
@@ -58,6 +58,22 @@ const INSERT_HEALTH_TERM_SQL =
   'insert or ignore into health_term (term, kind, not_after_number, skip_location) values (?, ?, ?, ?)'
 const LIST_HEALTH_TERMS_SQL =
   'select term, kind, not_after_number as notAfterNumber, skip_location as skipLocation from health_term order by term'
+const CREATE_GMAIL_QUERY_TERMS_SQL = 'create table if not exists gmail_query_term (term text primary key, kind text not null)'
+const INSERT_GMAIL_QUERY_TERM_SQL = 'insert or ignore into gmail_query_term (term, kind) values (?, ?)'
+const LIST_GMAIL_QUERY_TERMS_SQL = 'select term, kind from gmail_query_term order by term'
+
+/** Creates and seeds the table, and returns its reader. */
+function openGmailQueryTerms(db: DatabaseSync): () => GmailQueryTerm[] {
+  db.exec(CREATE_GMAIL_QUERY_TERMS_SQL)
+  const insert = db.prepare(INSERT_GMAIL_QUERY_TERM_SQL)
+  for (const t of DEFAULT_GMAIL_QUERY_TERMS) insert.run(t.term, t.kind)
+  const list = db.prepare(LIST_GMAIL_QUERY_TERMS_SQL)
+  return () =>
+    list.all().flatMap((row) => {
+      const parsed = GmailQueryTermSchema.safeParse(row)
+      return parsed.success ? [parsed.data] : []
+    })
+}
 
 function parseHealthTermRow(row: Record<string, unknown>): HealthTerm[] {
   const parsed = HealthTermSchema.safeParse({
@@ -145,6 +161,9 @@ function memoryDb() {
     listHealthTerms(): HealthTerm[] {
       return [...DEFAULT_HEALTH_TERMS]
     },
+    listGmailQueryTerms(): GmailQueryTerm[] {
+      return [...DEFAULT_GMAIL_QUERY_TERMS]
+    },
   }
 }
 
@@ -189,6 +208,7 @@ export function openDb(path: string = process.env.DB_PATH || (process.env.VERCEL
     insertHealthTerm.run(t.term, t.kind, Number(t.notAfterNumber), Number(t.skipLocation))
   }
   const listHealthTermsStmt = db.prepare(LIST_HEALTH_TERMS_SQL)
+  const listGmailQueryTerms = openGmailQueryTerms(db)
   const putAppt = db.prepare(INSERT_APPOINTMENT_SQL)
   const userAppts = db.prepare(USER_APPOINTMENTS_SQL)
   const oneAppt = db.prepare(ONE_APPOINTMENT_SQL)
@@ -247,6 +267,7 @@ export function openDb(path: string = process.env.DB_PATH || (process.env.VERCEL
     listHealthTerms(): HealthTerm[] {
       return listHealthTermsStmt.all().flatMap((row) => parseHealthTermRow(row))
     },
+    listGmailQueryTerms,
   }
 }
 

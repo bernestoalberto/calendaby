@@ -9,6 +9,7 @@ import {
   InvalidGoogleGrantError,
   type GoogleTokenOptions,
 } from './googleOAuth.model.js'
+import type { Mail, Mailbox } from './gmail.model.js'
 import { sharedStore } from './sharedStore.js'
 
 export { GoogleError }
@@ -22,18 +23,6 @@ export function googleStatusError(service: string, status: number): Error {
     )
   }
   return new GoogleStatusError(`${service} returned ${status}`, status)
-}
-
-export interface Mail {
-  id: string
-  from: string
-  subject: string
-  date: string
-  body: string
-}
-
-interface Mailbox {
-  search(query: string, max: number): Promise<Mail[]>
 }
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages'
@@ -100,26 +89,25 @@ export function gmailMailbox(accessToken: string, fetchImpl: typeof fetch = fetc
     if (!res.ok) throw googleStatusError('Gmail', res.status)
     return (await res.json()) as T
   }
-  return {
-    async search(query, max) {
-      const list = await get<{ messages?: { id: string }[] }>(
-        `${API}?${new URLSearchParams({ q: query, maxResults: String(max) })}`,
-      )
-      return Promise.all(
-        (list.messages ?? []).map(async ({ id }): Promise<Mail> => {
-          const msg = await get<Message>(`${API}/${id}?format=full`)
-          const header = (name: string) => msg.payload?.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? ''
-          return {
-            id,
-            from: header('from'),
-            subject: header('subject'),
-            date: header('date'),
-            body: msg.payload ? bodyText(msg.payload) : '',
-          }
-        }),
-      )
-    },
+  const readOne = async (id: string): Promise<Mail> => {
+    const msg = await get<Message>(`${API}/${id}?format=full`)
+    const header = (name: string) => msg.payload?.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? ''
+    return {
+      id,
+      from: header('from'),
+      subject: header('subject'),
+      date: header('date'),
+      body: msg.payload ? bodyText(msg.payload) : '',
+    }
   }
+  const list = async (query: string, max: number): Promise<string[]> => {
+    const found = await get<{ messages?: { id: string }[] }>(
+      `${API}?${new URLSearchParams({ q: query, maxResults: String(max) })}`,
+    )
+    return (found.messages ?? []).map(({ id }) => id)
+  }
+  const read = (ids: readonly string[]) => Promise.all(ids.map(readOne))
+  return { list, read, search: async (query, max) => read(await list(query, max)) }
 }
 
 async function storedGoogleAccessToken(userId: string, options: GoogleTokenOptions): Promise<string | undefined> {

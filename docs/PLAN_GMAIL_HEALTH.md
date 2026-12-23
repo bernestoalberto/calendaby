@@ -26,7 +26,7 @@ Approved by the owner on 2026-12-22: the wider search itself, the consent text a
   - "physical therapy", "occupational therapy", "speech therapy", therapist, pharmacy, vaccine, vaccination, immunization, doctor, dentist, dental, obgyn, prenatal, postpartum, lactation, midwife, ultrasound, "urgent care"
 - The words are data: a `gmail_query_term` table in the health-term files.
 - **Prompt:** health appointments for the baby or a caregiver, with `who`. A pediatric, well-child or child vaccination appointment is `baby`. Skip promotions, receipts, refill and shipping notices, veterinary mail and pharmacy pickups with no time.
-- **Duplicates:** a new item is dropped only when `startsAt`, `who` and either the title or a non-empty provider are equal. This also applies within one batch. Items without a time are never merged.
+- **Duplicates:** a new item is dropped only when `startsAt`, `who` and the title are equal, and the providers are equal or at least one is empty. Twins at one clinic and time with different titles are both kept. This also applies within one batch. Items without a time are never merged.
 - Messages already stored are skipped where possible. This is not a promise: the server database on Vercel is temporary.
 
 ## Consent
@@ -43,7 +43,7 @@ Approved text:
 >
 > Calendaby searches when you connect Gmail, when you tap Sync Gmail, and automatically when you open or return to the app (about every 30 minutes at most while it stays open). Our server sends the sender, subject, date and text of matching emails to OpenRouter and its AI model provider to find appointments. Some matches will not be appointments. They can contain health information, yours or someone else's, and can be sent again on later checks.
 >
-> We keep the appointment details, not the email. We only allow AI providers that do not collect your data. You can turn this off at any time. Turning it off stops new wider searches. Items already found stay until you dismiss them or delete your data.
+> We keep the appointment details, not the email. We only allow AI providers that do not collect your data. You can turn this off at any time. Turning it off stops new wider searches. Items already found are kept until you delete your data.
 >
 > [Privacy Policy] [Turn on] [Not now]
 
@@ -53,7 +53,7 @@ Approved wording. In `public/privacy.html` it replaces the "Google Calendar & Gm
 
 > **Google Calendar & Gmail (Optional):** Only if you connect your Google account. Access is read-only. We may store a Google refresh token on our server so we can read your Gmail and Calendar for you.
 >
-> **Gmail appointments:** Calendaby searches when you connect Gmail, when you tap Sync Gmail, and automatically when you open or return to the app (about every 30 minutes at most while it stays open). It searches the last 90 days of mail for appointments. The sender, subject, date and up to 4,000 characters of each matching message are sent to OpenRouter and its AI model provider. Messages that are not health appointments can match, and messages can be sent again on later checks. If you turn on Wider health search, the search also covers therapy, pharmacy, dental and other health appointments for your baby or a caregiver, up to 30 messages. We do not keep the message. We store the appointment's title, provider, location, time, who it is for and its status, on our server and your device.
+> **Gmail appointments:** Calendaby searches when you connect Gmail, when you tap Sync Gmail, and automatically when you open or return to the app (about every 30 minutes at most while it stays open). It searches the last 90 days of mail for appointments. The sender, subject, date and up to 4,000 characters of each matching message are sent to OpenRouter and its AI model provider. Messages that are not health appointments can match, and messages can be sent again on later checks. If you turn on Wider health search, the search also covers therapy, pharmacy, dental and other health appointments for your baby or a caregiver, up to 30 messages. If you turn on Wider health search, we store that choice, the version of the text you agreed to and the time, under your account. We do not keep the message. We store the appointment's title, provider, location, time, who it is for and its status, on our server and your device.
 >
 > **Calendar:** We read all events on your primary Google Calendar for the period shown, including their locations, to pick out health appointments and check for nap clashes. We do not store them.
 >
@@ -72,10 +72,10 @@ In the "AI Assistant & Insights" item, the sentence about stripping becomes:
 | 1 | `who`, and the `?everyone=1` filter with the client that sends it (built) | 1 |
 | 2 | Alert, notification and visit prep wording (built) | 1 |
 | 3 | Badges, and no "Add note" for caregiver or unknown (built) | 1 |
-| 4 | Privacy policy wording, approved by the owner | 2, live before step 7 |
-| 5 | Consent storage and routes on the server | 2 |
-| 6 | Wider search, prompt, duplicates and assistant rule | 2 |
-| 7 | Consent text and switch in the app, what's new, docs | 2 |
+| 4 | Privacy policy wording, approved by the owner (built) | 2, live before step 7 |
+| 5 | Consent storage and routes on the server (built) | 2 |
+| 6 | Wider search, prompt, duplicates and assistant rule (built) | 2 |
+| 7 | Consent text and switch in the app, what's new, docs (built) | 2 |
 
 Step 6 must also:
 

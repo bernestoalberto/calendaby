@@ -2,11 +2,12 @@ import { useCallback, useState } from 'react'
 import { isBabyVisit, visitWho } from '../domain/appointments'
 import type { AppointmentWho } from '../domain/appointments.model'
 import type { VisitPrep } from '../domain/visitPrep'
-import type { AppointmentRowProps, CalendarProps, EventRowProps, PendingRowProps, VisitRowProps, WhoBadgeProps } from './calendar.model'
+import type { AppointmentRowProps, CalendarProps, ConnectCardProps, EventRowProps, PendingRowProps, VisitRowProps, WhoBadgeProps } from './calendar.model'
 import { Badge } from './controls'
 import { CheckIcon, CloseIcon } from './icons'
 import type { VisitTarget } from './visitNoteDraft.model'
 import { VisitNotes } from './VisitNotes'
+import { WiderSearch } from './WiderSearch'
 
 /** The screen's name. The internal tab id stays `calendar`; Google events keep their "Calendar" badge. */
 const PAGE_TITLE = 'Appointments'
@@ -116,6 +117,22 @@ function PageTitle() {
   )
 }
 
+function ConnectCard({ busy, onConnectGoogle }: Readonly<ConnectCardProps>) {
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h3>Connect Gmail &amp; Calendar</h3>
+      </div>
+      <p className="muted">
+        Allow read-only access to Gmail and Google Calendar so Calendaby can find doctor appointments and show your schedule.
+      </p>
+      <button type="button" className="pill" disabled={busy} onClick={onConnectGoogle}>
+        {busy ? 'Connecting…' : 'Connect Gmail'}
+      </button>
+    </section>
+  )
+}
+
 export function Calendar(p: Readonly<CalendarProps>) {
   const { pending, agenda, hiddenPending, hiddenEvents } = p.visits
   const hiddenCount = hiddenPending.length + hiddenEvents.length
@@ -153,19 +170,8 @@ export function Calendar(p: Readonly<CalendarProps>) {
           </button>
         )}
       </div>
-      {needsGoogle && (
-        <section className="card">
-          <div className="card-head">
-            <h3>Connect Gmail &amp; Calendar</h3>
-          </div>
-          <p className="muted">
-            Allow read-only access to Gmail and Google Calendar so Calendaby can find doctor appointments and show your schedule.
-          </p>
-          <button type="button" className="pill" disabled={p.busy} onClick={p.onConnectGoogle}>
-            {p.busy ? 'Connecting…' : 'Connect Gmail'}
-          </button>
-        </section>
-      )}
+      {needsGoogle && <ConnectCard busy={p.busy} onConnectGoogle={p.onConnectGoogle} />}
+      {p.googleConnected && <WiderSearch key={p.accountKey} onGranted={p.onSync} />}
       {p.error && (
         <div className="card-foot">
           <p className="warning">{p.error}</p>
