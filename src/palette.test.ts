@@ -92,6 +92,38 @@ it('picks the weekday colour from data-weekday', () => {
   }
 })
 
+const TEMPERATURE_BANDS = ['low', 'normal', 'warm', 'fever']
+
+describe.each(Object.entries(palettes))('%s temperature colours', (_, tokens) => {
+  it.each(TEMPERATURE_BANDS)('reads the word on the %s colour', (band) => {
+    expect(contrast(rgb(tokens.get(`--on-temp-${band}`) ?? ''), rgb(tokens.get(`--temp-${band}`) ?? ''))).toBeGreaterThanOrEqual(TEXT_CONTRAST)
+  })
+
+  it('gives each band its own colour', () => {
+    expect(new Set(TEMPERATURE_BANDS.map((band) => tokens.get(`--temp-${band}`))).size).toBe(TEMPERATURE_BANDS.length)
+  })
+})
+
+it('never lets a picked colour repaint a temperature colour', () => {
+  expect([...block(':is(:root, [data-sec])[data-accent] {').keys()].filter((name) => name.includes('temp'))).toEqual([])
+})
+
+it('picks the temperature colour from data-temp-band', () => {
+  for (const band of TEMPERATURE_BANDS) {
+    const rule = block(`[data-temp-band='${band}'] {`)
+    expect(rule.get('--band')).toBe(`var(--temp-${band})`)
+    expect(rule.get('--on-band')).toBe(`var(--on-temp-${band})`)
+  }
+})
+
+it('paints badges and quick picks from the band, with a border in forced colors', () => {
+  const app = readFileSync(new URL('./App.css', import.meta.url), 'utf8')
+  const rule = /^:is\(\.badge, \.chip, [^{]*\[data-temp-band\] \{([^}]*)\}/m.exec(app)?.[1] ?? ''
+  expect(rule).toMatch(/background:\s*var\(--band\)/)
+  expect(rule).toMatch(/color:\s*var\(--on-band\)/)
+  expect(app).toMatch(/@media \(forced-colors: active\) \{\s*:is\(\.badge, \.chip, \.presets button\)\[data-temp-band\] \{\s*border: 1px solid/)
+})
+
 it('keeps both night blocks the same', () => {
   expect([...palettes['OS night']]).toEqual([...palettes['Mode night']])
 })
@@ -113,6 +145,20 @@ it('draws the top-bar "+" icon in the on-primary colour, not a fixed white', () 
   const app = readFileSync(new URL('./App.css', import.meta.url), 'utf8')
   const rule = /\.log-plus \{([^}]*)\}/.exec(app)?.[1] ?? ''
   expect(rule).toMatch(/color:\s*var\(--on-primary\)/)
+})
+
+it('keeps the band colour on a picked temperature button and rings it, so colour is not the only cue', () => {
+  const app = readFileSync(new URL('./App.css', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+  const rule = /\n\.presets button\[data-temp-band\]\[aria-pressed='true'\] \{([^}]*)\}/.exec(app)?.[1] ?? ''
+  expect(rule).toMatch(/background:\s*var\(--band\)/)
+  expect(rule).toMatch(/box-shadow:\s*inset 0 0 0 3px var\(--on-band\)/)
+})
+
+it('lets no tinted card repaint a temperature badge', () => {
+  const app = readFileSync(new URL('./App.css', import.meta.url), 'utf8')
+  const repaints = [...app.matchAll(/^(\.card[^{}\n]*\.badge\b[^{}\n]*)\{([^}]*)\}/gm)].filter(([, , body]) => /background|(?<!-)color:/.test(body))
+  expect(repaints.length).toBeGreaterThan(0)
+  for (const [, selector] of repaints) expect(selector).toContain('.badge:where(:not([data-temp-band]))')
 })
 
 const WIDGET_COLOR_MAP: readonly [string, string][] = [

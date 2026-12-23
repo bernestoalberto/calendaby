@@ -11,6 +11,8 @@ import { Badge, Segmented } from './controls'
 import { FaceIcon, PencilIcon } from './icons'
 import { clock, eventDetail, eventHeading } from './kinds'
 import type { ActivityProps, RecentActivityRowProps } from './activity.model'
+import { TemperatureBadge } from './TemperatureBadge'
+import { tintProps, useTemperatureTint } from './temperatureLimitsContext'
 import { TimerControls } from './TrackersCard'
 
 /** Stands in for a day with nothing logged, so lookups need no undefined checks. */
@@ -48,6 +50,7 @@ function QuickTrackerRow({
   onCancel?: () => void
   onLog: ActivityProps['onLog']
 }>) {
+  const temperatureTint = useTemperatureTint()
   if (t.measure === MEASURE.done) {
     return (
       <div className="row-field">
@@ -97,7 +100,7 @@ function QuickTrackerRow({
             key={v}
             type="button"
             className="chip"
-            aria-label={`${t.label} ${prefix}${v}${suffix}`}
+            {...tintProps(temperatureTint({ trackerId: t.id, value: v, unit: t.unit }), `${t.label} ${prefix}${v}${suffix}`)}
             onClick={() => onLog({ kind: 'track', at: Date.now(), trackerId: t.id, label: t.label, measure: t.measure as 'count' | 'number', value: v, unit: t.unit || undefined })}
           >
             {prefix}
@@ -124,6 +127,12 @@ function RecentActivityRow({ e, types, trackers, onEdit }: Readonly<RecentActivi
       <span>
         {editLabel}
         {suffix}
+        {e.kind === 'track' && (
+          <>
+            {' '}
+            <TemperatureBadge trackerId={e.trackerId} value={e.value} unit={e.unit} />
+          </>
+        )}
       </span>
       <span className="muted small">
         {new Date(e.at).toLocaleDateString([], { weekday: 'short' })} {clock(e.at)}

@@ -67,14 +67,14 @@ describe('SqliteEventStore', () => {
     const db = new NodeSqlDriver()
     const store = await SqliteEventStore.open(db)
     const flags = await store.listRedFlags()
-    expect(flags).toHaveLength(11)
+    expect(flags).toHaveLength(12)
     expect(flags[0]).toMatchObject({ id: 'breathing', urgency: 'emergency' })
 
     await db.exec("UPDATE red_flag SET say = 'Updated advice' WHERE id = 'jaundice'")
     await db.exec("INSERT INTO red_flag (id, urgency, from_weeks, to_weeks, patterns, say, source, sort) VALUES ('bad', 'emergency', 0, 10, 'not-json', 'x', 'medlineFever', 99)")
     const again = await SqliteEventStore.open(db)
     const reloaded = await again.listRedFlags()
-    expect(reloaded).toHaveLength(11)
+    expect(reloaded).toHaveLength(12)
     expect(reloaded.find((f) => f.id === 'jaundice')?.say).toBe('Updated advice')
   })
 

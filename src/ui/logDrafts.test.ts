@@ -103,6 +103,7 @@ describe('logDrafts', () => {
       pumpMinutes: '15',
     }
     expect(prefilledForm(defaults, 'feed')).toMatchObject({ milk: 'formula', amount: 4, med: 'tylenol', dose: '2.5', activity: 'bath', minutes: '10' })
+    expect(prefilledForm(defaults, 'activity', 'temperature').activity).toBe('temperature')
     expect(prefilledForm(defaults, 'pump')).toMatchObject({ pumpAmount: '3.5', pumpSide: 'left', minutes: '15' })
     expect(clearedForm(form(), defaults, 'pump').minutes).toBe('15')
   })

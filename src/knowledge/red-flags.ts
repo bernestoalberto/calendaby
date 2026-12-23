@@ -23,6 +23,9 @@ function matches(patterns: readonly string[], text: string): boolean {
 /** The flag the diaper form checks a picked poop colour against (seed `redFlags-v2`). */
 export const STOOL_COLOUR_FLAG_ID = 'stool-colour'
 
+/** The flag shown after a low temperature reading is logged (seed `redFlags-v3`). */
+export const LOW_TEMPERATURE_FLAG_ID = 'low-temperature'
+
 export const DOSING_REPLY =
   'I cannot give medicine doses. The right dose depends on weight and the exact product, so ask the pediatrician or a pharmacist. Under 3 months, call the pediatrician before giving any medicine. Never give aspirin unless the doctor says so.'
 

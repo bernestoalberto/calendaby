@@ -29,7 +29,7 @@ describe('today cards table', () => {
   it('adds the cards to a phone on schema 17', async () => {
     const driver = new NodeSqlDriver()
     await SqliteEventStore.open(driver)
-    driver.db.exec("DROP TABLE today_card; DELETE FROM seed_applied WHERE id IN ('todayCards-v1', 'todayCards-v2', 'todayCards-v3', 'todayCards-v4', 'todayCards-v7', 'todayCards-v8', 'todayCards-v9', 'todayCards-v10', 'todayCards-v11'); PRAGMA user_version = 17")
+    driver.db.exec("DROP TABLE today_card; DELETE FROM seed_applied WHERE id IN ('todayCards-v1', 'todayCards-v2', 'todayCards-v3', 'todayCards-v4', 'todayCards-v7', 'todayCards-v8', 'todayCards-v9', 'todayCards-v10', 'todayCards-v11', 'todayCards-v12'); PRAGMA user_version = 17")
     const store = await SqliteEventStore.open(driver)
     expect(store.todayCards().map((c) => c.id)).toEqual(EXPECTED_ORDER)
   })
@@ -106,6 +106,19 @@ describe('today cards table', () => {
     await SqliteEventStore.open(hidden)
     hidden.db.exec("DELETE FROM seed_applied WHERE id = 'todayCards-v11'; UPDATE today_card SET enabled = 0 WHERE id IN ('sleep', 'nap')")
     expect((await SqliteEventStore.open(hidden)).todayCards().find((c) => c.id === 'sleep')?.enabled).toBe(false)
+  })
+
+  it('todayCards-v12 makes Pinned trackers full width and leaves the choice and order alone', async () => {
+    const driver = new NodeSqlDriver()
+    const fresh = await SqliteEventStore.open(driver)
+    expect(fresh.todayCards().find((c) => c.id === 'trackers')?.size).toBe('full')
+    await fresh.setSetting('todayOrder', JSON.stringify(SAVED_ORDER))
+    for (const enabled of [true, false]) {
+      driver.db.exec(`DELETE FROM seed_applied WHERE id = 'todayCards-v12'; UPDATE today_card SET size = 'half', sort = 12, enabled = ${Number(enabled)} WHERE id = 'trackers'`)
+      const store = await SqliteEventStore.open(driver)
+      expect(store.todayCards().find((c) => c.id === 'trackers')).toMatchObject({ size: 'full', sort: 12, enabled })
+      expect(JSON.parse(store.setting('todayOrder') ?? '[]')).toEqual(SAVED_ORDER)
+    }
   })
 
   it('splits features and drops empty parts', () => {

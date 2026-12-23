@@ -10,7 +10,7 @@ import { DEFAULT_MILESTONES } from '../knowledge/milestones'
 import { CHECKUPS } from '../knowledge/checkups'
 import type { Checkup } from '../knowledge/checkups.model'
 import { DEFAULT_STOP_WORDS } from '../agents/offlineKnowledge.seed'
-import { DEFAULT_RED_FLAGS, STOOL_COLOUR_RED_FLAG } from '../knowledge/red-flags.seed'
+import { DEFAULT_RED_FLAGS, LOW_TEMPERATURE_RED_FLAG, STOOL_COLOUR_RED_FLAG } from '../knowledge/red-flags.seed'
 import type { RedFlag } from '../knowledge/red-flags.model'
 import { GUIDES } from '../knowledge/guidance'
 import type { Guide } from '../knowledge/guidance.model'
@@ -23,7 +23,8 @@ import type { TodayCardSeedRow } from './todayCards.model'
 import { DEFAULT_TODAY_CARDS, TODAY_CARDS_V7, TODAY_CARDS_V8, TODAY_CARDS_V9, TODAY_CARDS_V10 } from './todayCards.seed'
 import type { UiChoiceLabelRename, UiChoiceSeedRow } from './choices.model'
 import { DEFAULT_UI_CHOICES, UI_CHOICE_RENAMES_V1, UI_CHOICE_RENAMES_V2, UI_CHOICES_V2, UI_CHOICES_V3, UI_CHOICES_V4, UI_CHOICES_V5, UI_CHOICES_V6 } from './choices.seed'
-import { TEMPERATURE_QUICK_PICKS, TEMPERATURE_TRACKER_ID } from './temperature'
+import { DEFAULT_TEMPERATURE_LIMITS, TEMPERATURE_LIMIT_KEYS, TEMPERATURE_QUICK_PICKS, TEMPERATURE_TRACKER_ID } from './temperature'
+import type { TemperatureLimits } from './temperature.model'
 import { DEFAULT_DAY_START, DEFAULT_NIGHT_START } from './sharedSettings'
 import { COUNT_FROM_KEY, DEFAULT_COUNT_FROM } from './schedule'
 import type { SolidsConfig } from './solids.model'
@@ -68,6 +69,9 @@ const MOVE_NAP_IN_SAVED_ORDER_SQL = `UPDATE settings SET value = REPLACE(REPLACE
 const DASHBOARD_IDS_SQL = `'feed', 'diaper', 'sleep', 'nap', 'med', 'activity', 'trackers'`
 const HIDE_UNSELECTED_TRACKERS_CARD_SQL = `UPDATE today_card SET enabled = 0
   WHERE id = 'trackers' AND (SELECT COUNT(*) FROM today_card WHERE enabled = 1 AND id IN (${DASHBOARD_IDS_SQL})) > ${MAX_DASHBOARD_CARDS}`
+
+/** todayCards-v12: a full row for Pinned trackers; whether it shows and where stays as the parent left it. */
+const FULL_WIDTH_TRACKERS_CARD_SQL = `UPDATE today_card SET size = 'full' WHERE id = 'trackers'`
 
 /**
  * lockScreen-v1: how alerts appear on a locked Android phone. Sort order is strictness: show < hide < off, so a move to a
@@ -262,6 +266,19 @@ export const SEEDS: Seed[] = [
     id: 'redFlags-v2',
     since: Infinity,
     statements: [STOOL_COLOUR_RED_FLAG].map(insertRedFlagSql),
+  },
+  {
+    id: 'redFlags-v3',
+    since: Infinity,
+    statements: [LOW_TEMPERATURE_RED_FLAG].map(insertRedFlagSql),
+  },
+  // Where a reading turns low or warm; per-phone settings, never shared_setting. The fever line is fixed in code.
+  {
+    id: 'temperatureBands-v1',
+    since: Infinity,
+    statements: Object.entries(TEMPERATURE_LIMIT_KEYS).map(
+      ([field, key]) => `${INSERT_SETTING_SQL} (${sqlText(key)}, ${sqlText(String(DEFAULT_TEMPERATURE_LIMITS[field as keyof TemperatureLimits]))})`,
+    ),
   },
   // lists-v1 ran before the poop lists existed. Old diaper tags stay: a seed cannot tell a seeded tag from one a parent typed.
   {
@@ -688,5 +705,17 @@ export const SEEDS: Seed[] = [
     statements: [
       `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('wider-health-search', 'Find more health appointments', 'Once Gmail is connected, turn on Wider health search on the Visits screen to also find therapy, pharmacy, dental and other health appointments, for your baby or a caregiver. It is off until you turn it on.', 'calendar', 'health-filter', 'Bottom bar > Visits > Wider health search', 200)`,
     ],
+  },
+  {
+    id: 'whatsNew-v15',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('temperature-colors', 'Temperature colors', 'Temperature readings now show a color and a word: Low, Normal, Close to fever or Fever. You see them in Activity, the Timeline and Log.', 'activity', '', 'Activity > Temperature', 210)`,
+    ],
+  },
+  {
+    id: 'todayCards-v12',
+    since: Infinity,
+    statements: [FULL_WIDTH_TRACKERS_CARD_SQL],
   },
 ]

@@ -46,8 +46,8 @@ export const holdsAmount = (form: LogForm): boolean =>
   form.amount !== null || form.pumpAmount.trim() !== '' || Object.values(form.growth).some((v) => v.trim() !== '')
 
 /** Pre-fills repeating choices and typical amounts from the baby's recent log. */
-export const prefilledForm = (defaults: LogDefaults, tab: LogTab): LogForm => ({
-  ...emptyForm(defaults.med, defaults.activity),
+export const prefilledForm = (defaults: LogDefaults, tab: LogTab, activity = defaults.activity): LogForm => ({
+  ...emptyForm(defaults.med, activity),
   milk: defaults.milk,
   amount: defaults.amount,
   dose: defaults.dose,

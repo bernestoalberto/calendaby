@@ -124,6 +124,8 @@ export interface TodayProps {
   onCancelTrackerTimer?: (trackerId: string) => void
   events?: readonly BabyEvent[]
   onOpenActivity?: () => void
+  /** Opens the Log form with this tracker chosen. */
+  onLogReading?: (trackerId: string) => void
 }
 
 export type SayItProps = Pick<TodayProps, 'text' | 'onText' | 'onSubmitText' | 'onAssistantText' | 'speech'>
@@ -153,8 +155,15 @@ export type TotalsCardProps = Pick<
 export type ComingUpProps = Pick<TodayProps, 'on' | 'baby' | 'now' | 'schedule' | 'outlook' | 'checkup' | 'onAsk' | 'onSharePlan'>
 export type TrackersCardProps = Pick<
   TodayProps,
-  'now' | 'schedule' | 'trackers' | 'trackerTimers' | 'activeChildId' | 'onStartTrackerTimer' | 'onStopTrackerTimer' | 'onCancelTrackerTimer' | 'events' | 'onQuickLog' | 'onOpenActivity'
+  'now' | 'schedule' | 'trackers' | 'trackerTimers' | 'activeChildId' | 'onStartTrackerTimer' | 'onStopTrackerTimer' | 'onCancelTrackerTimer' | 'events' | 'onQuickLog' | 'onOpenActivity' | 'onLogReading'
 >
+export type TemperatureRowProps = Pick<TrackersCardProps, 'events' | 'now' | 'onLogReading'> & { t: TrackerDef }
+/** One pinned tracker and the card it sits on; `elapsed` is how much of the day has passed, 0 to 1. */
+export interface PinnedRowProps {
+  t: TrackerDef
+  card: TrackersCardProps
+  elapsed: number
+}
 export type HandoffCardProps = Pick<TodayProps, 'on' | 'brief' | 'onShareHandoff' | 'onAsk'>
 
 /** The colour of a card's logo; each is a `.round-icon` class. */

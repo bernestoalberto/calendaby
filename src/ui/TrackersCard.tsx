@@ -2,6 +2,7 @@ import { MEASURE } from '../domain/trackerSync.model'
 import { trackerDays } from '../domain/activity'
 import type { DraftEvent } from '../domain/events'
 import { dayFraction, metricClass, progressTone } from '../domain/metricTone'
+import { TEMPERATURE_TRACKER_ID } from '../domain/temperature'
 import { quickChips, trackerDraft } from '../domain/trackerQuickDraft'
 import { trackerTodayText } from '../domain/trackerSummary'
 import type { TrackerDef } from '../domain/trackerStore.model'
@@ -9,7 +10,8 @@ import { formatTimerClock, trackerElapsedMs, trackerTimerKey } from '../domain/t
 import { Badge } from './controls'
 import { FaceIcon } from './icons'
 import { useSection } from './themeContext'
-import type { TrackersCardProps } from './today.model'
+import { TemperatureBadge } from './TemperatureBadge'
+import type { PinnedRowProps, TemperatureRowProps, TrackersCardProps } from './today.model'
 import { TodayCard } from './TodayCard'
 
 const quickDraft = (t: TrackerDef, value: number): DraftEvent => trackerDraft(t, value, Date.now())
@@ -44,6 +46,28 @@ export function TimerControls({
         </button>
       )}
     </>
+  )
+}
+
+/** Temperature on Today: the latest reading with its band, and one button to the Log form, which has the quick picks. */
+function TemperatureRow({ t, events, now, onLogReading }: Readonly<TemperatureRowProps>) {
+  const day = trackerDays(events ?? [], t, 1, now)[0]
+  const hasReading = day !== undefined && day.count > 0
+  return (
+    <div className="pinned-tracker">
+      <div className="pinned-tracker-head">
+        <span className="pinned-tracker-name">{t.label}</span>
+        <span className="pinned-tracker-reading">
+          <span className={hasReading ? 'pinned-tracker-val' : 'pinned-tracker-val muted'}>{trackerTodayText(t, events, now)}</span>
+          {hasReading && <TemperatureBadge trackerId={t.id} value={day.value} unit={day.unit} />}
+        </span>
+      </div>
+      {onLogReading && (
+        <button type="button" className="pill quiet wide" aria-label={`+ Log reading for ${t.label}`} onClick={() => onLogReading(t.id)}>
+          + Log reading
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -118,19 +142,27 @@ function PinnedTrackerRow({
   )
 }
 
-export function TrackersCard({
-  now,
-  schedule,
-  trackers,
-  trackerTimers = {},
-  activeChildId = 'default',
-  onStartTrackerTimer,
-  onStopTrackerTimer,
-  onCancelTrackerTimer,
-  events,
-  onQuickLog,
-  onOpenActivity,
-}: Readonly<TrackersCardProps>) {
+/** Temperature has a row of its own; every other tracker gets its timer and quick picks. */
+function PinnedRow({ t, card, elapsed }: Readonly<PinnedRowProps>) {
+  const { now, events, trackerTimers = {}, activeChildId = 'default', onStartTrackerTimer, onStopTrackerTimer, onCancelTrackerTimer } = card
+  if (t.id === TEMPERATURE_TRACKER_ID) return <TemperatureRow t={t} events={events} now={now} onLogReading={card.onLogReading} />
+  return (
+    <PinnedTrackerRow
+      t={t}
+      events={events}
+      now={now}
+      elapsed={elapsed}
+      timerMs={trackerElapsedMs(trackerTimers, trackerTimerKey(activeChildId, t.id), now)}
+      onStart={onStartTrackerTimer ? () => onStartTrackerTimer(t.id) : undefined}
+      onStop={onStopTrackerTimer ? () => onStopTrackerTimer(t) : undefined}
+      onCancel={onCancelTrackerTimer ? () => onCancelTrackerTimer(t.id) : undefined}
+      onQuickLog={card.onQuickLog}
+    />
+  )
+}
+
+export function TrackersCard(card: Readonly<TrackersCardProps>) {
+  const { now, schedule, trackers, onOpenActivity } = card
   const sec = useSection('last')
   const pinned = (trackers ?? []).filter((t) => t.state === 'active' && t.pinned)
   const elapsed = dayFraction(now, schedule)
@@ -149,18 +181,7 @@ export function TrackersCard({
       ) : (
         <div className="stack-sm">
           {pinned.map((t) => (
-            <PinnedTrackerRow
-              key={t.id}
-              t={t}
-              events={events}
-              now={now}
-              elapsed={elapsed}
-              timerMs={trackerElapsedMs(trackerTimers, trackerTimerKey(activeChildId, t.id), now)}
-              onStart={onStartTrackerTimer ? () => onStartTrackerTimer(t.id) : undefined}
-              onStop={onStopTrackerTimer ? () => onStopTrackerTimer(t) : undefined}
-              onCancel={onCancelTrackerTimer ? () => onCancelTrackerTimer(t.id) : undefined}
-              onQuickLog={onQuickLog}
-            />
+            <PinnedRow key={t.id} t={t} card={card} elapsed={elapsed} />
           ))}
         </div>
       )}

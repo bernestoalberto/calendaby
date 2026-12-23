@@ -45,6 +45,29 @@ describe('co-parent duplicate detection', () => {
     expect(findDuplicate(existing, { kind: 'feed', at: 1_200_000, method: 'bottle', amountMl: 90 }, 120_000)).toBeUndefined()
   })
 
+  describe('number readings', () => {
+    const reading = (id: string, loggedBy: string, value: number, unit?: string): BabyEvent => ({
+      id, kind: 'track', at: 1_000_000, loggedBy, trackerId: 'temperature', label: 'Temperature', measure: 'number', value, unit,
+    })
+    const draft = (value: number, unit?: string) => ({ kind: 'track', at: 1_005_000, trackerId: 'temperature', label: 'Temperature', measure: 'number', value, unit }) as const
+
+    it('refuses only the same value in the same unit', () => {
+      const existing = [reading('n1', 'Dad', 100.4, '°F')]
+      expect(findDuplicate(existing, draft(100.4, '°F'), 120_000)?.id).toBe('n1')
+      expect(findDuplicate(existing, draft(98.6, '°F'), 120_000)).toBeUndefined()
+      expect(findDuplicate(existing, draft(100.4, '°C'), 120_000)).toBeUndefined()
+    })
+
+    it('reads a missing unit and an empty one as the same', () => {
+      expect(findDuplicate([reading('n1', 'Dad', 5)], draft(5, ''), 120_000)?.id).toBe('n1')
+    })
+
+    it('flags co-parents only for the same reading', () => {
+      expect(findCoParentDuplicates([reading('n1', 'Dad', 100.4, '°F'), reading('n2', 'Mom', 100.4, '°F')], 120_000)).toHaveLength(1)
+      expect(findCoParentDuplicates([reading('n1', 'Dad', 100.4, '°F'), reading('n2', 'Mom', 98.6, '°F')], 120_000)).toEqual([])
+    })
+  })
+
   it('never refuses two quick count track entries as duplicates, while still checking done/number', () => {
     const existing: BabyEvent[] = [
       { id: 't1', kind: 'track', at: 1_000_000, loggedBy: 'Dad', trackerId: 'books', label: 'Books', measure: 'count', value: 1 },

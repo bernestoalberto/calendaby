@@ -29,6 +29,10 @@ import { BottleIcon, BreastIcon, ClockIcon, DiaperIcon, FaceIcon, MinusIcon, Pau
 import { clock } from './kinds'
 import { BREAST_TABS, sleepRangeOk, type LogForm, type LogTab } from './logDrafts'
 import { MeasureFields } from './MeasureFields'
+import { plausibleReading } from '../domain/temperature'
+import type { PresetValuesProps } from './logCards.model'
+import { TemperatureBadge } from './TemperatureBadge'
+import { tintProps, useTemperatureTint } from './temperatureLimitsContext'
 import { duration, OZ, stopwatch, type Unit } from './time'
 import { WhenField } from './WhenField'
 
@@ -541,12 +545,19 @@ const MEASURE_CHOICES: { value: MeasureType; label: string }[] = [
   { value: 'done', label: 'Done' },
 ]
 
-function PresetValues({ values, current, unitSuffix, onPick }: Readonly<{ values: readonly number[]; current: string; unitSuffix: string; onPick: (v: string) => void }>) {
+function PresetValues({ values, current, unitSuffix, onPick, tracker }: Readonly<PresetValuesProps>) {
+  const temperatureTint = useTemperatureTint()
   if (values.length === 0) return null
   return (
-    <div className="presets">
+    <div className={tracker?.unit ? 'presets with-unit' : 'presets'}>
       {values.map((v) => (
-        <button key={v} type="button" aria-pressed={current === String(v)} onClick={() => onPick(String(v))}>
+        <button
+          key={v}
+          type="button"
+          aria-pressed={current === String(v)}
+          onClick={() => onPick(String(v))}
+          {...tintProps(temperatureTint({ trackerId: tracker?.id, value: v, unit: tracker?.unit }), `${v}${unitSuffix}`)}
+        >
           {v}
           {unitSuffix}
         </button>
@@ -561,7 +572,7 @@ function MeasureInputs({
   form,
   set,
 }: Readonly<{
-  selected: Pick<TrackerDef, 'measure' | 'unit' | 'quick'> | undefined
+  selected: Pick<TrackerDef, 'id' | 'measure' | 'unit' | 'quick'> | undefined
   measure: 'count' | 'number'
   form: LogForm
   set: (patch: Partial<LogForm>) => void
@@ -570,12 +581,16 @@ function MeasureInputs({
   const fallbackPresets = isCount ? [1, 2, 3, 5] : []
   const presets = selected && selected.quick.length > 0 ? selected.quick : fallbackPresets
   const unit = selected?.unit ?? ''
+  const reading = plausibleReading(form.trackValue)
   const baseLabel = isCount ? 'Count' : 'Value'
   const label = unit ? `${baseLabel} (${unit})` : baseLabel
   return (
     <>
-      <PresetValues values={presets} current={form.trackValue} unitSuffix={unit ? ` ${unit}` : ''} onPick={(trackValue) => set({ trackValue })} />
-      <TextField label={label} inputMode={isCount ? 'numeric' : 'decimal'} value={form.trackValue} onChange={(trackValue) => set({ trackValue })} placeholder={isCount ? '1' : '0'} />
+      <PresetValues values={presets} current={form.trackValue} unitSuffix={unit ? ` ${unit}` : ''} onPick={(trackValue) => set({ trackValue })} tracker={selected} />
+      <div className="field-with-badge">
+        <TextField label={label} inputMode={isCount ? 'numeric' : 'decimal'} value={form.trackValue} onChange={(trackValue) => set({ trackValue })} placeholder={isCount ? '1' : '0'} />
+        {reading !== undefined && <TemperatureBadge trackerId={selected?.id} value={reading} unit={unit} />}
+      </div>
     </>
   )
 }
@@ -586,7 +601,7 @@ function ActivityInputs({
   form,
   set,
 }: Readonly<{
-  selected: Pick<TrackerDef, 'measure' | 'unit' | 'quick'> | undefined
+  selected: Pick<TrackerDef, 'id' | 'measure' | 'unit' | 'quick'> | undefined
   durations: readonly number[]
   form: LogForm
   set: (patch: Partial<LogForm>) => void

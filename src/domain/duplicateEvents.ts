@@ -3,7 +3,7 @@ import type { BabyEvent, DraftEvent } from './events.js'
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
-/** What is being recorded within a kind (phase, activity, milestone, dose). Empty where the kind alone says it. */
+/** What is being recorded within a kind (phase, activity, milestone, dose, reading). Empty where the kind alone says it. */
 function subjectOf(e: DraftEvent | BabyEvent): string {
   switch (e.kind) {
     case 'sleep':
@@ -15,7 +15,8 @@ function subjectOf(e: DraftEvent | BabyEvent): string {
     case 'vaccine':
       return JSON.stringify([e.vaccineId, e.dose])
     case 'track':
-      return e.trackerId
+      // A second reading with another value is a new measurement, not the same one logged twice.
+      return e.measure === 'number' ? JSON.stringify([e.trackerId, e.value, e.unit ?? '']) : e.trackerId
     default:
       return ''
   }

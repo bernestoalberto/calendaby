@@ -54,6 +54,15 @@
   --on-day-5: #ffffff;
   --day-6: #4a4f9e;
   --on-day-6: #ffffff;
+  /* Temperature bands: low, normal, close to fever, fever. A word always goes with them; a picked accent never repaints them. */
+  --temp-low: #d6e6ff;
+  --on-temp-low: #0b2d52;
+  --temp-normal: #d3f2d0;
+  --on-temp-normal: #0f3a14;
+  --temp-warm: #ffe9a8;
+  --on-temp-warm: #4a3500;
+  --temp-fever: #ffd9d5;
+  --on-temp-fever: #7a0c0c;
   --shadow: 0 8px 24px -4px rgb(124 82 204 / 0.06), 0 2px 6px -1px rgb(35 31 32 / 0.03);
   --shadow-up: 0 12px 32px -4px rgb(124 82 204 / 0.16);
   --nap-gradient: linear-gradient(135deg, #f9f1fa 0%, #fbf8fd 50%, #f2faf3 100%);
@@ -129,6 +138,14 @@
     --on-day-5: #1b1020;
     --day-6: #bcc2ff;
     --on-day-6: #1b1020;
+    --temp-low: #1f3f66;
+    --on-temp-low: #d8eafd;
+    --temp-normal: #23482b;
+    --on-temp-normal: #d3f4cf;
+    --temp-warm: #5a4500;
+    --on-temp-warm: #ffe9a8;
+    --temp-fever: #73201d;
+    --on-temp-fever: #ffe0dc;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
     --shadow-up: 0 12px 32px -4px rgb(0 0 0 / 0.5);
     --nap-gradient: linear-gradient(135deg, #2b2238 0%, #241f2b 50%, #1f2b22 100%);
@@ -191,6 +208,14 @@
   --on-day-5: #1b1020;
   --day-6: #bcc2ff;
   --on-day-6: #1b1020;
+  --temp-low: #1f3f66;
+  --on-temp-low: #d8eafd;
+  --temp-normal: #23482b;
+  --on-temp-normal: #d3f4cf;
+  --temp-warm: #5a4500;
+  --on-temp-warm: #ffe9a8;
+  --temp-fever: #73201d;
+  --on-temp-fever: #ffe0dc;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-up: 0 12px 32px -4px rgb(0 0 0 / 0.5);
   --nap-gradient: linear-gradient(135deg, #2b2238 0%, #241f2b 50%, #1f2b22 100%);
@@ -231,6 +256,24 @@
 [data-weekday='6'] {
   --day: var(--day-6);
   --on-day: var(--on-day-6);
+}
+
+/* A temperature badge or quick pick carries data-temp-band; these pick its colour pair. */
+[data-temp-band='low'] {
+  --band: var(--temp-low);
+  --on-band: var(--on-temp-low);
+}
+[data-temp-band='normal'] {
+  --band: var(--temp-normal);
+  --on-band: var(--on-temp-normal);
+}
+[data-temp-band='warm'] {
+  --band: var(--temp-warm);
+  --on-band: var(--on-temp-warm);
+}
+[data-temp-band='fever'] {
+  --band: var(--temp-fever);
+  --on-band: var(--on-temp-fever);
 }
 
 /* A picked colour (page-wide on <html>, or per section) drives every purple surface from one --accent.

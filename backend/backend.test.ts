@@ -36,7 +36,7 @@ describe('backend', () => {
   it('seeds and lists red flags from the backend database', () => {
     const db = openDb(':memory:')
     const flags = db.listRedFlags()
-    expect(flags).toHaveLength(11)
+    expect(flags).toHaveLength(12)
     expect(flags[0]).toMatchObject({ id: 'breathing', urgency: 'emergency' })
   })
 })

@@ -52,6 +52,8 @@ interface Props {
   onCreateTracker?: (input: NewTrackerInput) => Promise<TrackerDef | undefined>
   onAddVaccineType: (label: string) => Promise<VaccineType | undefined>
   tab: LogTab
+  /** The tracker the form opens on, when a Today card asked for one. */
+  startTracker?: string
   onTab: (t: LogTab) => void
   onUnit: (u: Unit) => void
   asleep: boolean
@@ -103,7 +105,7 @@ function useLogEntry(p: Readonly<Props>) {
       }),
     [p.events, unit, p.lists.meds, p.activityTypes],
   )
-  const [form, setForm] = useState(() => prefilledForm(defaults, p.tab))
+  const [form, setForm] = useState(() => prefilledForm(defaults, p.tab, p.startTracker))
   const [chosen, setChosen] = useState(UNTOUCHED)
   // Remounts the time fields after a save, so none stays on "Another day".
   const [round, setRound] = useState(0)

@@ -71,7 +71,7 @@ import type { LogTimerKind } from './domain/logTimers.model'
 import { activeCourseViews, addCourses, COURSE_SETTING, courseDoseDraft, parseCourses } from './domain/medCourse'
 import type { MedCourse, MedCourseInput } from './domain/medCourse.model'
 import { randomId } from './domain/randomId'
-import { feverNote } from './domain/temperature'
+import { feverNote, parseTemperatureLimits } from './domain/temperature'
 import { LOG_TIMERS_SETTING, logTimerKey, parseLogTimers } from './domain/logTimers'
 import { diaperForecast, feedForecast, sleepForecast } from './domain/predictions'
 import { parseSchedule } from './domain/schedule'
@@ -132,6 +132,7 @@ import { applyTheme, ThemeContext } from './ui/themeContext'
 import { ChoicesContext, storeChoicesReader } from './ui/choicesContext'
 import { NotePhotoContext } from './ui/notePhotoContext'
 import { FeedMaxContext } from './ui/feedMaxContext'
+import { TemperatureLimitsContext } from './ui/temperatureLimitsContext'
 import { babyAge, localDay, type Unit } from './ui/time'
 import { useSync } from './ui/useSync'
 import { useWidgetPrompt } from './ui/useWidgetPrompt'
@@ -531,6 +532,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const { forecast, napDropped } = useMemo(() => napOutlook(childEvents, now, schedule), [childEvents, now, schedule])
   const weeks = weeksOld(curBirth, now)
   const timing = useMemo(() => parseTimingConfig((key) => store.setting(key)), [store])
+  const temperatureLimits = useMemo(() => parseTemperatureLimits((key) => store.setting(key)), [store])
   const lastVaccine = useMemo(() => childEvents.findLast((e): e is Extract<BabyEvent, { kind: 'vaccine' }> => e.kind === 'vaccine'), [childEvents])
   const checkup = weeks === undefined ? undefined : nextCheckups(weeks, 'us', 1, checkupSchedule)[0]
   const view = outlook(childEvents, normFor(ageNorms, weeks), weeks, now, schedule, timing)
@@ -785,6 +787,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [pickedLogTab, setLogTab] = useState<LogTab | null>(null)
   const logTab = pickedLogTab ?? startingLogTab(childEvents, feedingVisible, timersNow)
   if (tab === 'log' && pickedLogTab === null) setLogTab(logTab)
+  /** The tracker a Today card opened Log for; forgotten on leaving Log, so the next visit starts as usual. */
+  const [logTracker, setLogTracker] = useState<string>()
+  if (tab !== 'log' && logTracker !== undefined) setLogTracker(undefined)
   /** `on`, except that a method with an unsaved stopwatch stays on the Log screen. */
   const onLogScreen = (id: string) => (id === 'nursing' || id === 'pumping' ? feedingVisible[id] : on(id))
 
@@ -907,7 +912,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     // A feed given in the day ends the sleep in progress; the toast names the wake-up and Undo takes both back.
     const wake = wakeForFeed({ drafts, asleepSince: asleep ? current?.start : undefined, now: nowMs(), schedule })
     const { added, problems } = await logAll([...drafts, ...wake])
-    const fever = drafts.map((d) => feverNote(d, weeks, redFlags)).find(Boolean)
+    const fever = drafts.map((d) => feverNote(d, weeks, redFlags, temperatureLimits)).find(Boolean)
     setToast(
       added.length
         ? {
@@ -947,7 +952,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       setCourseRequest(started)
       setCourseSentence(drafts.length + unsure.length === 0 ? text : '')
     }
-    const fever = drafts.map((d) => feverNote(d, weeks, redFlags)).find(Boolean)
+    const fever = drafts.map((d) => feverNote(d, weeks, redFlags, temperatureLimits)).find(Boolean)
     // A sentence that only starts a course is answered by its confirm sheet.
     if (!started || drafts.length + unsure.length > 0) {
       setToast({ text: [logOutcome(added, problems, unsure), fever?.say].filter(Boolean).join('. '), undo: added.length ? added : undefined })
@@ -1448,6 +1453,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setTab('log')
   }
 
+  function openTrackerLog(trackerId: string) {
+    openLog('activity')
+    setLogTracker(trackerId)
+  }
+
   function handleWidgetAction(action: WidgetAction) {
     setEditing(null)
     setSheet(null)
@@ -1502,6 +1512,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     <ChoicesContext value={choicesReader}>
     <NotePhotoContext value={notePhotos}>
     <FeedMaxContext value={feedMax}>
+    <TemperatureLimitsContext value={temperatureLimits}>
     <div className="app">
       <a className="skip-link" href="#main">
         Skip to main content
@@ -1583,6 +1594,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             events={childEvents}
             tummyGoalMin={curTummyGoal}
             onOpenActivity={() => setTab('activity')}
+            onLogReading={openTrackerLog}
             bottleAmounts={feedChipAmounts(feedChips, unit, unit === 'ml' ? lists.amountsMl : lists.amountsOz, feedMax)}
             feedMilk={feedChips.milk}
             feedMilkButton={feedChips.showMilkButton}
@@ -1633,6 +1645,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         }}
             onAddVaccineType={addVaccineType}
             tab={allowedLogTab(logTab, feedingVisible)}
+            startTracker={logTracker}
             onTab={setLogTab}
             onUnit={changeUnit}
             asleep={asleep}
@@ -1898,6 +1911,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         onShareYearReview={(body) => void share(`${curBaby}'s Year in Review`, body)}
       />
     </div>
+    </TemperatureLimitsContext>
     </FeedMaxContext>
     </NotePhotoContext>
     </ChoicesContext>

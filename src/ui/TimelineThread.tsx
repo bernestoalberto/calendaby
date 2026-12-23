@@ -6,6 +6,7 @@ import { formatMinutes } from '../domain/summary'
 import { Badge } from './controls'
 import { BottleIcon, BreastIcon, ClockIcon, DiaperIcon, FaceIcon, MoonIcon, NoteIcon, PencilIcon, PillIcon, PumpIcon, RulerIcon, SparkIcon, SunIcon, TrashIcon } from './icons'
 import { clock, eventDetail, eventHeading } from './kinds'
+import { TemperatureBadge } from './TemperatureBadge'
 import { duration } from './time'
 import { trackerDotStyle } from './trackerDot'
 import type { BreastSplitProps, EventItemProps, RowButtonProps, SleepItemProps, ThreadContext, ThreadProps, WakeChipProps } from './timelineItems.model'
@@ -97,7 +98,17 @@ function EventItem({ event: e, ctx }: Readonly<EventItemProps>) {
           <h4>{heading}</h4>
           <time>{clock(e.at)}</time>
         </div>
-        {!isNote && <p>{eventDetail(e, ctx.unit)}</p>}
+        {!isNote && (
+          <p>
+            {eventDetail(e, ctx.unit)}
+            {e.kind === 'track' && (
+              <>
+                {' '}
+                <TemperatureBadge trackerId={e.trackerId} value={e.value} unit={e.unit} />
+              </>
+            )}
+          </p>
+        )}
         {problem && <p className="warning">{problem.message}</p>}
         <BreastSplit event={e} />
         {e.note && <p className={isNote ? '' : 'event-note'}>{e.note}</p>}

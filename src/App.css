@@ -345,6 +345,29 @@ main {
   color: var(--on-sage);
 }
 
+:is(.badge, .chip, .presets button)[data-temp-band] {
+  background: var(--band);
+  color: var(--on-band);
+}
+
+/* The picked reading keeps its band colour; the ring is what tells it from the others. */
+.presets button[data-temp-band][aria-pressed='true'] {
+  background: var(--band);
+  color: var(--on-band);
+  box-shadow: inset 0 0 0 3px var(--on-band);
+}
+
+/* Forced colors drop the fill, so a border keeps the badge and buttons visible; the picked one is thicker. */
+@media (forced-colors: active) {
+  :is(.badge, .chip, .presets button)[data-temp-band] {
+    border: 1px solid CanvasText;
+  }
+
+  .presets button[data-temp-band][aria-pressed='true'] {
+    border: 3px solid Highlight;
+  }
+}
+
 .round-icon {
   display: grid;
   place-items: center;
@@ -1124,6 +1147,26 @@ button.card-logo {
   font-variant-numeric: tabular-nums;
 }
 
+.pinned-tracker-reading {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+
+.pinned-tracker .pill {
+  margin-top: 8px;
+}
+
+/* The badge reads as part of the value above it, not as a row of its own. */
+.field-with-badge {
+  display: grid;
+  gap: 6px;
+}
+
+.field-with-badge .badge {
+  justify-self: start;
+}
+
 .pinned-tracker .quick-inline {
   margin-top: 4px;
 }
@@ -1157,7 +1200,8 @@ button.card-logo {
   color: inherit;
 }
 
-.card.last:not(.med) :is(.round-icon, .badge) {
+/* A temperature badge keeps its band colour here; :where() adds no specificity for the other badges. */
+.card.last:not(.med) :is(.round-icon, .badge:where(:not([data-temp-band]))) {
   background: var(--surface);
   color: var(--text);
 }
@@ -1454,6 +1498,19 @@ fieldset.chips {
 
 fieldset.presets {
   margin-block: 12px 0;
+}
+
+/* Values with a unit are wider than a fifth of a small phone, so they wrap as whole buttons. */
+.presets.with-unit {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.presets.with-unit button {
+  flex: 1 0 auto;
+  max-width: 100%;
+  padding-inline: 12px;
+  white-space: nowrap;
 }
 
 /* Time choices wrap rather than share five columns, and are tall enough for a thumb. */
