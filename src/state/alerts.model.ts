@@ -59,7 +59,10 @@ export type AlertSyncPlan = {
 }
 
 /** What the alert sync hook needs from App; the switch, permission, reminder list and load flag come from the app state. */
-export type AlertSyncSources = Omit<ScheduledAlertsInput, 'reminders' | 'notifAccess' | 'reminderList' | 'at'>
+export type AlertSyncSources = Omit<ScheduledAlertsInput, 'reminders' | 'notifAccess' | 'reminderList' | 'at'> & {
+  /** True once the current account's saved appointments were read; before that a sync would cancel its visit alerts. */
+  readonly visitsRead: boolean
+}
 
 /** Inputs for the startup load that ends with `markAlertSettingsLoaded`. */
 export type AlertSettingsLoad = {
@@ -85,4 +88,6 @@ export type SyncAlerts = (active: boolean, alerts: NapAlert[], keep: readonly nu
 export interface StoredAppointments {
   list: Appointment[]
   saved: boolean
+  /** The saved list belongs to another account, so this phone may still hold that account's visit alerts. */
+  otherOwner?: boolean
 }

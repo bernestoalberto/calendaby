@@ -21,6 +21,10 @@ const PRIVATE_DAY_BEFORE_TITLE = 'Appointment tomorrow'
 const PRIVATE_SOON_TITLE = 'Appointment in 2 hours'
 const PRIVATE_LEAVE_TITLE = 'Time to leave for an appointment'
 
+/** True for every visit alert, from this or an older version. */
+export const isVisitAlertId = (id: number): boolean =>
+  (id >= APPT_HASH_BASE && id < APPT_HASH_BASE + APPT_HASH_SLOTS * 3) || (id >= APPT_ID_BASE && id < APPT_ID_BASE + APPT_ID_COUNT)
+
 /** Deterministic positive notification id for one appointment and slot (0 = day before, 1 = 2h before, 2 = leave). */
 export function appointmentAlertId(appointmentId: string, slot: 0 | 1 | 2): number {
   let hash = 2_166_136_261

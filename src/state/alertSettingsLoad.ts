@@ -1,4 +1,5 @@
-import { Appointment as AppointmentSchema } from '../domain/appointments'
+import { z } from 'zod'
+import { Appointment as AppointmentSchema, type Appointment } from '../domain/appointments'
 import type { Reminder } from '../domain/reminders.model'
 import type { AlertSettingsLoad, StoredAppointments } from './alerts.model'
 
@@ -9,6 +10,7 @@ const READ_RETRY_MS = 2_000
 const SOFT_READ_FAILED_LOG = 'Could not read alert setting'
 const REMINDERS_READ_FAILED_LOG = 'Could not read reminders'
 const APPOINTMENTS_CACHE_UNUSABLE_LOG = 'Saved appointments could not be used; they will be fetched again'
+const ownedListSchema = z.object({ owner: z.string(), list: z.unknown() })
 const NO_STORED_APPOINTMENTS: StoredAppointments = { list: [], saved: false }
 /** Marks a failed read; `undefined` is a valid result of a required read, so it cannot be the marker. */
 const READ_FAILED = Symbol('read failed')
@@ -70,20 +72,40 @@ export async function loadAlertSettings(load: AlertSettingsLoad): Promise<void> 
   load.state.markAlertSettingsLoaded()
 }
 
-/**
- * The saved appointments cache. A value that is not JSON or not a list of appointments would fail on every start, so it is
- * logged and read as empty (the list is fetched again) instead of blocking every alert sync.
- */
-export function readStoredAppointments(value: string | undefined): StoredAppointments {
-  if (!value) return NO_STORED_APPOINTMENTS
-  try {
-    const parsed = AppointmentSchema.array().safeParse(JSON.parse(value))
-    if (parsed.success) return { list: parsed.data, saved: true }
-    console.warn(APPOINTMENTS_CACHE_UNUSABLE_LOG, parsed.error)
-  } catch (err: unknown) {
-    console.warn(APPOINTMENTS_CACHE_UNUSABLE_LOG, err)
-  }
+/** The saved appointments with the account they belong to, as read back by readStoredAppointments. */
+export function serializeAppointments(owner: string, list: readonly Appointment[]): string {
+  return JSON.stringify({ owner, list })
+}
+
+/** Logged without the value or the parse error, which can quote it: the list is private. */
+function unusableAppointments(): StoredAppointments {
+  console.warn(APPOINTMENTS_CACHE_UNUSABLE_LOG)
   return NO_STORED_APPOINTMENTS
+}
+
+function parseJson(value: string): unknown {
+  try {
+    return JSON.parse(value)
+  } catch {
+    // undefined is never valid JSON, so the caller reports it as unusable.
+    return undefined
+  }
+}
+
+/**
+ * The saved appointments of the current account. Another account's list, or the old format with no owner, is expected and
+ * reads as empty. An invalid value would fail on every start, so it is logged and also read as empty (the list is fetched
+ * again) instead of blocking every alert sync.
+ */
+export function readStoredAppointments(value: string | undefined, accountId: string | undefined): StoredAppointments {
+  if (!value || !accountId) return NO_STORED_APPOINTMENTS
+  const stored = parseJson(value)
+  if (Array.isArray(stored)) return NO_STORED_APPOINTMENTS
+  const owned = ownedListSchema.safeParse(stored)
+  if (!owned.success) return unusableAppointments()
+  if (owned.data.owner !== accountId) return { ...NO_STORED_APPOINTMENTS, otherOwner: true }
+  const list = AppointmentSchema.array().safeParse(owned.data.list)
+  return list.success ? { list: list.data, saved: true } : unusableAppointments()
 }
 
 export const waitMs = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))

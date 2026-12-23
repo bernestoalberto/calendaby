@@ -10,6 +10,7 @@ const ln = vi.hoisted(() => ({
   cancel: vi.fn(),
   schedule: vi.fn(),
   getPending: vi.fn(),
+  getDeliveredNotifications: vi.fn(),
   removeAllDeliveredNotifications: vi.fn(),
   removeDeliveredNotificationsById: vi.fn(),
 }))
@@ -55,6 +56,7 @@ beforeEach(() => {
   ln.cancel.mockResolvedValue(undefined)
   ln.schedule.mockResolvedValue(undefined)
   ln.getPending.mockResolvedValue({ notifications: [] })
+  ln.getDeliveredNotifications.mockResolvedValue({ notifications: [] })
   ln.removeAllDeliveredNotifications.mockResolvedValue(undefined)
   ln.removeDeliveredNotificationsById.mockResolvedValue(undefined)
 })
@@ -89,6 +91,101 @@ describe('Android notifications follow the lock screen policy', () => {
     expect(text).not.toContain(BABY)
     expect(text).not.toContain(ALERT_TEXT)
     expect(text).toContain('You have a reminder')
+  })
+})
+
+describe('cancelVisitAlerts', () => {
+  const FIRST_VISIT = 200_000
+  const LAST_VISIT = 289_999
+  const LEGACY_VISITS = [1000, 1059]
+  const OTHERS = [101, 999, 1060, 5000, 199_999, 290_000, 300_000, 500_000]
+  const VISITS = [...LEGACY_VISITS, FIRST_VISIT, LAST_VISIT]
+  const records = (ids: number[]) => ({ notifications: ids.map((id) => ({ id })) })
+  const cancelled = () => ln.cancel.mock.calls.flatMap(([arg]) => (arg as { notifications: { id: number }[] }).notifications.map((x) => x.id))
+  const scheduledIds = () => scheduledPayloads().flatMap((p) => p.notifications.map((x) => x.id))
+
+  it('after a restart, removes pending and delivered visits by id and leaves every other alert', async () => {
+    ln.getPending.mockResolvedValue(records([...OTHERS, ...VISITS]))
+    ln.getDeliveredNotifications.mockResolvedValue(records([...OTHERS, LAST_VISIT]))
+    const { n } = await load(false)
+    await n.cancelVisitAlerts()
+    expect(cancelled()).toEqual(VISITS)
+    expect(ln.removeDeliveredNotificationsById.mock.calls).toEqual([[{ ids: [LAST_VISIT] }]])
+    expect(ln.removeAllDeliveredNotifications).not.toHaveBeenCalled()
+  })
+
+  it('runs after a sync that was already queued', async () => {
+    const pending = new Set<number>()
+    ln.schedule.mockImplementation(async (arg: SchedulePayload) => arg.notifications.forEach((x) => pending.add(x.id)))
+    ln.getPending.mockImplementation(async () => records([...pending]))
+    const { n } = await load()
+    const syncing = n.syncNapNotifications(true, [alert(1), alert(FIRST_VISIT)])
+    await Promise.all([syncing, n.cancelVisitAlerts()])
+    expect(cancelled()).toContain(FIRST_VISIT)
+    expect(cancelled().slice(-1)).toEqual([FIRST_VISIT])
+  })
+
+  it('a lock screen change afterwards does not bring the visits back', async () => {
+    const { n } = await load()
+    await n.syncNapNotifications(true, [alert(1), alert(FIRST_VISIT)])
+    await n.cancelVisitAlerts()
+    ln.schedule.mockClear()
+    mode = 'hide'
+    await n.rescheduleForLockScreen(false)
+    expect(scheduledIds()).toEqual([1])
+  })
+
+  it('the next account can schedule the same visit again, even when it asks before the cancel ran', async () => {
+    const { n } = await load()
+    await n.syncNapNotifications(true, [alert(FIRST_VISIT)])
+    ln.schedule.mockClear()
+    await Promise.all([n.cancelVisitAlerts(), n.syncNapNotifications(true, [alert(FIRST_VISIT)])])
+    expect(scheduledIds()).toEqual([FIRST_VISIT])
+    mode = 'hide'
+    await n.rescheduleForLockScreen(false)
+    expect(lastIds()).toEqual([FIRST_VISIT])
+  })
+
+  it.each([
+    ['pending', ln.getPending, () => ln.removeDeliveredNotificationsById],
+    ['delivered', ln.getDeliveredNotifications, () => ln.cancel],
+  ])('a failed read of the %s list does not block the other', async (_name, broken, other) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    ln.getPending.mockResolvedValue(records([FIRST_VISIT]))
+    ln.getDeliveredNotifications.mockResolvedValue(records([LAST_VISIT]))
+    broken.mockReset().mockRejectedValue(new Error('busy'))
+    const { n } = await load()
+    await n.cancelVisitAlerts()
+    expect(other()).toHaveBeenCalledOnce()
+    warn.mockRestore()
+  })
+
+  it('after a restart, a failed cancel is tried again by the next sync, once, and keeps the visits it schedules', async () => {
+    // Android's first sync cancels every pending alert anyway; iOS has only the retry.
+    env.platform = IOS
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    ln.getPending.mockRejectedValueOnce(new Error('busy')).mockResolvedValue(records([LAST_VISIT]))
+    const { n } = await load()
+    await n.cancelVisitAlerts()
+    expect(cancelled()).toEqual([])
+    await n.syncNapNotifications(true, [alert(FIRST_VISIT)])
+    await n.syncNapNotifications(true, [alert(FIRST_VISIT), alert(1)])
+    expect(cancelled().filter((id) => id === LAST_VISIT)).toHaveLength(1)
+    expect(cancelled()).not.toContain(FIRST_VISIT)
+    expect(scheduledIds()).toEqual([FIRST_VISIT, 1])
+    warn.mockRestore()
+  })
+
+  it('a failure is logged, not thrown, and the next sync cancels the visits', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { n } = await load()
+    await n.syncNapNotifications(true, [alert(FIRST_VISIT)])
+    ln.getPending.mockRejectedValueOnce(new Error('busy')).mockResolvedValue(records([FIRST_VISIT]))
+    await n.cancelVisitAlerts()
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
+    await n.syncNapNotifications(true, [])
+    expect(cancelled()).toContain(FIRST_VISIT)
   })
 })
 

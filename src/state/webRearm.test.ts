@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NapAlert } from '../domain/notifications.model'
-import { cancelAllNotifications, syncNapNotifications, watchWebAlerts } from '../notifications'
+import { cancelAllNotifications, cancelVisitAlerts, syncNapNotifications, watchWebAlerts } from '../notifications'
 import { WEB_REARM_INTERVAL_MS, startWebRearm } from './alerts'
 
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false, getPlatform: () => 'web' } }))
@@ -89,6 +89,14 @@ describe('web alerts are re-armed by the state layer', () => {
     await vi.advanceTimersByTimeAsync(2 * DAY_MS)
     expect(resync).not.toHaveBeenCalled()
     expect(shown).toEqual([])
+  })
+
+  it('cancelling the visit alerts leaves the other timers running', async () => {
+    const at = START + HOUR_MS
+    await syncNapNotifications(true, [alertAt(200_000, 'Checkup', at), alertAt(LATER_ID, 'Feed', at)])
+    await cancelVisitAlerts()
+    await vi.advanceTimersByTimeAsync(HOUR_MS)
+    expect(shown).toEqual(['Feed'])
   })
 
   it('stops re-arming when stopped (unmount)', async () => {

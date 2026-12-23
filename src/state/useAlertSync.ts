@@ -10,11 +10,12 @@ const ALERTS_NOT_UPDATED_TOAST = 'Alerts could not be updated. They will be trie
 
 /** Keeps the phone's scheduled alerts in step with the app; waits for the alert settings to load first. */
 export function useAlertSync(appState: AppStateStore, sources: AlertSyncSources): void {
-  const loaded = useAppSelector(appState, (s) => s.alertSettingsLoaded)
+  const settingsLoaded = useAppSelector(appState, (s) => s.alertSettingsLoaded)
   const reminders = useAppSelector(appState, (s) => s.reminders)
   const notifAccess = useAppSelector(appState, (s) => s.notifAccess)
   const reminderList = useAppSelector(appState, (s) => s.reminderList)
-  const { baby, events, appointments, schedule, on, briefingTime, nightBriefingTime, todaySummary, tonight, logGapSetting, timing, trackers, trackerTimers, courses, babyNames } = sources
+  const { baby, events, appointments, schedule, on, briefingTime, nightBriefingTime, todaySummary, tonight, logGapSetting, timing, trackers, trackerTimers, courses, babyNames, visitsRead } = sources
+  const loaded = settingsLoaded && visitsRead
   const resync = useRef<() => void>(() => undefined)
 
   useEffect(() => {

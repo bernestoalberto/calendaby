@@ -6,16 +6,14 @@ import { parseLog } from './agents/capture'
 import { mainProps } from './ui/focusMain'
 import { buildHandoff, handoffText } from './agents/handoff'
 import { routeOfflineAgent } from './agents/semanticRouter'
-import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset, requestFollowUps, toAgentTrackers } from './agents/remote'
+import { callAgent, HybridCaptureAgent, isoWithOffset, requestFollowUps, toAgentTrackers } from './agents/remote'
 import { openDriver } from './db/open'
 import { deleteMyData } from './deleteMyData'
 import { takeGoogleReturn, watchNativeGoogleOAuth } from './googleConnect'
 import type { GoogleReturn } from './googleConnect.model'
 import { exportBackupFile, parseBackupJson } from './domain/backup'
 import type { BackupImportResult } from './domain/backup.model'
-import type { Appointment } from './domain/appointments'
 import { buildAgenda, splitVisits } from './domain/calendar'
-import type { CalendarEvent } from './domain/calendar.model'
 import { dailyStats, napOutlook } from './domain/analytics'
 import {
   DEFAULT_CHILD_ID,
@@ -141,11 +139,12 @@ import { BottomNav } from './shell/BottomNav'
 import { Overlays } from './shell/Overlays'
 import { TopBar } from './shell/TopBar'
 import { useAlertSync } from './state/useAlertSync'
-import { loadAlertSettings, readStoredAppointments, waitMs } from './state/alertSettingsLoad'
+import { useVisits } from './state/useVisits'
+import { loadAlertSettings, waitMs } from './state/alertSettingsLoad'
 import { canSync, createAppStateStore } from './state/appStateStore'
 import type { AppStateStore } from './state/appState.model'
 import type { LockScreenChoiceProps } from './ui/LockScreenChoice.model'
-import { evaluateAppointmentAnnounce, evaluateInsightsAnnounce, shouldFetchInsights } from './state/backgroundGates'
+import { evaluateInsightsAnnounce, shouldFetchInsights } from './state/backgroundGates'
 import { useAppSelector } from './state/useAppState'
 import { Today } from './ui/Today'
 import { forgetPendingJoin, peekPendingJoin } from './pendingJoin'
@@ -176,8 +175,6 @@ function numberSetting(stored: string | undefined, fallback: string, min: number
 const capture = new HybridCaptureAgent()
 // Kept out of render so components stay pure.
 const nowMs = () => Date.now()
-const TWO_WEEKS = 14 * 24 * 3_600_000
-const GMAIL_CHECK_MS = 30 * 60_000
 
 /** Settings whose child profile field has another name; every other setting key is the field name itself. */
 const CHILD_FIELD_BY_SETTING: Readonly<Partial<Record<string, keyof ChildProfile>>> = { baby: 'name', babySex: 'sex' }
@@ -366,19 +363,21 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [asking, setAsking] = useState(false)
   const [online, setOnline] = useState<boolean>()
   const [now, setNow] = useState(nowMs)
-  const [appointments, setAppointments] = useState<Appointment[]>([])
-  const [calEvents, setCalEvents] = useState<CalendarEvent[]>([])
-  const [calBusy, setCalBusy] = useState(false)
-  const [calError, setCalError] = useState<string>()
-  const [googleConnected, setGoogleConnected] = useState(false)
-  const [googleEmail, setGoogleEmail] = useState<string>()
-  const [connectError, setConnectError] = useState<string>()
-  const [connecting, setConnecting] = useState(false)
-  const isGoogleConnected = Boolean(account.hasGmail || googleConnected)
-  const canUseCalendar = Boolean(account.signedIn || account.householdReady)
-  /** Appointment ids this phone has already shown, so only new email finds trigger a notification. */
-  const seenAppointments = useRef<Set<string>>(undefined)
-  const lastGmailCheck = useRef(0)
+  const canShare = Boolean(account.householdReady || account.signedIn)
+  const on = useMemo(() => featureFlags(featureRows), [featureRows])
+  /** The newest values for code that runs later (timers, listeners), which would otherwise see old ones. */
+  const latest = useRef({ reminders, notifAccess, baby })
+  const visitsTab = useVisits({
+    store,
+    appState,
+    accountId: account.accountId,
+    signedIn: canShare,
+    hasGmail: Boolean(account.hasGmail),
+    calendarOn: on('calendar'),
+    latest,
+    watchGoogle: watchNativeGoogleOAuth,
+  })
+  const { appointments, calEvents, connected: isGoogleConnected, session: visitsSession } = visitsTab
   /** The settings the whole family shares; another caregiver may have changed them. */
   const loadShared = useCallback(async () => {
     const [name, born, goal, sex, day, night, windows, nap] = await Promise.all([
@@ -416,7 +415,6 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     setLists(store.allOptions())
   }, [store])
 
-  const canShare = Boolean(account.householdReady || account.signedIn)
   const sync = useSync(store, canSync({ deleting }, canShare), onSynced)
   const widgetOffer = useWidgetPrompt(store)
   const speech = useSpeech(
@@ -463,18 +461,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     void store.listStopWords().then(setStopWords)
     void store.listCheckupSchedule().then(setCheckupSchedule)
     void store.listInsights().then(setInsights)
-    // A rejected read still retries; a saved value that cannot be used is read as an empty cache.
-    const appointmentsRead = () => store.getSetting('appointments').then((v) => {
-      const { list, saved } = readStoredAppointments(v)
-      setAppointments(list)
-      // With no usable saved list this is a first run: the first list fetched becomes the starting point, so nothing old is announced.
-      if (saved) seenAppointments.current = new Set(list.map((a) => a.id))
-    })
     void store.getSetting('nursing').then((v) => v && setTimer(JSON.parse(v) as NursingTimer))
     const accessRead = () => notificationAccess().then(setNotifAccess)
-    const requiredReads = { reminders: remindersRead, access: accessRead, appointments: appointmentsRead }
+    const requiredReads = { reminders: remindersRead, access: accessRead, appointments: visitsSession.loadSaved }
     void loadAlertSettings({ state: appState, softReads: { features: featuresRead }, requiredReads, listReminders: () => store.listReminders(), wait: waitMs })
-  }, [store, backgroundPhoto, account.name, loadShared, loadSharedChoices, appState, setReminders, setNotifAccess])
+  }, [store, backgroundPhoto, account.name, visitsSession, loadShared, loadSharedChoices, appState, setReminders, setNotifAccess])
 
   useEffect(() => applyTheme(document.documentElement, theme), [theme])
 
@@ -534,7 +525,6 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     () => parseSchedule({ dayStart: curDayStart, nightStart: curNightStart, wakeWindows: curWakeWindows, napLength: curNapLength, countFrom }),
     [curDayStart, curNightStart, curWakeWindows, curNapLength, countFrom],
   )
-  const on = useMemo(() => featureFlags(featureRows), [featureRows])
   const brief = useMemo(() => buildHandoff(childEvents, new Date(now), undefined, schedule), [childEvents, now, schedule])
   const day = useMemo(() => summarizeDay(childEvents, new Date(now), schedule), [childEvents, now, schedule])
   const sessions = useMemo(() => sleepSessions(childEvents), [childEvents])
@@ -579,6 +569,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     baby: curBaby,
     events: childEvents,
     appointments,
+    visitsRead: visitsTab.listRead,
     schedule,
     on,
     briefingTime,
@@ -632,142 +623,14 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     return out
   }, [appointments, curBaby, curBirth, childEvents, now, redFlags, timing, checkupSchedule])
 
-  /** The newest values for code that runs later (timers, listeners), which would otherwise see old ones. */
-  const latest = useRef({ reminders, notifAccess, baby: curBaby })
   useEffect(() => {
     latest.current = { reminders, notifAccess, baby: curBaby }
   })
 
-  /** Stores a fresh appointment list; when the email check found new ones and nobody is looking at the list, says so. */
-  function receiveAppointments(list: Appointment[], announce: boolean) {
-    const { reminders: remind, notifAccess: access, baby: name } = latest.current
-    const decision = evaluateAppointmentAnnounce({
-      loaded: alertSettingsLoaded,
-      seen: seenAppointments.current,
-      list,
-      announce,
-      reminders: remind,
-      access,
-      baby: name,
-    })
-    setAppointments(list)
-    void store.setSetting('appointments', JSON.stringify(list))
-    if (!decision) return
-    seenAppointments.current = decision.nextSeen
-    if (decision.notification) void notifyNow(decision.notification.title, decision.notification.body)
-  }
-
-  async function loadCalendar() {
-    const from = nowMs()
-    await Promise.all([
-      callBackend<Appointment[]>('listAppointments', {}).then((list) => receiveAppointments(list, false)),
-      callBackend<CalendarEvent[]>('listCalendar', { from, to: from + TWO_WEEKS }).then(setCalEvents),
-    ]).then(
-      () => setCalError(undefined),
-      (err) => setCalError(err instanceof Error ? `Couldn't load your calendar (${err.message}).` : "Couldn't load your calendar."),
-    )
-  }
-
-  async function syncGmail() {
-    setCalBusy(true)
-    try {
-      await callBackend('importAppointments', { now: isoWithOffset(new Date(nowMs())) })
-      await loadCalendar()
-    } catch (err) {
-      setCalError(err instanceof Error ? `Couldn't read Gmail (${err.message}).` : "Couldn't read Gmail.")
-    } finally {
-      setCalBusy(false)
-    }
-  }
-
   async function connectGmail(returnTo: GoogleReturn = 'calendar') {
-    if (!account.connectGoogle) return
-    setConnecting(true)
-    setConnectError(undefined)
-    try {
-      await account.connectGoogle(returnTo)
-    } catch (err) {
-      setConnectError(err instanceof Error ? err.message : 'Could not connect Gmail.')
-    } finally {
-      setConnecting(false)
-    }
+    const { connectGoogle } = account
+    if (connectGoogle) await visitsSession.connect(() => connectGoogle(returnTo))
   }
-
-  async function decide(id: string, status: 'confirmed' | 'dismissed') {
-    await callBackend('setAppointmentStatus', { id, status }).catch(() => undefined)
-    await loadCalendar()
-  }
-
-  useEffect(() => {
-    if (!canUseCalendar) return
-    let current = true
-    void callBackend<{ connected: boolean; email?: string }>('googleStatus', {})
-      .then((res) => {
-        if (!current || !res.connected) return
-        setGoogleConnected(true)
-        setGoogleEmail(res.email)
-      })
-      .catch(() => undefined)
-    // Another account, or none: what is known about this one's Gmail must not carry over.
-    return () => {
-      current = false
-      setGoogleConnected(false)
-      setGoogleEmail(undefined)
-      lastGmailCheck.current = 0
-    }
-  }, [account.email, canUseCalendar])
-
-  useEffect(() => {
-    return watchNativeGoogleOAuth(
-      (res) => {
-        setGoogleConnected(res.connected)
-        setGoogleEmail(res.email)
-        setConnectError(undefined)
-        setCalError(undefined)
-        if (res.connected) void syncGmail()
-      },
-      (err) => {
-        setConnectError(err instanceof Error ? err.message : 'Could not connect Gmail.')
-      },
-    )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    if (!alertSettingsLoaded || !canUseCalendar) return
-    if (isGoogleConnected && tab === 'calendar') void loadCalendar()
-    else void callBackend<Appointment[]>('listAppointments', {}).then(
-      (list) => receiveAppointments(list, true),
-      () => undefined,
-    )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canUseCalendar, isGoogleConnected, tab, alertSettingsLoaded])
-
-  /** Reads Gmail without a tap: when the app opens or returns to the front, at most every 30 minutes. */
-  async function checkGmailQuietly() {
-    if (Date.now() - lastGmailCheck.current < GMAIL_CHECK_MS) return
-    lastGmailCheck.current = Date.now()
-    try {
-      await callBackend('importAppointments', { now: isoWithOffset(new Date(nowMs())) })
-      receiveAppointments(await callBackend<Appointment[]>('listAppointments', {}), tab !== 'calendar')
-    } catch (err) {
-      // Not worth interrupting anyone: the Sync Gmail button on the Visits tab shows the same error when it matters.
-      console.warn('Gmail check failed', err)
-    }
-  }
-  const quietCheck = useRef(checkGmailQuietly)
-  useEffect(() => {
-    quietCheck.current = checkGmailQuietly
-  })
-
-  useEffect(() => {
-    if (!alertSettingsLoaded || !canUseCalendar || !isGoogleConnected || !on('calendar')) return
-    const go = () => void quietCheck.current()
-    go()
-    const onVisible = () => document.visibilityState === 'visible' && go()
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [account.email, alertSettingsLoaded, canUseCalendar, isGoogleConnected, on])
 
   /**
    * Asks the assistant for new insight cards when something about the baby changed (a measurement, a milestone answer, a
@@ -1628,9 +1491,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const accountView = {
     ...account,
     hasGmail: isGoogleConnected,
-    gmailEmail: googleEmail,
-    gmailError: connectError,
-    gmailBusy: connecting,
+    gmailEmail: visitsTab.googleEmail,
+    gmailError: visitsTab.connectError,
+    gmailBusy: visitsTab.connecting,
     ...(account.connectGoogle ? { connectGoogle: connectGmail } : {}),
   }
   return (
@@ -1881,17 +1744,17 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
         )}
         {tab === 'calendar' && on('calendar') && (
           <Calendar
-            signedIn={canUseCalendar}
+            signedIn={canShare}
             now={now}
             visits={visits}
             prep={prep}
-            busy={calBusy || connecting}
-            error={connectError ?? calError}
+            busy={visitsTab.calBusy || visitsTab.connecting}
+            error={visitsTab.connectError ?? visitsTab.calError}
             googleConnected={isGoogleConnected}
             accountKey={account.email}
             onConnectGoogle={account.connectGoogle ? () => void connectGmail('calendar') : undefined}
-            onSync={() => void syncGmail()}
-            onDecide={(id, status) => void decide(id, status)}
+            onSync={() => void visitsSession.syncGmail()}
+            onDecide={(id, status) => void visitsSession.decide(id, status)}
             childId={activeChild.id}
             visitNotes={visitNotes}
             onSaveVisitNote={saveVisitNote}

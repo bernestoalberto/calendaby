@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Appointment } from '../domain/appointments'
 import type { Reminder } from '../domain/reminders.model'
 import { createAppStateStore } from './appStateStore'
-import { ALERT_SETTINGS_LOAD_FAILED_TOAST, loadAlertSettings, readStoredAppointments, REMINDERS_LOAD_FAILED_TOAST } from './alertSettingsLoad'
+import { ALERT_SETTINGS_LOAD_FAILED_TOAST, loadAlertSettings, readStoredAppointments, REMINDERS_LOAD_FAILED_TOAST, serializeAppointments } from './alertSettingsLoad'
 
 const vitamin: Reminder = { slot: 0, text: 'Vitamin D', time: '08:30', repeat: { kind: 'daily' }, enabled: true }
 const noWait = () => Promise.resolve()
@@ -85,17 +86,20 @@ describe('required alert reads', () => {
   })
 })
 describe('readStoredAppointments', () => {
-  const VISIT = { id: 'a1', title: 'Checkup', startsAt: 1_797_000_000_000, status: 'confirmed' }
+  const OWNER = 'user_a'
+  const VISIT: Appointment = { id: 'a1', title: 'Checkup', startsAt: 1_797_000_000_000, status: 'confirmed' }
+  const EMPTY = { list: [], saved: false }
 
-  it('a stored value that is not JSON is logged and read as an empty cache, so the alert load still completes', async () => {
+  it('a stored value that is not JSON is logged without its contents, so the alert load still completes', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    expect(readStoredAppointments('{not json')).toEqual({ list: [], saved: false })
-    expect(warn).toHaveBeenCalled()
+    expect(readStoredAppointments('{private visit', OWNER)).toEqual(EMPTY)
+    expect(warn).toHaveBeenCalledOnce()
+    expect(warn.mock.calls.flat().map(String).join(' ')).not.toContain('private')
     const state = createAppStateStore()
     await loadAlertSettings({
       state,
       softReads: {},
-      requiredReads: { appointments: () => Promise.resolve('{not json').then(readStoredAppointments) },
+      requiredReads: { appointments: () => Promise.resolve('{not json').then((v) => readStoredAppointments(v, OWNER)) },
       listReminders: () => Promise.resolve([]),
       wait: noWait,
     })
@@ -103,22 +107,47 @@ describe('readStoredAppointments', () => {
   })
 
   it('no stored value is an empty first run', () => {
-    expect(readStoredAppointments(undefined)).toEqual({ list: [], saved: false })
+    expect(readStoredAppointments(undefined, OWNER)).toEqual(EMPTY)
   })
 
-  it('a stored list that fails the schema is an empty cache', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    expect(readStoredAppointments('[{"id":1}]')).toEqual({ list: [], saved: false })
+  it.each([
+    ['a list that fails the schema', JSON.stringify({ owner: OWNER, list: [{ id: 1 }] })],
+    ['an object with no owner', JSON.stringify({ list: [VISIT] })],
+    ['null', 'null'],
+  ])('%s is logged and read as an empty cache', (_name, value) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect(readStoredAppointments(value, OWNER)).toEqual(EMPTY)
+    expect(warn).toHaveBeenCalledOnce()
   })
 
-  it('a valid stored list is returned and marked saved', () => {
-    const { list, saved } = readStoredAppointments(JSON.stringify([VISIT]))
+  it('the same account gets its saved list back', () => {
+    const { list, saved } = readStoredAppointments(serializeAppointments(OWNER, [VISIT]), OWNER)
     expect(saved).toBe(true)
     expect(list.map((a) => a.id)).toEqual(['a1'])
   })
 
+  it('a saved empty list still counts as saved', () => {
+    expect(readStoredAppointments(serializeAppointments(OWNER, []), OWNER)).toEqual({ list: [], saved: true })
+  })
+
+  it.each([
+    ['no known account', serializeAppointments(OWNER, [VISIT]), undefined],
+    ['the old format without an owner', JSON.stringify([VISIT]), OWNER],
+  ])('%s reads as empty and logs nothing', (_name, value, accountId) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect(readStoredAppointments(value, accountId)).toEqual(EMPTY)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('another account reads as empty, and the result says whose it is not', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect(readStoredAppointments(serializeAppointments(OWNER, [VISIT]), 'user_b')).toEqual({ ...EMPTY, otherOwner: true })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('keeps whether each stored visit is a health visit', () => {
-    const { list } = readStoredAppointments(JSON.stringify([{ ...VISIT, health: false }, { ...VISIT, health: true }, VISIT]))
+    const visits = [{ ...VISIT, health: false }, { ...VISIT, health: true }, VISIT]
+    const { list } = readStoredAppointments(serializeAppointments(OWNER, visits), OWNER)
     expect(list.map((a) => a.health)).toEqual([false, true, undefined])
   })
 })

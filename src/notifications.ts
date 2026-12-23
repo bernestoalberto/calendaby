@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
 import { LocalNotifications, type Schedule } from '@capacitor/local-notifications'
-import { APPT_ID_BASE, APPT_ID_COUNT } from './domain/appointmentAlerts'
+import { APPT_ID_BASE, APPT_ID_COUNT, isVisitAlertId } from './domain/appointmentAlerts'
 import { ALL_ALERT_IDS } from './domain/notifications'
 import { isCourseAlertId } from './domain/medCourse'
 import { REMINDER_ID_BASE, REMINDER_ID_MAX } from './domain/reminders'
@@ -38,6 +38,8 @@ let lastScheduled: NapAlert[] = []
 const repeatsById = new Map<number, boolean>()
 let cleanedLegacy = false
 let deliveredClearPending = false
+/** A visit cancel failed; the next sync tries again before it schedules anything. */
+let visitCancelPending = false
 let channelReady = false
 
 async function ensurePublicChannel(): Promise<void> {
@@ -335,6 +337,7 @@ async function cancelEveryPending(): Promise<void> {
 function queueSync(request: () => SyncRequest | undefined, stricter = false): Promise<void> {
   return enqueue(async () => {
     try {
+      if (visitCancelPending) await cancelNativeVisits()
       if (stricter) await cancelPendingOneOffs()
       const current = request()
       // A stricter choice must not leave an overdue reminder showing its full text, so it ignores the keep set.
@@ -475,6 +478,40 @@ export function cancelReminderIds(ids: readonly number[]): Promise<void> {
   })
 }
 
+const withoutVisits = (alerts: readonly NapAlert[]): NapAlert[] => alerts.filter((a) => !isVisitAlertId(a.id))
+
+/** Picked by id from what the phone holds, not from memory, which is empty after a restart. */
+async function cancelPendingVisits(): Promise<void> {
+  const { notifications } = await LocalNotifications.getPending()
+  await cancelNow(notifications.map(({ id }) => id).filter(isVisitAlertId))
+  lastScheduled = withoutVisits(lastScheduled)
+}
+
+async function clearDeliveredVisits(): Promise<void> {
+  const { notifications } = await LocalNotifications.getDeliveredNotifications()
+  const ids = notifications.map(({ id }) => id).filter(isVisitAlertId)
+  if (ids.length > 0) await LocalNotifications.removeDeliveredNotificationsById({ ids })
+}
+
+/** One list that cannot be read does not keep the other's visits. A failure is logged and left for the next sync. */
+async function cancelNativeVisits(): Promise<void> {
+  const results = await Promise.allSettled([cancelPendingVisits(), clearDeliveredVisits()])
+  const failures = results.filter((r) => r.status === 'rejected')
+  visitCancelPending = failures.length > 0
+  for (const { reason } of failures) console.warn('Could not cancel the visit alerts', reason)
+}
+
+/**
+ * Removes the visit alerts of someone who signed out; feed, nap and reminder alerts stay. Never rejects: a failure is
+ * logged and tried again by every sync until it works or the app closes.
+ */
+export async function cancelVisitAlerts(): Promise<void> {
+  // Now, not in the queued job: a request made after this call belongs to the next account and is kept whole.
+  if (lastRequest) lastRequest = { ...lastRequest, alerts: withoutVisits(lastRequest.alerts) }
+  if (Capacitor.isNativePlatform()) await enqueue(cancelNativeVisits)
+  else if (lastRequest) syncWebNotifications(lastRequest.enabled, withinWebWindow(desiredAlerts(lastRequest), Date.now()))
+}
+
 /** Every pending and delivered reminder, including ones from older app versions whose ids this one no longer knows. */
 export function cancelAllNotifications(): Promise<void> {
   clearWebTimers()
@@ -493,6 +530,7 @@ export function cancelAllNotifications(): Promise<void> {
     await cancelIds(notifications.map(({ id }) => id))
     await LocalNotifications.removeAllDeliveredNotifications()
     deliveredClearPending = false
+    visitCancelPending = false
   })
 }
 

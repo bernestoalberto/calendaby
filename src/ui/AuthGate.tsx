@@ -4,13 +4,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { setAgentTokenSource } from '../agents/remote'
 import { CALENDAR_READONLY_SCOPE, GMAIL_READONLY_SCOPE, rememberGoogleReturn, startNativeGoogleOAuth } from '../googleConnect'
 import type { GoogleReturn } from '../googleConnect.model'
+import { cancelVisitAlerts } from '../notifications'
 import { AccountContext } from './accountContext'
 
 // Clerk loads from the network; after this long, say so instead of spinning forever.
 const SLOW_MS = 4000
 
 export function AuthGate({ children }: Readonly<{ children: ReactNode }>) {
-  const { isLoaded, getToken } = useAuth()
+  const { isLoaded, isSignedIn, getToken } = useAuth()
   const { user } = useUser()
   const [slow, setSlow] = useState(false)
 
@@ -18,6 +19,10 @@ export function AuthGate({ children }: Readonly<{ children: ReactNode }>) {
     setAgentTokenSource(() => getToken())
     return () => setAgentTokenSource(undefined)
   }, [getToken])
+
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) void cancelVisitAlerts()
+  }, [isLoaded, isSignedIn])
 
   useEffect(() => {
     if (isLoaded) return
@@ -91,6 +96,7 @@ export function AuthGate({ children }: Readonly<{ children: ReactNode }>) {
         <AccountContext
           value={{
             signedIn: true,
+            accountId: user?.id,
             householdReady: true,
             hasGmail,
             connectGoogle,

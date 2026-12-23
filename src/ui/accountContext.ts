@@ -6,6 +6,8 @@ import type { GoogleReturn } from '../googleConnect.model'
 
 interface AccountInfo {
   signedIn?: boolean
+  /** Identifies the signed-in account; undefined when signed out or not known. */
+  accountId?: string
   /** True when the device can use household sharing/sync (signed in with Clerk). */
   householdReady?: boolean
   /** True when Clerk already holds the Gmail read-only scope for this user. */

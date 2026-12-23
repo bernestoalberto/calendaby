@@ -14,6 +14,7 @@ export const tokenResponseSchema = z.object({
 })
 
 export const userInfoSchema = z.object({
+  sub: z.string().optional(),
   given_name: z.string().optional(),
   name: z.string().optional(),
   email: z.string().optional(),
@@ -23,6 +24,10 @@ export const nativeSessionSchema = z.object({
   accessToken: z.string().min(1),
   refreshToken: z.string().min(1),
   expiresAt: z.number(),
+  /** Clerk's user id; missing from sign-ins stored before it was kept. */
+  sub: z.string().optional(),
+  /** Made on this phone when the profile gave neither `sub` nor email. */
+  localId: z.string().optional(),
   name: z.string().optional(),
   email: z.string().optional(),
 })

@@ -8,11 +8,13 @@ import {
   finishNativeSignIn,
   isSignInCallback,
   nativeAccessToken,
+  nativeAccountId,
   signOutNative,
   startNativeSignIn,
   subscribeNativeSession,
 } from '../nativeSignIn'
 import type { NativeSignInConfig } from '../nativeSignIn.model'
+import { cancelVisitAlerts } from '../notifications'
 import { AccountContext } from './accountContext'
 
 const SKIPPED_KEY = 'calendaby.signInSkipped'
@@ -43,6 +45,12 @@ export function NativeAuthGate({ config, children }: Readonly<{ config: NativeSi
     [config],
   )
 
+  // Signing out, a refused refresh and an app opened signed out all end here, with or without the sign-in screen.
+  const signedOut = session === undefined
+  useEffect(() => {
+    if (signedOut) void cancelVisitAlerts()
+  }, [signedOut])
+
   function signIn() {
     setError(undefined)
     startNativeSignIn(config).catch(() => setError('Could not open sign-in. Please try again.'))
@@ -58,6 +66,7 @@ export function NativeAuthGate({ config, children }: Readonly<{ config: NativeSi
       <AccountContext
         value={{
           signedIn: true,
+          accountId: nativeAccountId(session),
           householdReady: true,
           connectGoogle: () => startNativeGoogleOAuth(),
           name: session.name,

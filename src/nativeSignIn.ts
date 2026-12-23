@@ -18,6 +18,7 @@ const SCOPES = 'openid profile email offline_access'
 const SESSION_KEY = 'calendaby.nativeSession'
 const PENDING_KEY = 'calendaby.pendingSignIn'
 const REFRESH_MARGIN_MS = 60_000
+const LOCAL_ID_BYTES = 16
 const PUBLISHABLE_KEY = /^pk_(test|live)_([A-Za-z0-9+/=_-]+)$/
 
 const capacitorHttp: NativeHttp = {
@@ -43,9 +44,22 @@ const listeners = new Set<() => void>()
 let cached: NativeSession | undefined
 let cacheRead = false
 
+/** Which account the sign-in belongs to. Sign-ins stored before `sub` was kept have only the email. */
+export function nativeAccountId(session: NativeSession): string | undefined {
+  return session.sub || session.email || session.localId
+}
+
+/** The profile is read only at sign-in, so a session without one needs its own id to keep its saved data across restarts. */
+function withAccountId(session: NativeSession): NativeSession {
+  return nativeAccountId(session) ? session : { ...session, localId: randomBase64Url(LOCAL_ID_BYTES) }
+}
+
 function readSession(): NativeSession | undefined {
   const parsed = nativeSessionSchema.safeParse(JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null'))
-  return parsed.success ? parsed.data : undefined
+  if (!parsed.success) return undefined
+  const session = withAccountId(parsed.data)
+  if (session !== parsed.data) localStorage.setItem(SESSION_KEY, JSON.stringify(session))
+  return session
 }
 
 function saveSession(session: NativeSession | undefined): void {
@@ -126,8 +140,8 @@ export async function finishNativeSignIn(
   const tokens = tokensFrom(reply.data, now)
   const info = await http.getJson(`${config.frontendApi}/oauth/userinfo`, tokens.accessToken)
   const user = userInfoSchema.safeParse(info.data)
-  const profile = info.status === 200 && user.success ? { name: user.data.given_name ?? user.data.name, email: user.data.email } : {}
-  const session = { ...tokens, ...profile }
+  const profile = info.status === 200 && user.success ? { sub: user.data.sub, name: user.data.given_name ?? user.data.name, email: user.data.email } : {}
+  const session = withAccountId({ ...tokens, ...profile })
   saveSession(session)
   return session
 }
