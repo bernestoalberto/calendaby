@@ -12,8 +12,8 @@ const CALENDAR_READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readon
 const EMAIL_SCOPE = 'https://www.googleapis.com/auth/userinfo.email'
 export const GOOGLE_SCOPES = [GMAIL_READONLY_SCOPE, CALENDAR_READONLY_SCOPE, EMAIL_SCOPE] as const
 
-export const NATIVE_OAUTH_REDIRECT_URI = 'com.eabonet.calendaby:/oauth2redirect'
-const ALLOWED_NATIVE_REDIRECTS = new Set([NATIVE_OAUTH_REDIRECT_URI, 'com.eabonet.calendaby://oauth2redirect'])
+/** A Google web client accepts only https redirects; api/google-callback.ts hands the code to the app. */
+export const GOOGLE_REDIRECT_URI = 'https://calendaby.vercel.app/api/google-callback'
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo'
@@ -44,7 +44,7 @@ export function googleOAuthConfigFromEnv(env: Record<string, string | undefined>
 }
 
 export function isAllowedRedirectUri(uri: string): boolean {
-  return ALLOWED_NATIVE_REDIRECTS.has(uri)
+  return uri === GOOGLE_REDIRECT_URI
 }
 
 async function fetchEmail(accessToken: string, fetchImpl: typeof fetch): Promise<string> {

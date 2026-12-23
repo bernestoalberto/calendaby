@@ -1,26 +1,27 @@
-const APP_RETURN_URI = 'com.eabonet.calendaby:/clerk-callback'
+const CLERK_RETURN_URI = 'com.eabonet.calendaby:/clerk-callback'
+export const GOOGLE_RETURN_URI = 'com.eabonet.calendaby:/oauth2redirect'
 const PASSED_PARAMS = ['code', 'state', 'error']
 
-/** The app deep link carrying only Clerk's code, state and error from the callback address. */
-export function appReturnUrl(requestUrl: string): string {
+/** The app deep link carrying only the code, state and error from the callback address. */
+export function appReturnUrl(requestUrl: string, appUri = CLERK_RETURN_URI): string {
   const from = new URL(requestUrl).searchParams
   const to = new URLSearchParams()
   for (const name of PASSED_PARAMS) {
     const value = from.get(name)
     if (value) to.set(name, value)
   }
-  return `${APP_RETURN_URI}?${to.toString()}`
+  return `${appUri}?${to.toString()}`
 }
 
 const escapeHtml = (text: string) =>
   text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
 /**
- * Clerk only accepts web redirect addresses, so it returns here and this page hands the parent back to the app.
+ * Clerk and Google web clients only accept web redirect addresses, so they return here and this page hands the parent back to the app.
  * Chrome may block the automatic jump without a tap, so the button stays as a fallback.
  */
-export function signInReturnPage(requestUrl: string): Response {
-  const target = escapeHtml(appReturnUrl(requestUrl))
+export function signInReturnPage(requestUrl: string, appUri = CLERK_RETURN_URI): Response {
+  const target = escapeHtml(appReturnUrl(requestUrl, appUri))
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>

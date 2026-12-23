@@ -2,15 +2,29 @@ import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { callBackend } from './agents/remote'
 import { onAppUrlOpen } from './appUrlOpen'
-import type { GoogleConnectionResult, PendingOAuth } from './googleConnect.model'
+import type { GoogleConnectionResult, GoogleReturn, PendingOAuth } from './googleConnect.model'
 import { randomBase64Url, sha256Base64Url } from './pkce'
 
 export const GMAIL_READONLY_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
 export const CALENDAR_READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'
 export const NATIVE_OAUTH_REDIRECT_URI = 'com.eabonet.calendaby:/oauth2redirect'
+/** Google web clients accept only https redirects; that page (api/google-callback.ts) opens NATIVE_OAUTH_REDIRECT_URI. */
+export const GOOGLE_REDIRECT_URI = 'https://calendaby.vercel.app/api/google-callback'
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 const PENDING_OAUTH_KEY = 'calendaby.pendingGoogleOAuth'
+const GOOGLE_RETURN_KEY = 'calendaby.googleReturn'
+
+/** The web Google connect leaves the page; this brings the parent back to where they tapped Connect Gmail. */
+export function rememberGoogleReturn(place: GoogleReturn): void {
+  sessionStorage.setItem(GOOGLE_RETURN_KEY, place)
+}
+
+export function takeGoogleReturn(): GoogleReturn | undefined {
+  const place = sessionStorage.getItem(GOOGLE_RETURN_KEY)
+  sessionStorage.removeItem(GOOGLE_RETURN_KEY)
+  return place === 'calendar' || place === 'account' ? place : undefined
+}
 
 function isOAuthCallbackUrl(rawUrl: string): boolean {
   return rawUrl.startsWith(NATIVE_OAUTH_REDIRECT_URI) || rawUrl.startsWith('com.eabonet.calendaby://oauth2redirect')
@@ -29,7 +43,7 @@ export async function startNativeGoogleOAuth(
   sessionStorage.setItem(PENDING_OAUTH_KEY, JSON.stringify({ codeVerifier, state } satisfies PendingOAuth))
   const params = new URLSearchParams({
     client_id: config.clientId,
-    redirect_uri: NATIVE_OAUTH_REDIRECT_URI,
+    redirect_uri: GOOGLE_REDIRECT_URI,
     response_type: 'code',
     scope: config.scopes.join(' '),
     access_type: 'offline',
@@ -61,7 +75,7 @@ export async function handleNativeGoogleCallback(rawUrl: string): Promise<Google
   return callBackend<GoogleConnectionResult>('exchangeGoogleCode', {
     code,
     codeVerifier: pending.codeVerifier,
-    redirectUri: NATIVE_OAUTH_REDIRECT_URI,
+    redirectUri: GOOGLE_REDIRECT_URI,
   })
 }
 

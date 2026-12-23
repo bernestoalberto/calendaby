@@ -6,7 +6,7 @@ import {
   exchangeGoogleAuthCode,
   googleOAuthConfigFromEnv,
   isAllowedRedirectUri,
-  NATIVE_OAUTH_REDIRECT_URI,
+  GOOGLE_REDIRECT_URI,
   refreshGoogleAccessToken,
 } from './googleOAuth.js'
 import { GoogleError, InvalidGoogleGrantError } from './googleOAuth.model.js'
@@ -35,9 +35,9 @@ describe('googleOAuthConfigFromEnv', () => {
 })
 
 describe('isAllowedRedirectUri', () => {
-  it('accepts only the native app scheme callback', () => {
-    expect(isAllowedRedirectUri(NATIVE_OAUTH_REDIRECT_URI)).toBe(true)
-    expect(isAllowedRedirectUri('com.eabonet.calendaby://oauth2redirect')).toBe(true)
+  it('accepts only the https callback page', () => {
+    expect(isAllowedRedirectUri(GOOGLE_REDIRECT_URI)).toBe(true)
+    expect(isAllowedRedirectUri('com.eabonet.calendaby:/oauth2redirect')).toBe(false)
     expect(isAllowedRedirectUri('https://evil.example/cb')).toBe(false)
   })
 })
@@ -58,7 +58,7 @@ describe('exchangeGoogleAuthCode and refreshGoogleAccessToken', () => {
     })
     const res = await exchangeGoogleAuthCode(
       config,
-      { code: 'auth-code', codeVerifier: 'v'.repeat(43), redirectUri: NATIVE_OAUTH_REDIRECT_URI },
+      { code: 'auth-code', codeVerifier: 'v'.repeat(43), redirectUri: GOOGLE_REDIRECT_URI },
       fetchImpl,
     )
     expect(res).toEqual({
@@ -74,7 +74,7 @@ describe('exchangeGoogleAuthCode and refreshGoogleAccessToken', () => {
     await expect(
       exchangeGoogleAuthCode(
         config,
-        { code: 'auth-code', codeVerifier: 'v'.repeat(43), redirectUri: NATIVE_OAUTH_REDIRECT_URI },
+        { code: 'auth-code', codeVerifier: 'v'.repeat(43), redirectUri: GOOGLE_REDIRECT_URI },
         fetchImpl,
       ),
     ).rejects.toThrow(GoogleError)
@@ -126,7 +126,7 @@ describe('Google OAuth backend routes and SharedStore token persistence', () => 
     const exRes = await post('exchangeGoogleCode', {
       code: 'code-123',
       codeVerifier: 'v'.repeat(43),
-      redirectUri: NATIVE_OAUTH_REDIRECT_URI,
+      redirectUri: GOOGLE_REDIRECT_URI,
     })
     expect(exRes.status).toBe(200)
     expect(await exRes.json()).toEqual({

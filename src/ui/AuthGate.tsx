@@ -2,7 +2,8 @@ import { Capacitor } from '@capacitor/core'
 import { Show, SignIn, useAuth, useUser } from '@clerk/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { setAgentTokenSource } from '../agents/remote'
-import { CALENDAR_READONLY_SCOPE, GMAIL_READONLY_SCOPE, startNativeGoogleOAuth } from '../googleConnect'
+import { CALENDAR_READONLY_SCOPE, GMAIL_READONLY_SCOPE, rememberGoogleReturn, startNativeGoogleOAuth } from '../googleConnect'
+import type { GoogleReturn } from '../googleConnect.model'
 import { AccountContext } from './accountContext'
 
 // Clerk loads from the network; after this long, say so instead of spinning forever.
@@ -43,7 +44,7 @@ export function AuthGate({ children }: Readonly<{ children: ReactNode }>) {
   const approved = new Set((googleAccount?.approvedScopes ?? '').split(/\s+/).filter(Boolean))
   const hasGmail = approved.has(GMAIL_READONLY_SCOPE)
 
-  async function connectGoogle() {
+  async function connectGoogle(returnTo: GoogleReturn = 'calendar') {
     if (Capacitor.isNativePlatform()) {
       await startNativeGoogleOAuth()
       return
@@ -57,7 +58,10 @@ export function AuthGate({ children }: Readonly<{ children: ReactNode }>) {
         oidcPrompt: 'consent',
       })
       const url = updated.verification?.externalVerificationRedirectURL
-      if (url) window.location.assign(url)
+      if (url) {
+        rememberGoogleReturn(returnTo)
+        window.location.assign(url)
+      }
       return
     }
     if (!user) return
@@ -68,7 +72,10 @@ export function AuthGate({ children }: Readonly<{ children: ReactNode }>) {
       oidcPrompt: 'consent',
     })
     const url = created.verification?.externalVerificationRedirectURL
-    if (url) window.location.assign(url)
+    if (url) {
+      rememberGoogleReturn(returnTo)
+      window.location.assign(url)
+    }
   }
 
   return (

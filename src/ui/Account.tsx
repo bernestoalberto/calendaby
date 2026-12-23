@@ -4,7 +4,7 @@ import { useAccount } from './accountContext'
 
 /** Only rendered when Clerk is configured. On the web it sits inside ClerkProvider; Android passes signIn or signOut. */
 export function Account() {
-  const { signedIn, name, email, hasGmail, connectGoogle, signIn, signOut } = useAccount()
+  const { signedIn, name, email, hasGmail, gmailEmail, gmailError, gmailBusy, connectGoogle, signIn, signOut } = useAccount()
   if (!signedIn) {
     return (
       <section className="card">
@@ -28,8 +28,12 @@ export function Account() {
       </div>
       <p className="muted">
         {name ? `Signed in as ${name}` : 'Signed in'}
-        {email ? ` (${email})` : ''}. Gmail appointments, calendar and the assistant use this Google account.
+        {email ? ` (${email})` : ''}.{' '}
+        {gmailEmail && gmailEmail !== email
+          ? `Gmail appointments and calendar are read from ${gmailEmail}.`
+          : 'Gmail appointments, calendar and the assistant use this Google account.'}
       </p>
+      {gmailError && <p className="warning">{gmailError}</p>}
       <div className="card-foot">
         {signOut ? (
           <button type="button" className="pill quiet" onClick={signOut}>
@@ -39,8 +43,8 @@ export function Account() {
           <UserButton />
         )}
         {!hasGmail && connectGoogle && (
-          <button type="button" className="pill quiet" onClick={() => void connectGoogle()}>
-            Connect Gmail
+          <button type="button" className="pill quiet" disabled={gmailBusy} onClick={() => void connectGoogle('account')}>
+            {gmailBusy ? 'Connecting…' : 'Connect Gmail'}
           </button>
         )}
       </div>

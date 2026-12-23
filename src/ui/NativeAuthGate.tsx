@@ -59,7 +59,7 @@ export function NativeAuthGate({ config, children }: Readonly<{ config: NativeSi
         value={{
           signedIn: true,
           householdReady: true,
-          connectGoogle: startNativeGoogleOAuth,
+          connectGoogle: () => startNativeGoogleOAuth(),
           name: session.name,
           email: session.email,
           signOut: () => void signOutNative(config),

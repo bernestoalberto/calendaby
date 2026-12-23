@@ -30,7 +30,10 @@ vi.mock('@capacitor/app', () => ({
 
 import {
   handleNativeGoogleCallback,
+  GOOGLE_REDIRECT_URI,
   NATIVE_OAUTH_REDIRECT_URI,
+  rememberGoogleReturn,
+  takeGoogleReturn,
   startNativeGoogleOAuth,
 } from './googleConnect'
 
@@ -62,7 +65,7 @@ describe('native Google OAuth PKCE flow', () => {
     const authUrl = new URL(openedUrl)
     expect(authUrl.origin).toBe('https://accounts.google.com')
     expect(authUrl.searchParams.get('client_id')).toBe('client-123')
-    expect(authUrl.searchParams.get('redirect_uri')).toBe(NATIVE_OAUTH_REDIRECT_URI)
+    expect(authUrl.searchParams.get('redirect_uri')).toBe(GOOGLE_REDIRECT_URI)
     expect(authUrl.searchParams.get('code_challenge_method')).toBe('S256')
     expect(authUrl.searchParams.get('access_type')).toBe('offline')
     expect(authUrl.searchParams.get('prompt')).toBe('consent')
@@ -79,7 +82,7 @@ describe('native Google OAuth PKCE flow', () => {
     expect(mockBackend).toHaveBeenLastCalledWith('exchangeGoogleCode', {
       code: 'google-code-1',
       codeVerifier: expect.any(String),
-      redirectUri: NATIVE_OAUTH_REDIRECT_URI,
+      redirectUri: GOOGLE_REDIRECT_URI,
     })
   })
 
@@ -97,5 +100,18 @@ describe('native Google OAuth PKCE flow', () => {
     await expect(handleNativeGoogleCallback(`${NATIVE_OAUTH_REDIRECT_URI}?error=access_denied`)).rejects.toThrow(
       'cancelled',
     )
+  })
+})
+
+describe('Google connect return place', () => {
+  it('returns once to where Connect Gmail was tapped', () => {
+    rememberGoogleReturn('account')
+    expect(takeGoogleReturn()).toBe('account')
+    expect(takeGoogleReturn()).toBeUndefined()
+  })
+
+  it('ignores an unknown stored place', () => {
+    sessionStorage.setItem('calendaby.googleReturn', 'elsewhere')
+    expect(takeGoogleReturn()).toBeUndefined()
   })
 })

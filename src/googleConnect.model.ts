@@ -8,3 +8,6 @@ export interface GoogleConnectionResult {
   email?: string
   scopes: string[]
 }
+
+/** Where Connect Gmail was tapped: the Visits screen or the Account card. */
+export type GoogleReturn = 'calendar' | 'account'

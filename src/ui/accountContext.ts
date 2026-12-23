@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { createContext, useContext } from 'react'
 import { nativeSignInConfig } from '../nativeSignIn'
 import type { NativeSignInConfig } from '../nativeSignIn.model'
+import type { GoogleReturn } from '../googleConnect.model'
 
 interface AccountInfo {
   signedIn?: boolean
@@ -10,7 +11,12 @@ interface AccountInfo {
   /** True when Clerk already holds the Gmail read-only scope for this user. */
   hasGmail?: boolean
   /** Prompts the user to grant Gmail & Calendar access (Clerk reauth on web, system browser PKCE on native). */
-  connectGoogle?: () => Promise<void>
+  connectGoogle?: (returnTo?: GoogleReturn) => Promise<void>
+  /** The Google account Gmail and Calendar are read from, when it is known and connected. */
+  gmailEmail?: string
+  /** Why the last Connect Gmail failed. */
+  gmailError?: string
+  gmailBusy?: boolean
   /** First name from the signed-in account; undefined when signed out or sign-in is not configured. */
   name?: string
   email?: string

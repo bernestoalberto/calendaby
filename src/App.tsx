@@ -9,7 +9,8 @@ import { routeOfflineAgent } from './agents/semanticRouter'
 import { callAgent, callBackend, HybridCaptureAgent, isoWithOffset, requestFollowUps, toAgentTrackers } from './agents/remote'
 import { openDriver } from './db/open'
 import { deleteMyData } from './deleteMyData'
-import { watchNativeGoogleOAuth } from './googleConnect'
+import { takeGoogleReturn, watchNativeGoogleOAuth } from './googleConnect'
+import type { GoogleReturn } from './googleConnect.model'
 import { exportBackupFile, parseBackupJson } from './domain/backup'
 import type { BackupImportResult } from './domain/backup.model'
 import type { Appointment } from './domain/appointments'
@@ -98,7 +99,7 @@ import {
 import { createReminderActions } from './state/reminders'
 import { bindNotificationPrivacy, shownLockScreenChoices } from './notificationPrivacy'
 import { hydrateLockScreen, saveLockScreenChoice } from './state/lockScreen'
-import { useAccount } from './ui/accountContext'
+import { AccountContext, useAccount } from './ui/accountContext'
 import type { Chat } from './ui/Agent'
 import type { EventEdit } from './ui/EditSheet'
 import { DEFAULT_SLEEP_LIMIT_HOURS } from './domain/sleepWhen'
@@ -126,6 +127,7 @@ import {
 } from './domain/solids'
 import type { Milestone } from './knowledge/milestones'
 import type { RedFlag } from './knowledge/red-flags.model'
+import type { Tab } from './app.model'
 import type { LogTab } from './ui/Logger'
 import { applyTheme, ThemeContext } from './ui/themeContext'
 import { ChoicesContext, storeChoicesReader } from './ui/choicesContext'
@@ -202,6 +204,11 @@ function storeOpen(): Promise<SqliteEventStore> {
       return store
     })
   return opened
+}
+
+function startTab(joining: boolean, googleReturn: GoogleReturn | undefined): Tab {
+  if (joining || googleReturn === 'account') return 'profile'
+  return googleReturn === 'calendar' ? 'calendar' : 'today'
 }
 
 export default function App() {
@@ -295,7 +302,8 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
       hasJoinCode: Boolean(joinCode),
     }),
   )
-  const [appState] = useState(() => createAppStateStore(joinCode ? 'profile' : 'today', welcomeTour ? 'whatsNew' : null))
+  const [googleReturn] = useState(takeGoogleReturn)
+  const [appState] = useState(() => createAppStateStore(startTab(Boolean(joinCode), googleReturn), welcomeTour ? 'whatsNew' : null))
   useEffect(() => {
     if (welcomeTour) void store.setSetting('welcomeTourDone', 'yes')
   }, [welcomeTour, store])
@@ -344,7 +352,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     forgetPendingJoin()
     void Promise.resolve().then(() => setJoinCode(undefined))
   }, [tab, joinCode])
-  const [profileSection, setProfileSection] = useState<string>()
+  const [profileSection, setProfileSection] = useState(googleReturn === 'account' ? 'account' : undefined)
   useEffect(() => {
     if (tab !== 'profile') void Promise.resolve().then(() => setProfileSection(undefined))
   }, [tab])
@@ -362,6 +370,9 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
   const [calBusy, setCalBusy] = useState(false)
   const [calError, setCalError] = useState<string>()
   const [googleConnected, setGoogleConnected] = useState(false)
+  const [googleEmail, setGoogleEmail] = useState<string>()
+  const [connectError, setConnectError] = useState<string>()
+  const [connecting, setConnecting] = useState(false)
   const isGoogleConnected = Boolean(account.hasGmail || googleConnected)
   const canUseCalendar = Boolean(account.signedIn || account.householdReady)
   /** Appointment ids this phone has already shown, so only new email finds trigger a notification. */
@@ -668,16 +679,16 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     }
   }
 
-  async function connectGmail() {
+  async function connectGmail(returnTo: GoogleReturn = 'calendar') {
     if (!account.connectGoogle) return
-    setCalBusy(true)
-    setCalError(undefined)
+    setConnecting(true)
+    setConnectError(undefined)
     try {
-      await account.connectGoogle()
+      await account.connectGoogle(returnTo)
     } catch (err) {
-      setCalError(err instanceof Error ? err.message : 'Could not connect Gmail.')
+      setConnectError(err instanceof Error ? err.message : 'Could not connect Gmail.')
     } finally {
-      setCalBusy(false)
+      setConnecting(false)
     }
   }
 
@@ -688,9 +699,11 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
 
   useEffect(() => {
     if (!canUseCalendar) return
-    void callBackend<{ connected: boolean }>('googleStatus', {})
+    void callBackend<{ connected: boolean; email?: string }>('googleStatus', {})
       .then((res) => {
-        if (res.connected) setGoogleConnected(true)
+        if (!res.connected) return
+        setGoogleConnected(true)
+        setGoogleEmail(res.email)
       })
       .catch(() => undefined)
   }, [canUseCalendar])
@@ -699,11 +712,13 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     return watchNativeGoogleOAuth(
       (res) => {
         setGoogleConnected(res.connected)
+        setGoogleEmail(res.email)
+        setConnectError(undefined)
         setCalError(undefined)
         if (res.connected) void syncGmail()
       },
       (err) => {
-        setCalError(err instanceof Error ? err.message : 'Could not connect Gmail.')
+        setConnectError(err instanceof Error ? err.message : 'Could not connect Gmail.')
       },
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1601,7 +1616,16 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     }
   }, [])
 
+  const accountView = {
+    ...account,
+    hasGmail: isGoogleConnected,
+    gmailEmail: googleEmail,
+    gmailError: connectError,
+    gmailBusy: connecting,
+    ...(account.connectGoogle ? { connectGoogle: connectGmail } : {}),
+  }
   return (
+    <AccountContext value={accountView}>
     <ThemeContext.Provider value={theme}>
     <ChoicesContext value={choicesReader}>
     <NotePhotoContext value={notePhotos}>
@@ -1853,10 +1877,10 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
             agenda={agenda}
             pending={pending}
             prep={prep}
-            busy={calBusy}
-            error={calError}
+            busy={calBusy || connecting}
+            error={connectError ?? calError}
             googleConnected={isGoogleConnected}
-            onConnectGoogle={account.connectGoogle ? () => void connectGmail() : undefined}
+            onConnectGoogle={account.connectGoogle ? () => void connectGmail('calendar') : undefined}
             onSync={() => void syncGmail()}
             onDecide={(id, status) => void decide(id, status)}
             childId={activeChild.id}
@@ -2006,5 +2030,6 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     </NotePhotoContext>
     </ChoicesContext>
     </ThemeContext.Provider>
+    </AccountContext>
   )
 }
