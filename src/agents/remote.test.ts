@@ -92,6 +92,13 @@ describe('callBackend timeouts', () => {
     expect(fetchImpl.mock.calls[0][0]).toBe('/api/backend/pushChanges?partial=1')
   })
 
+  it('asks for every appointment, not only the baby rows', async () => {
+    const ok = { ok: true, status: 200, json: () => Promise.resolve([]) } as unknown as Response
+    const fetchImpl = vi.fn().mockResolvedValue(ok)
+    await callBackend('listAppointments', {}, fetchImpl as unknown as typeof fetch)
+    expect(fetchImpl.mock.calls[0][0]).toBe('/api/backend/listAppointments?everyone=1')
+  })
+
   it('gives the Gmail import a longer limit than a sync call', () => {
     expect(backendTimeoutFor('importAppointments')).toBeGreaterThan(backendTimeoutFor('pullChanges'))
   })

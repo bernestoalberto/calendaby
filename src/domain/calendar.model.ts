@@ -13,6 +13,7 @@ export interface CalendarEvent {
 export interface AgendaItem extends CalendarEvent {
   source: 'appointment' | 'calendar'
   status?: Appointment['status']
+  who?: Appointment['who']
   /** What the baby's rhythm says about this slot, if anything. */
   clash?: string
 }

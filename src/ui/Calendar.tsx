@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react'
+import { isBabyVisit, visitWho } from '../domain/appointments'
+import type { AppointmentWho } from '../domain/appointments.model'
 import type { VisitPrep } from '../domain/visitPrep'
-import type { AppointmentRowProps, CalendarProps, EventRowProps, PendingRowProps, VisitRowProps } from './calendar.model'
+import type { AppointmentRowProps, CalendarProps, EventRowProps, PendingRowProps, VisitRowProps, WhoBadgeProps } from './calendar.model'
 import { Badge } from './controls'
 import { CheckIcon, CloseIcon } from './icons'
 import type { VisitTarget } from './visitNoteDraft.model'
@@ -11,6 +13,7 @@ const PAGE_TITLE = 'Appointments'
 const EMAIL_SOURCE = 'From your email'
 const NOTHING_TEXT = 'Nothing in the next two weeks.'
 const ONLY_OTHER_TEXT = 'No health appointments in the next two weeks. See Other events below.'
+const WHO_BADGES: Readonly<Record<AppointmentWho, string>> = { baby: 'Baby', caregiver: 'Caregiver', unknown: 'Health' }
 
 function when(item: { startsAt?: number; allDay?: boolean }, now: number): string {
   if (item.startsAt === undefined) return 'No time found'
@@ -63,6 +66,10 @@ function VisitRow({ item, now, prep, source, end, children }: Readonly<VisitRowP
   )
 }
 
+function WhoBadge({ visit }: Readonly<WhoBadgeProps>) {
+  return <Badge tone="lilac">{WHO_BADGES[visitWho(visit)]}</Badge>
+}
+
 /** An appointment found in email, waiting for the parent's decision; one with no time can only be dismissed. */
 function PendingRow({ item, onDecide, ...row }: Readonly<PendingRowProps>) {
   const end = (
@@ -77,19 +84,26 @@ function PendingRow({ item, onDecide, ...row }: Readonly<PendingRowProps>) {
       </button>
     </div>
   )
-  return <VisitRow {...row} item={item} end={end} />
+  return (
+    <VisitRow {...row} item={item} end={end}>
+      <WhoBadge visit={item} />
+    </VisitRow>
+  )
 }
 
 function EventRow(row: Readonly<EventRowProps>) {
   return <VisitRow {...row} end={<Badge tone="sage">Calendar</Badge>} />
 }
 
+/** Notes are shared with the household, so only the baby's visits offer one. */
 function AppointmentRow({ item, onAddNote, ...row }: Readonly<AppointmentRowProps>) {
   return (
-    <VisitRow {...row} item={item} end={<Badge tone="lilac">Doctor</Badge>}>
-      <button type="button" className="pill quiet" aria-label={`Add note for ${item.title}`} onClick={() => onAddNote({ id: item.id, title: item.title })}>
-        Add note
-      </button>
+    <VisitRow {...row} item={item} end={<WhoBadge visit={item} />}>
+      {isBabyVisit(item) && (
+        <button type="button" className="pill quiet" aria-label={`Add note for ${item.title}`} onClick={() => onAddNote({ id: item.id, title: item.title })}>
+          Add note
+        </button>
+      )}
     </VisitRow>
   )
 }

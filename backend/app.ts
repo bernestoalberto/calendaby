@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { CalEvent } from './calendar.js'
-import type { Appointment } from '../src/domain/appointments.js'
+import { isBabyVisit, type Appointment } from '../src/domain/appointments.js'
 import { authenticate } from './auth.js'
 import type { Verifier } from './auth.model.js'
 import { mountEntitlement, PAID_ROUTES, requireEntitlement } from './entitlement.js'
@@ -49,6 +49,10 @@ interface AppOptions {
   oauthFetch?: typeof fetch
 }
 
+const LIST_APPOINTMENTS: keyof typeof userOperations = 'listAppointments'
+const EVERYONE_QUERY = 'everyone'
+const EVERYONE_ON = '1'
+
 const ImportInput = z.strictObject({ now: z.string().min(1) })
 const CalendarInput = z.strictObject({ from: z.number().int().nonnegative(), to: z.number().int().positive() })
 const ExchangeGoogleInput = z.strictObject({
@@ -75,7 +79,11 @@ export function createApp(
       if (!userId) return c.json({ error: 'Sign in required' }, 401)
       const input = op.input.safeParse(await c.req.json().catch(() => null))
       if (!input.success) return c.json({ error: input.error.message }, 400)
-      return c.json(op.run(db, input.data as never, userId))
+      const result = op.run(db, input.data as never, userId)
+      // An app that does not ask for everyone would show a caregiver's visit as the baby's. Only this route filters:
+      // the assistant runs the operation itself and needs every row.
+      const babyOnly = operationId === LIST_APPOINTMENTS && c.req.query(EVERYONE_QUERY) !== EVERYONE_ON
+      return c.json(babyOnly && Array.isArray(result) ? result.filter(isBabyVisit) : result)
     })
   }
   app.post('/importAppointments', async (c) => {

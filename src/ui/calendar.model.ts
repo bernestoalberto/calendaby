@@ -40,6 +40,10 @@ export interface VisitRowProps {
   children?: ReactNode
 }
 
+export interface WhoBadgeProps {
+  visit: Pick<Appointment, 'who'>
+}
+
 export interface PendingRowProps extends Pick<VisitRowProps, 'now' | 'prep' | 'source'>, Pick<CalendarProps, 'onDecide'> {
   item: Appointment
 }

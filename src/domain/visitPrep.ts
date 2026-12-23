@@ -3,7 +3,7 @@ import type { CheckupSchedule } from '../knowledge/checkups.model.js'
 import { weeksOld } from '../knowledge/index.js'
 import type { RedFlag } from '../knowledge/red-flags.model.js'
 import { SOURCES, type Source } from '../knowledge/sources.js'
-import type { Appointment } from './appointments.js'
+import { isBabyVisit, type Appointment } from './appointments.js'
 import type { BabyEvent } from './events.js'
 import { feedForecast } from './predictions.js'
 import { DEFAULT_TIMING_CONFIG } from './timingConfig.js'
@@ -71,7 +71,8 @@ function expectations(ageWeeks: number, redFlags: readonly RedFlag[], schedule: 
 
 /**
  * What to expect at an appointment and how to fit it around the baby's day. Facts come from the cited knowledge in
- * `src/knowledge/`, never from a model's memory; the plan comes from the baby's own log.
+ * `src/knowledge/`, never from a model's memory; the plan comes from the baby's own log. A caregiver's or unknown visit
+ * gets only the time to leave.
  */
 export function visitPrep(
   a: Appointment,
@@ -87,6 +88,7 @@ export function visitPrep(
   if (start === undefined) return { expect: [], plan: [] }
 
   const plan = [`Leave by ${clockText(start - timing.visitLeaveLeadMin * 60_000)}.`]
+  if (!isBabyVisit(a)) return { expect: [], plan }
   const feed = feedForecast(events, now)
   if (feed) {
     plan.push(`${baby} usually feeds about every ${formatMinutes(feed.intervalMin)}. Plan a feed 30 to 45 minutes before the visit.`)

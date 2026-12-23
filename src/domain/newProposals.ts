@@ -1,4 +1,7 @@
-import type { Appointment } from './appointments.js'
+import { isBabyVisit, type Appointment } from './appointments.js'
+
+/** Used when any find is not known to be the baby's: a lock screen must not show it. */
+const PRIVATE_ALERT = { title: 'Found appointments in your email', body: 'Open Visits to review them.' } as const
 
 /**
  * Appointments waiting for a decision that this phone has not been told about yet. `seen` is undefined the first time
@@ -11,6 +14,7 @@ export function newProposals(seen: ReadonlySet<string> | undefined, list: Appoin
 
 /** The text of the notification for freshly found appointments. The email's words are data and shown as plain text only. */
 export function proposalAlert(baby: string, found: Appointment[]): { title: string; body: string } {
+  if (!found.every(isBabyVisit)) return PRIVATE_ALERT
   if (found.length === 1) {
     const a = found[0]
     const when = a.startsAt

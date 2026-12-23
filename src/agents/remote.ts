@@ -23,8 +23,9 @@ const MAX_FOLLOW_UPS = 5
 const MAX_FOLLOW_UP_TEXT = 80
 const TIMEOUT_MESSAGE = 'The server took too long to answer'
 // Opt-ins an older server ignores: a query string, not a body field (its strict bodies would refuse one) or a header
-// (its CORS would refuse one). `partial` lets a push store the good events and name the rejected ones.
-const OPT_IN_QUERY: Readonly<Record<string, string>> = { pushChanges: '?partial=1' }
+// (its CORS would refuse one). `partial` lets a push store the good events and name the rejected ones;
+// `everyone` says this app keeps a caregiver's visits apart from the baby's.
+const OPT_IN_QUERY: Readonly<Record<string, string>> = { pushChanges: '?partial=1', listAppointments: '?everyone=1' }
 
 const AgentTracker = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/),

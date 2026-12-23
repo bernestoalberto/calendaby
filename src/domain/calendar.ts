@@ -41,6 +41,7 @@ export function buildAgenda(
       source: 'appointment',
       status: a.status,
       health: a.health,
+      who: a.who,
     })
   }
   for (const e of events) items.push({ ...e, source: 'calendar' })

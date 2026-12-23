@@ -75,6 +75,31 @@ describe('Calendar', () => {
     expect(hidden).not.toContain('Nothing in the next two weeks.')
   })
 
+  it.each([
+    [undefined, 'Baby'],
+    ['baby', 'Baby'],
+    ['caregiver', 'Caregiver'],
+    ['unknown', 'Health'],
+  ] as const)('badges a visit for %s as %s, with Add note only for the baby', (who, badge) => {
+    const html = render({ agenda: [{ ...checkup, who }] })
+    expect(html).toContain(`>${badge}</`)
+    expect(html).not.toContain('>Doctor<')
+    expect(html.includes('aria-label="Add note for Checkup"')).toBe(badge === 'Baby')
+  })
+
+  it.each([
+    [undefined, 'Baby'],
+    ['baby', 'Baby'],
+    ['caregiver', 'Caregiver'],
+    ['unknown', 'Health'],
+  ] as const)('says who a found email is for (%s: %s) in both lists', (who, badge) => {
+    const found = render({ pending: [{ ...timed, title: 'Dr. Lee', health: true, who }] })
+    expect(found).toContain(`>${badge}</span>`)
+    const hidden = render({ hiddenPending: [{ ...untimed, who }] })
+    expect(hidden.slice(hidden.indexOf('<details'))).toContain(`>${badge}</span>`)
+    expect(hidden).toContain('From your email')
+  })
+
   it('has the tour target signed in and signed out', () => {
     expect(render({})).toContain(TOUR_TARGET)
     expect(render({}, { signedIn: false })).toContain(TOUR_TARGET)
