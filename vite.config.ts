@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { waitUntil } from '@vercel/functions'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -11,6 +12,7 @@ import { followUpSuggesterFromEnv } from './agent/followUps.ts'
 import { createApp, sharedDb } from './backend/app.ts'
 import { userCalendar } from './backend/calendar.ts'
 import { entitlementsFrom, paywallDisabled } from './backend/entitlement.ts'
+import { createFeedbackNotifier } from './backend/feedbackEmail.ts'
 import { googlePlayClient, playConfigFromEnv } from './backend/play.ts'
 import { sharedStore } from './backend/sharedStore.ts'
 import { stripeClient, stripeConfigFromEnv } from './backend/stripe.ts'
@@ -106,6 +108,7 @@ function vercelApi(): Plugin {
             suggester: followUpSuggesterFromEnv(),
             calendar: userCalendar,
             shared: sharedStore,
+            notifyFeedback: createFeedbackNotifier({ env: process.env, fetch, defer: waitUntil }),
             entitlements,
             play,
             stripe,

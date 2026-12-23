@@ -336,7 +336,8 @@ const MIGRATIONS: string[][] = [
     )`,
   ],
   [
-    // Messages parents send the owner from the app. Read only with the owner script (scripts/feedback.mjs).
+    // Messages parents send the owner from the app. Read with the owner script (scripts/feedback.mjs) and also emailed to
+    // the owner when email is configured (feedbackEmail.ts).
     `CREATE TABLE feedback (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,

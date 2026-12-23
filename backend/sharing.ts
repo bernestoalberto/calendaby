@@ -9,6 +9,7 @@ import { LEGACY_SHARED_KEYS, SettingChange } from '../src/domain/sharedSettings.
 import { FeedbackInputSchema } from '../src/domain/feedback.js'
 import { HouseholdError, type SharedStore } from './household.js'
 import type { RouteContext } from './sharing.model.js'
+import type { FeedbackMessage, FeedbackNotifier } from './feedbackEmail.model.js'
 
 export type Env = { Variables: { userId: string | null } }
 
@@ -89,8 +90,22 @@ function failure(c: Context<Env>, err: unknown) {
   return c.json({ error: 'Could not reach the shared log' }, 502)
 }
 
+/** The message is already saved, so a notifier that throws must not turn the reply into a failure. */
+function notifySafely(notify: FeedbackNotifier | undefined, message: FeedbackMessage) {
+  try {
+    notify?.(message)
+  } catch (err) {
+    console.error('feedback notifier failed', err instanceof Error ? err.name : 'unknown error')
+  }
+}
+
 /** Registers the household routes: one POST per operation, like the rest of the backend. */
-export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLocal: (userId: string) => void) {
+export function mountSharing(
+  app: Hono<Env>,
+  provider: SharedProvider,
+  forgetLocal: (userId: string) => void,
+  notifyFeedback?: FeedbackNotifier,
+) {
   function route<S extends z.ZodType>(
     id: string,
     input: S,
@@ -131,6 +146,7 @@ export function mountSharing(app: Hono<Env>, provider: SharedProvider, forgetLoc
     try {
       const result = await (await provider()).addFeedback(userId, input.data)
       if (result === 'too_many') return c.json({ error: 'You have sent a lot of feedback today. Try again tomorrow.' }, 429)
+      notifySafely(notifyFeedback, { userId, ...input.data })
       return c.json({ ok: true })
     } catch (err) {
       return failure(c, err)

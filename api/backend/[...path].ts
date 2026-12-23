@@ -1,3 +1,4 @@
+import { waitUntil } from '@vercel/functions'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { gmailImporter } from '../../agent/appointments.js'
@@ -6,6 +7,7 @@ import { createApp, sharedDb } from '../../backend/app.js'
 import { verifyHumanRequest } from '../../backend/botid.js'
 import { userCalendar } from '../../backend/calendar.js'
 import { entitlementsFrom, paywallDisabled } from '../../backend/entitlement.js'
+import { createFeedbackNotifier } from '../../backend/feedbackEmail.js'
 import { googlePlayClient, playConfigFromEnv } from '../../backend/play.js'
 import { sharedStore } from '../../backend/sharedStore.js'
 import { stripeClient, stripeConfigFromEnv } from '../../backend/stripe.js'
@@ -30,7 +32,8 @@ function handler() {
   const stripeConfig = stripeConfigFromEnv()
   const stripe = stripeConfig && stripeClient(stripeConfig)
   const entitlements = !paywallDisabled() && (play || stripe) ? entitlementsFrom(sharedStore) : undefined
-  root.route('/api/backend', createApp(sharedDb(), { importer: gmailImporter, suggester: followUpSuggesterFromEnv(), calendar: userCalendar, shared: sharedStore, entitlements, play, stripe }))
+  const notifyFeedback = createFeedbackNotifier({ env: process.env, fetch, defer: waitUntil })
+  root.route('/api/backend', createApp(sharedDb(), { importer: gmailImporter, suggester: followUpSuggesterFromEnv(), calendar: userCalendar, shared: sharedStore, notifyFeedback, entitlements, play, stripe }))
   return root
 }
 

@@ -9,6 +9,7 @@ import type { Entitlements } from './entitlementTypes.js'
 import type { PlayClient } from './playTypes.js'
 import type { StripeClient } from './stripe.model.js'
 import { openDb, type Db } from './db.js'
+import type { FeedbackNotifier } from './feedbackEmail.model.js'
 import { mountFollowUps } from './followUps.js'
 import type { FollowUpSuggester } from './followUps.model.js'
 import { googleConnectionStatus, GoogleError } from './gmail.js'
@@ -32,6 +33,8 @@ interface AppOptions {
   suggester?: FollowUpSuggester
   calendar?: (userId: string, from: number, to: number) => Promise<CalEvent[]>
   shared?: SharedProvider
+  /** Told about each saved feedback message; left out, no email is sent. */
+  notifyFeedback?: FeedbackNotifier
   /** When set, the paid routes answer 402 to a signed-in user without a subscription. Left out, nothing is gated. */
   entitlements?: Entitlements
   play?: PlayClient
@@ -54,7 +57,7 @@ const ExchangeGoogleInput = z.strictObject({
 
 export function createApp(
   db: Db,
-  { verify, importer, suggester, calendar, shared, entitlements, play, stripe, now, googleOAuth, oauthFetch }: AppOptions = {},
+  { verify, importer, suggester, calendar, shared, notifyFeedback, entitlements, play, stripe, now, googleOAuth, oauthFetch }: AppOptions = {},
 ) {
   const app = new Hono<Env>()
   app.use('*', async (c, next) => {
@@ -151,7 +154,7 @@ export function createApp(
     return c.json({ disconnected: true })
   })
   if (shared) {
-    mountSharing(app, shared, (userId) => db.forgetAppointments(userId))
+    mountSharing(app, shared, (userId) => db.forgetAppointments(userId), notifyFeedback)
     mountEntitlement(app, { provider: shared, play, stripe, now })
   }
   return app

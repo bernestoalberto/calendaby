@@ -1,7 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BabyEvent } from '../src/domain/events.js'
+import { FEEDBACK_DAILY_LIMIT } from '../src/domain/feedback.js'
+import { inOrder } from '../src/domain/inOrder.js'
 import { createApp } from './app.js'
 import { openDb } from './db.js'
+import { createFeedbackNotifier } from './feedbackEmail.js'
+import type { FeedbackNotifier } from './feedbackEmail.model.js'
 import { PAID_ROUTES } from './entitlement.js'
 import { openShared } from './household.js'
 
@@ -10,6 +14,9 @@ const verify = async (token: string) => users[token] ?? null
 
 const feed = (id: string, at: number, extra: Partial<BabyEvent> = {}): BabyEvent =>
   ({ id, at, loggedBy: 'Mom', kind: 'feed', method: 'bottle', amountMl: 120, ...extra }) as BabyEvent
+
+/** What is left of the day's feedback allowance after one message. */
+const REST_OF_ALLOWANCE = Array.from({ length: FEEDBACK_DAILY_LIMIT - 1 }, (_, i) => i)
 
 let app: ReturnType<typeof createApp>
 
@@ -44,9 +51,68 @@ describe('sendFeedback', () => {
 
   it('saves a message without creating a household, and answers 429 after the daily allowance', async () => {
     expect((await call('tok_mom', 'sendFeedback', { title: 'Idea', body: 'More naps' })).body).toEqual({ ok: true })
-    for (let i = 1; i < 5; i++) await call('tok_mom', 'sendFeedback', { title: 'Idea', body: 'More' })
+    await inOrder(REST_OF_ALLOWANCE, () => call('tok_mom', 'sendFeedback', { title: 'Idea', body: 'More' }))
     expect((await call('tok_mom', 'sendFeedback', { title: 'Idea', body: 'More' })).status).toBe(429)
     expect((await call('tok_mom', 'householdInfo')).body).toMatchObject({ members: [{ you: true }] })
+  })
+})
+
+describe('sendFeedback email', () => {
+  const idea = { title: 'Idea', body: 'More naps' }
+
+  async function useNotifier(notifyFeedback: FeedbackNotifier) {
+    const store = await openShared({ url: ':memory:' })
+    app = createApp(openDb(':memory:'), { verify, shared: async () => store, notifyFeedback })
+    return store
+  }
+
+  it('notifies once for a saved message, and never for a refused one', async () => {
+    const notify = vi.fn<FeedbackNotifier>()
+    await useNotifier(notify)
+    expect((await call(undefined, 'sendFeedback', idea)).status).toBe(401)
+    expect((await call('tok_mom', 'sendFeedback', { title: '', body: 'b' })).status).toBe(400)
+    expect(notify).not.toHaveBeenCalled()
+    expect((await call('tok_mom', 'sendFeedback', idea)).status).toBe(200)
+    expect(notify.mock.calls).toEqual([[{ userId: 'user_mom', ...idea }]])
+    await inOrder(REST_OF_ALLOWANCE, () => call('tok_mom', 'sendFeedback', idea))
+    expect((await call('tok_mom', 'sendFeedback', idea)).status).toBe(429)
+    expect(notify).toHaveBeenCalledTimes(FEEDBACK_DAILY_LIMIT)
+  })
+
+  it('does not notify when the message could not be saved', async () => {
+    const notify = vi.fn<FeedbackNotifier>()
+    const store = await useNotifier(notify)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(store, 'addFeedback').mockRejectedValue(new Error('down'))
+    expect((await call('tok_mom', 'sendFeedback', idea)).status).toBe(502)
+    expect(notify).not.toHaveBeenCalled()
+    logged.mockRestore()
+  })
+
+  it('still answers ok when the notifier throws', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await useNotifier(() => {
+      throw new Error(`${idea.title}: ${idea.body}`)
+    })
+    expect(await call('tok_mom', 'sendFeedback', idea)).toEqual({ status: 200, body: { ok: true } })
+    const text = logged.mock.calls.flat().map(String).join(' ')
+    expect(text).toContain('feedback notifier failed')
+    expect(text).not.toContain(idea.title)
+    expect(text).not.toContain(idea.body)
+    logged.mockRestore()
+  })
+
+  it('does not wait for the email', async () => {
+    const send = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined))
+    await useNotifier(
+      createFeedbackNotifier({
+        env: { RESEND_API_KEY: 're_test_key', FEEDBACK_EMAIL_TO: 'owner@example.com' },
+        fetch: send,
+        defer: () => undefined,
+      }),
+    )
+    expect(await call('tok_mom', 'sendFeedback', idea)).toEqual({ status: 200, body: { ok: true } })
+    expect(send).toHaveBeenCalledTimes(1)
   })
 })
 
