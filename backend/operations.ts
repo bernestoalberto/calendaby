@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { Appointment } from '../src/domain/appointments.js'
 import { BabyEvent } from '../src/domain/events.js'
 import type { Db } from './db.js'
+import { flagAppointments } from './healthTerms.js'
 
 function operation<S extends z.ZodType, R>(description: string, input: S, run: (db: Db, input: z.infer<S>) => R) {
   return { description, input, run }
@@ -32,7 +33,7 @@ export const userOperations = {
   listAppointments: userOperation(
     'List imported appointments, soonest first; those without a time come last.',
     z.strictObject({}),
-    (db, _input, userId) => db.appointments(userId),
+    (db, _input, userId) => flagAppointments(db.listHealthTerms(), db.appointments(userId)),
   ),
   setAppointmentStatus: userOperation(
     'Confirm or dismiss an appointment. An appointment without a time cannot be confirmed.',

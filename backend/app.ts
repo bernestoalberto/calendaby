@@ -10,6 +10,7 @@ import type { PlayClient } from './playTypes.js'
 import type { StripeClient } from './stripe.model.js'
 import { openDb, type Db } from './db.js'
 import type { FeedbackNotifier } from './feedbackEmail.model.js'
+import { flagCalendarEvents } from './healthTerms.js'
 import { mountFollowUps } from './followUps.js'
 import type { FollowUpSuggester } from './followUps.model.js'
 import { googleConnectionStatus, GoogleError } from './gmail.js'
@@ -98,7 +99,8 @@ export function createApp(
     if (!userId) return c.json({ error: 'Sign in required' }, 401)
     if (!calendar) return c.json({ error: 'Calendar is not configured' }, 503)
     try {
-      return c.json(await calendar(userId, input.data.from, input.data.to))
+      const events = await calendar(userId, input.data.from, input.data.to)
+      return c.json(flagCalendarEvents(db.listHealthTerms(), events))
     } catch (err) {
       console.error('calendar failed', err)
       return c.json({ error: err instanceof GoogleError ? err.message : 'Could not read Google Calendar' }, 502)

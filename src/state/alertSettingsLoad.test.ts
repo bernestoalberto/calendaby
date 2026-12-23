@@ -116,4 +116,9 @@ describe('readStoredAppointments', () => {
     expect(saved).toBe(true)
     expect(list.map((a) => a.id)).toEqual(['a1'])
   })
+
+  it('keeps whether each stored visit is a health visit', () => {
+    const { list } = readStoredAppointments(JSON.stringify([{ ...VISIT, health: false }, { ...VISIT, health: true }, VISIT]))
+    expect(list.map((a) => a.health)).toEqual([false, true, undefined])
+  })
 })

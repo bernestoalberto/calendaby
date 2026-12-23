@@ -3,7 +3,9 @@ import { z } from 'zod'
 import type { Db } from '../backend/db.js'
 import { userCalendar, type CalEvent } from '../backend/calendar.js'
 import { gmailMailbox, googleAccessToken, type Mail } from '../backend/gmail.js'
+import { flagCalendarEvents } from '../backend/healthTerms.js'
 import { userOperations } from '../backend/operations.js'
+import { DAY_MS } from '../src/domain/durations.js'
 
 /** What the chat agent may read from the signed-in parent's Google account. Read-only. */
 export interface Google {
@@ -37,11 +39,13 @@ export function googleTools(google: Google, db: Db, now: number) {
       }),
     }),
     listCalendar: tool({
-      description: "List the parent's Google Calendar events for the next N days (titles and epoch-ms times).",
+      description:
+        "List the parent's Google Calendar events for the next N days (titles and epoch-ms times). " +
+        'health false means it is probably not a health visit.',
       inputSchema: z.object({ days: z.number().int().min(1).max(30) }),
       execute: async ({ days }) => ({
         note: DATA_NOTE,
-        events: await google.calendar(now, now + days * 24 * 3_600_000),
+        events: flagCalendarEvents(db.listHealthTerms(), await google.calendar(now, now + days * DAY_MS)),
       }),
     }),
     listAppointments: tool({

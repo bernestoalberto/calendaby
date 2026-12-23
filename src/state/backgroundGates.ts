@@ -1,3 +1,4 @@
+import { isHealthVisit } from '../domain/calendar'
 import { insightAlert, insightsDue } from '../domain/insights'
 import { newProposals, proposalAlert } from '../domain/newProposals'
 import type {
@@ -10,10 +11,11 @@ import type {
 /**
  * Computes the updated seen-appointment set and optional notification.
  * Waits until alert settings and cached appointments have loaded so new proposals are neither missed nor falsely announced.
+ * A proposal that is not a health visit is recorded as seen but never announced.
  */
 export function evaluateAppointmentAnnounce(input: AppointmentAnnounceInput): AppointmentAnnounceResult | undefined {
   if (!input.loaded) return undefined
-  const found = newProposals(input.seen, [...input.list])
+  const found = newProposals(input.seen, input.list.filter((a) => isHealthVisit(a)))
   const nextSeen = new Set(input.list.map((a) => a.id))
   const shouldNotify = input.announce && found.length > 0 && input.reminders && input.access === 'granted'
   return {

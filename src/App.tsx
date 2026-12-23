@@ -14,7 +14,8 @@ import type { GoogleReturn } from './googleConnect.model'
 import { exportBackupFile, parseBackupJson } from './domain/backup'
 import type { BackupImportResult } from './domain/backup.model'
 import type { Appointment } from './domain/appointments'
-import { buildAgenda, type CalendarEvent } from './domain/calendar'
+import { buildAgenda, splitVisits } from './domain/calendar'
+import type { CalendarEvent } from './domain/calendar.model'
 import { dailyStats, napOutlook } from './domain/analytics'
 import {
   DEFAULT_CHILD_ID,
@@ -547,7 +548,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
     () => buildAgenda(appointments, calEvents, sleepForecast(childEvents, now, schedule, timing), feedForecast(childEvents, now), now, timing),
     [appointments, calEvents, childEvents, now, schedule, timing],
   )
-  const pending = useMemo(() => appointments.filter((a) => a.status === 'proposed' || a.status === 'review'), [appointments])
+  const visits = useMemo(() => splitVisits(appointments, agenda), [appointments, agenda])
   const current = sessions.at(-1)
   const asleep = current !== undefined && current.end === undefined
   // Editing one half of a sleep: the other half, and whether it is the one still running.
@@ -1874,8 +1875,7 @@ function Tracker({ store }: { readonly store: SqliteEventStore }) {
           <Calendar
             signedIn={canUseCalendar}
             now={now}
-            agenda={agenda}
-            pending={pending}
+            visits={visits}
             prep={prep}
             busy={calBusy || connecting}
             error={connectError ?? calError}

@@ -6,11 +6,14 @@ export interface CalEvent {
   startsAt: number // epoch ms
   endsAt: number
   allDay: boolean
+  /** Only for telling health visits apart (flagCalendarEvents drops it); never sent to the app or a model. */
+  location?: string
 }
 
 interface GoogleEvent {
   id: string
   summary?: string
+  location?: string
   start?: { dateTime?: string; date?: string }
   end?: { dateTime?: string; date?: string }
 }
@@ -38,7 +41,7 @@ export async function listCalendarEvents(
     const startsAt = Date.parse(e.start?.dateTime ?? e.start?.date ?? '')
     const endsAt = Date.parse(e.end?.dateTime ?? e.end?.date ?? '')
     if (Number.isNaN(startsAt) || Number.isNaN(endsAt)) continue
-    out.push({ id: e.id, title: e.summary || '(no title)', startsAt, endsAt, allDay: !e.start?.dateTime })
+    out.push({ id: e.id, title: e.summary || '(no title)', startsAt, endsAt, allDay: !e.start?.dateTime, location: e.location })
   }
   return out
 }

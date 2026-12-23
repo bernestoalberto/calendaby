@@ -49,6 +49,12 @@ describe('whatsNew store', () => {
     expect(item).toMatchObject({ tab: 'calendar', target: 'visit-notes', seen: false })
   })
 
+  it('seeds the health-filter highlight on the calendar tab so the tour can reach it', async () => {
+    const store = await SqliteEventStore.open(new NodeSqlDriver())
+    const item = store.whatsNew().find((i) => i.id === 'health-filter')
+    expect(item).toMatchObject({ tab: 'calendar', target: 'health-filter', seen: false })
+  })
+
   it('seeds the shared-babies highlight on the profile tab without a tour target', async () => {
     const store = await SqliteEventStore.open(new NodeSqlDriver())
     const item = store.whatsNew().find((i) => i.id === 'shared-babies')

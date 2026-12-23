@@ -1,4 +1,4 @@
-const DAY_MS = 24 * 3_600_000
+export const DAY_MS = 24 * 3_600_000
 
 /** Look-back for the baby's current rhythm: wake windows, feed gaps. */
 export const RECENT_DAYS_MS = 3 * DAY_MS

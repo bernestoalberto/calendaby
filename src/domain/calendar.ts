@@ -1,27 +1,8 @@
 import type { Appointment } from './appointments.js'
+import type { AgendaItem, CalendarEvent, VisitSplit } from './calendar.model.js'
 import type { SleepForecast, FeedForecast } from './predictions.model.js'
 import { DEFAULT_TIMING_CONFIG } from './timingConfig.js'
 import type { TimingConfig } from './timingConfig.model.js'
-
-export interface AgendaItem {
-  id: string
-  title: string
-  startsAt: number
-  endsAt: number
-  allDay: boolean
-  source: 'appointment' | 'calendar'
-  status?: Appointment['status']
-  /** What the baby's rhythm says about this slot, if anything. */
-  clash?: string
-}
-
-export interface CalendarEvent {
-  id: string
-  title: string
-  startsAt: number
-  endsAt: number
-  allDay: boolean
-}
 
 const HOUR = 3_600_000
 const DEFAULT_VISIT = HOUR
@@ -59,6 +40,7 @@ export function buildAgenda(
       allDay: false,
       source: 'appointment',
       status: a.status,
+      health: a.health,
     })
   }
   for (const e of events) items.push({ ...e, source: 'calendar' })
@@ -80,4 +62,20 @@ export function buildAgenda(
       return i
     })
     .sort((a, b) => a.startsAt - b.startsAt)
+}
+
+/** Shown unless the server said it is not a health visit; the parent's own yes always wins over an old flag. */
+export function isHealthVisit(visit: Pick<AgendaItem, 'status' | 'health'>): boolean {
+  return visit.status === 'confirmed' || visit.health !== false
+}
+
+/** Parts the health visits from everything else, for the Visits screen. */
+export function splitVisits(appointments: readonly Appointment[], agenda: readonly AgendaItem[]): VisitSplit {
+  const pending = appointments.filter((a) => a.status === 'proposed' || a.status === 'review')
+  return {
+    pending: pending.filter((a) => isHealthVisit(a)),
+    agenda: agenda.filter((i) => isHealthVisit(i)),
+    hiddenPending: pending.filter((a) => !isHealthVisit(a)),
+    hiddenEvents: agenda.filter((i) => i.source === 'calendar' && !isHealthVisit(i)),
+  }
 }

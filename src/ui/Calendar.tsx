@@ -1,38 +1,16 @@
 import { useCallback, useState } from 'react'
-import type { Appointment } from '../domain/appointments'
-import type { AgendaItem } from '../domain/calendar'
-import type { VisitNote } from '../domain/visitNotes.model'
 import type { VisitPrep } from '../domain/visitPrep'
+import type { AppointmentRowProps, CalendarProps, EventRowProps, PendingRowProps, VisitRowProps } from './calendar.model'
 import { Badge } from './controls'
 import { CheckIcon, CloseIcon } from './icons'
-import type { FollowUpSuggestionsProps } from './followUpForm.model'
-import type { NoteDraftEvent, VisitTarget } from './visitNoteDraft.model'
+import type { VisitTarget } from './visitNoteDraft.model'
 import { VisitNotes } from './VisitNotes'
 
 /** The screen's name. The internal tab id stays `calendar`; Google events keep their "Calendar" badge. */
 const PAGE_TITLE = 'Appointments'
-
-interface Props {
-  signedIn: boolean
-  now: number
-  agenda: AgendaItem[]
-  pending: Appointment[]
-  /** What to expect and the plan for each appointment, by appointment id. */
-  prep: Record<string, VisitPrep>
-  busy: boolean
-  error?: string
-  googleConnected?: boolean
-  onConnectGoogle?: () => void
-  onSync: () => void
-  onDecide: (id: string, status: 'confirmed' | 'dismissed') => void
-  /** The active child: switching child starts the notes card over, so a draft never saves to the wrong one. */
-  childId: string
-  visitNotes: readonly VisitNote[]
-  onSaveVisitNote: (draft: NoteDraftEvent, id?: string) => Promise<string | undefined>
-  requestFollowUps?: FollowUpSuggestionsProps['request']
-  onAddReminder?: FollowUpSuggestionsProps['onAdd']
-  reminderRing?: FollowUpSuggestionsProps['ringState']
-}
+const EMAIL_SOURCE = 'From your email'
+const NOTHING_TEXT = 'Nothing in the next two weeks.'
+const ONLY_OTHER_TEXT = 'No health appointments in the next two weeks. See Other events below.'
 
 function when(item: { startsAt?: number; allDay?: boolean }, now: number): string {
   if (item.startsAt === undefined) return 'No time found'
@@ -66,7 +44,67 @@ function Prep({ info }: Readonly<{ info: VisitPrep | undefined }>) {
   )
 }
 
-export function Calendar(p: Readonly<Props>) {
+function VisitRow({ item, now, prep, source, end, children }: Readonly<VisitRowProps>) {
+  return (
+    <div className="card-foot">
+      <div>
+        <b>{item.title}</b>
+        <p className="muted">
+          {when(item, now)}
+          {item.provider ? ` • ${item.provider}` : ''}
+          {source ? ` • ${source}` : ''}
+        </p>
+        {item.clash && <p className="warning">{item.clash}</p>}
+        <Prep info={prep} />
+        {children}
+      </div>
+      {end}
+    </div>
+  )
+}
+
+/** An appointment found in email, waiting for the parent's decision; one with no time can only be dismissed. */
+function PendingRow({ item, onDecide, ...row }: Readonly<PendingRowProps>) {
+  const end = (
+    <div>
+      {item.startsAt !== undefined && (
+        <button type="button" className="icon-button" aria-label={`Confirm ${item.title}`} onClick={() => onDecide(item.id, 'confirmed')}>
+          <CheckIcon />
+        </button>
+      )}
+      <button type="button" className="icon-button" aria-label={`Dismiss ${item.title}`} onClick={() => onDecide(item.id, 'dismissed')}>
+        <CloseIcon />
+      </button>
+    </div>
+  )
+  return <VisitRow {...row} item={item} end={end} />
+}
+
+function EventRow(row: Readonly<EventRowProps>) {
+  return <VisitRow {...row} end={<Badge tone="sage">Calendar</Badge>} />
+}
+
+function AppointmentRow({ item, onAddNote, ...row }: Readonly<AppointmentRowProps>) {
+  return (
+    <VisitRow {...row} item={item} end={<Badge tone="lilac">Doctor</Badge>}>
+      <button type="button" className="pill quiet" aria-label={`Add note for ${item.title}`} onClick={() => onAddNote({ id: item.id, title: item.title })}>
+        Add note
+      </button>
+    </VisitRow>
+  )
+}
+
+function PageTitle() {
+  return (
+    <h2 className="page-title" data-tour="health-filter">
+      {PAGE_TITLE}
+    </h2>
+  )
+}
+
+export function Calendar(p: Readonly<CalendarProps>) {
+  const { pending, agenda, hiddenPending, hiddenEvents } = p.visits
+  const hiddenCount = hiddenPending.length + hiddenEvents.length
   const [noteFor, setNoteFor] = useState<VisitTarget>()
   const clearNoteFor = useCallback(() => setNoteFor(undefined), [])
   const notes = (
@@ -84,7 +122,7 @@ export function Calendar(p: Readonly<Props>) {
   if (!p.signedIn) {
     return (
       <div className="stack">
-        <h2 className="page-title">{PAGE_TITLE}</h2>
+        <PageTitle />
         <p className="muted">Sign in with Google to see doctor appointments and your calendar here.</p>
         {notes}
       </div>
@@ -94,7 +132,7 @@ export function Calendar(p: Readonly<Props>) {
   return (
     <div className="stack">
       <div className="card-head">
-        <h2 className="page-title">{PAGE_TITLE}</h2>
+        <PageTitle />
         {!needsGoogle && (
           <button type="button" className="pill quiet" disabled={p.busy} onClick={p.onSync}>
             {p.busy ? 'Syncing…' : 'Sync Gmail'}
@@ -125,32 +163,13 @@ export function Calendar(p: Readonly<Props>) {
         </div>
       )}
 
-      {p.pending.length > 0 && (
+      {pending.length > 0 && (
         <section className="card">
           <div className="card-head">
             <h3>Found in your email</h3>
           </div>
-          {p.pending.map((a) => (
-            <div key={a.id} className="card-foot">
-              <div>
-                <b>{a.title}</b>
-                <p className="muted">
-                  {when(a, p.now)}
-                  {a.provider ? ` • ${a.provider}` : ''}
-                </p>
-                <Prep info={p.prep[a.id]} />
-              </div>
-              <div>
-                {a.startsAt !== undefined && (
-                  <button type="button" className="icon-button" aria-label={`Confirm ${a.title}`} onClick={() => p.onDecide(a.id, 'confirmed')}>
-                    <CheckIcon />
-                  </button>
-                )}
-                <button type="button" className="icon-button" aria-label={`Dismiss ${a.title}`} onClick={() => p.onDecide(a.id, 'dismissed')}>
-                  <CloseIcon />
-                </button>
-              </div>
-            </div>
+          {pending.map((a) => (
+            <PendingRow key={a.id} item={a} now={p.now} prep={p.prep[a.id]} onDecide={p.onDecide} />
           ))}
         </section>
       )}
@@ -159,24 +178,27 @@ export function Calendar(p: Readonly<Props>) {
         <div className="card-head">
           <h3>Coming up</h3>
         </div>
-        {p.agenda.length === 0 && <p className="muted">Nothing in the next two weeks.</p>}
-        {p.agenda.map((i) => (
-          <div key={i.id} className="card-foot">
-            <div>
-              <b>{i.title}</b>
-              <p className="muted">{when(i, p.now)}</p>
-              {i.clash && <p className="warning">{i.clash}</p>}
-              {i.source === 'appointment' && <Prep info={p.prep[i.id]} />}
-              {i.source === 'appointment' && (
-                <button type="button" className="pill quiet" aria-label={`Add note for ${i.title}`} onClick={() => setNoteFor({ id: i.id, title: i.title })}>
-                  Add note
-                </button>
-              )}
-            </div>
-            <Badge tone={i.source === 'appointment' ? 'lilac' : 'sage'}>{i.source === 'appointment' ? 'Doctor' : 'Calendar'}</Badge>
-          </div>
-        ))}
+        {agenda.length === 0 && <p className="muted">{hiddenCount > 0 ? ONLY_OTHER_TEXT : NOTHING_TEXT}</p>}
+        {agenda.map((i) =>
+          i.source === 'appointment' ? (
+            <AppointmentRow key={i.id} item={i} now={p.now} prep={p.prep[i.id]} onAddNote={setNoteFor} />
+          ) : (
+            <EventRow key={i.id} item={i} now={p.now} />
+          ),
+        )}
       </section>
+
+      {hiddenCount > 0 && (
+        <details className="card other-events">
+          <summary>{`Other events (${hiddenCount})`}</summary>
+          {hiddenPending.map((a) => (
+            <PendingRow key={a.id} item={a} now={p.now} prep={p.prep[a.id]} source={EMAIL_SOURCE} onDecide={p.onDecide} />
+          ))}
+          {hiddenEvents.map((i) => (
+            <EventRow key={i.id} item={i} now={p.now} />
+          ))}
+        </details>
+      )}
       {notes}
     </div>
   )

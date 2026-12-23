@@ -11,5 +11,7 @@ export const Appointment = z.object({
   startsAt: z.number().int().positive().optional(), // epoch ms
   endsAt: z.number().int().positive().optional(),
   status: AppointmentStatus,
+  /** Set by the server on every read; missing in a cache saved before the server sent it. */
+  health: z.boolean().optional(),
 })
 export type Appointment = z.infer<typeof Appointment>

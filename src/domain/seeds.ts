@@ -675,4 +675,11 @@ export const SEEDS: Seed[] = [
       `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('nursing-switch', 'Feeding buttons that fit', 'Log now starts on the way you last fed, and the Breastfeeding tab opens on Pumping after you pump. If you never nurse, turn Nursing off in Profile > Features.', 'profile', '', 'Profile > Features', 180)`,
     ],
   },
+  {
+    id: 'whatsNew-v13',
+    since: Infinity,
+    statements: [
+      `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('health-filter', 'Only health visits', 'The Visits screen now shows only health appointments, such as doctor, therapy and pharmacy visits. Anything else we find is under Other events.', 'calendar', 'health-filter', 'Bottom bar > Visits', 190)`,
+    ],
+  },
 ]

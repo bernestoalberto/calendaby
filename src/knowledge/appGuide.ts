@@ -62,6 +62,7 @@ const APP_GUIDE: readonly AppGuideEntry[] = [
     where: 'Bottom bar > Visits',
     steps: [
       'Tap "Sync Gmail" to scan for appointment emails as proposals, then Confirm or Dismiss each one.',
+      'Visits shows health appointments (doctor, therapy, pharmacy and similar). Anything else found in Gmail or Google Calendar is under "Other events" on the same screen; confirming a found email there moves it to the main list.',
       'Confirmed visits appear in the two-week agenda and flag overlaps with predicted naps or feeds.',
       'Open a visit to see "What to expect" (checkup details, recorded vaccines, and leave-by time).',
       'Visit notes: tap "Add note" in the Visit notes card (or Add note on a visit to link it), type or tap the mic to say it, then Save note. Tap Edit on a note to change it. Notes are shared with your co-parent. A note goes to the AI only when you tap "Suggest reminders" on it (signed in, with a subscription); each suggestion becomes a reminder only when you tap "Add reminder", and reminders stay on this phone.',

@@ -107,7 +107,7 @@ describe.each([
     const { call } = await imported()
     expect(await call('user_b', 'listAppointments', {})).toEqual([])
     expect(await call('user_b', 'setAppointmentStatus', { id: 'gmail:a', status: 'dismissed' })).toEqual({ updated: false })
-    expect(await call('user_a', 'listAppointments', {})).toEqual([visit])
+    expect(await call('user_a', 'listAppointments', {})).toEqual([{ ...visit, health: true }])
   })
 
   it('gives each user their own copy of the same email', async () => {
@@ -135,7 +135,7 @@ describe.each([
     await call('user_b', 'importAppointments', { now })
     await call('user_a', 'deleteMyData', {})
     expect(await call('user_a', 'listAppointments', {})).toEqual([])
-    expect(await call('user_b', 'listAppointments', {})).toEqual([visit])
+    expect(await call('user_b', 'listAppointments', {})).toEqual([{ ...visit, health: true }])
   })
 
   it('needs a signed-in user to list or change them', async () => {

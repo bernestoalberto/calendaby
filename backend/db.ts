@@ -5,6 +5,8 @@ import { CHECKUPS, parseCheckupSchedule } from '../src/knowledge/checkups.js'
 import type { CheckupSchedule, Region } from '../src/knowledge/checkups.model.js'
 import { GUIDES } from '../src/knowledge/guidance.js'
 import { GuideSchema, type Guide } from '../src/knowledge/guidance.model.js'
+import { HealthTermSchema, type HealthTerm } from './healthTerms.model.js'
+import { DEFAULT_HEALTH_TERMS } from './healthTerms.seed.js'
 import { RedFlagSchema, type RedFlag } from '../src/knowledge/red-flags.model.js'
 import { DEFAULT_RED_FLAGS } from '../src/knowledge/red-flags.seed.js'
 
@@ -50,6 +52,22 @@ const CREATE_CHECKUP_VISIT_SQL =
 const INSERT_CHECKUP_VISIT_SQL =
   'insert or ignore into checkup_visit (id, region, at_weeks, label, vaccines, sort) values (?, ?, ?, ?, ?, ?)'
 const LIST_CHECKUP_VISITS_SQL = 'select at_weeks as at, label, vaccines from checkup_visit where region = ? order by sort, id'
+const CREATE_HEALTH_TERMS_SQL =
+  'create table if not exists health_term (term text primary key, kind text not null, not_after_number integer not null, skip_location integer not null)'
+const INSERT_HEALTH_TERM_SQL =
+  'insert or ignore into health_term (term, kind, not_after_number, skip_location) values (?, ?, ?, ?)'
+const LIST_HEALTH_TERMS_SQL =
+  'select term, kind, not_after_number as notAfterNumber, skip_location as skipLocation from health_term order by term'
+
+function parseHealthTermRow(row: Record<string, unknown>): HealthTerm[] {
+  const parsed = HealthTermSchema.safeParse({
+    term: row.term,
+    kind: row.kind,
+    notAfterNumber: Boolean(row.notAfterNumber),
+    skipLocation: Boolean(row.skipLocation),
+  })
+  return parsed.success ? [parsed.data] : []
+}
 
 function parseRedFlagRow(row: Record<string, unknown>): RedFlag | undefined {
   let patterns: unknown
@@ -124,6 +142,9 @@ function memoryDb() {
     listCheckupSchedule(region: Region = 'us'): CheckupSchedule {
       return CHECKUPS[region]
     },
+    listHealthTerms(): HealthTerm[] {
+      return [...DEFAULT_HEALTH_TERMS]
+    },
   }
 }
 
@@ -162,6 +183,12 @@ export function openDb(path: string = process.env.DB_PATH || (process.env.VERCEL
   }
   const getScheduleStmt = db.prepare(GET_CHECKUP_SCHEDULE_SQL)
   const listVisitsStmt = db.prepare(LIST_CHECKUP_VISITS_SQL)
+  db.exec(CREATE_HEALTH_TERMS_SQL)
+  const insertHealthTerm = db.prepare(INSERT_HEALTH_TERM_SQL)
+  for (const t of DEFAULT_HEALTH_TERMS) {
+    insertHealthTerm.run(t.term, t.kind, Number(t.notAfterNumber), Number(t.skipLocation))
+  }
+  const listHealthTermsStmt = db.prepare(LIST_HEALTH_TERMS_SQL)
   const putAppt = db.prepare(INSERT_APPOINTMENT_SQL)
   const userAppts = db.prepare(USER_APPOINTMENTS_SQL)
   const oneAppt = db.prepare(ONE_APPOINTMENT_SQL)
@@ -216,6 +243,9 @@ export function openDb(path: string = process.env.DB_PATH || (process.env.VERCEL
       const head = getScheduleStmt.get(region) as { name: string; note: string; sources: string } | undefined
       const visits = head ? (listVisitsStmt.all(region) as Array<{ at: number; label: string; vaccines: string }>) : []
       return parseCheckupSchedule(head, visits, region)
+    },
+    listHealthTerms(): HealthTerm[] {
+      return listHealthTermsStmt.all().flatMap((row) => parseHealthTermRow(row))
     },
   }
 }
