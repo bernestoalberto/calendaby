@@ -1,7 +1,7 @@
-import { App as CapacitorApp } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { setAgentTokenSource } from '../agents/remote'
+import { onAppUrlOpen } from '../appUrlOpen'
 import { startNativeGoogleOAuth } from '../googleConnect'
 import {
   currentNativeSession,
@@ -29,26 +29,19 @@ export function NativeAuthGate({ config, children }: Readonly<{ config: NativeSi
     return () => setAgentTokenSource(undefined)
   }, [config])
 
-  useEffect(() => {
-    let removed = false
-    let handle: { remove: () => Promise<void> } | undefined
-    void CapacitorApp.addListener('appUrlOpen', ({ url }) => {
-      if (!isSignInCallback(url)) return
-      void Browser.close().catch(() => undefined)
-      setBusy(true)
-      finishNativeSignIn(config, url)
-        .then(() => setError(undefined))
-        .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.'))
-        .finally(() => setBusy(false))
-    }).then((h) => {
-      if (removed) void h.remove()
-      else handle = h
-    })
-    return () => {
-      removed = true
-      void handle?.remove()
-    }
-  }, [config])
+  useEffect(
+    () =>
+      onAppUrlOpen((url) => {
+        if (!isSignInCallback(url)) return
+        void Browser.close().catch(() => undefined)
+        setBusy(true)
+        finishNativeSignIn(config, url)
+          .then(() => setError(undefined))
+          .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.'))
+          .finally(() => setBusy(false))
+      }),
+    [config],
+  )
 
   function signIn() {
     setError(undefined)

@@ -1,7 +1,7 @@
-import { App as CapacitorApp } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { callBackend } from './agents/remote'
+import { onAppUrlOpen } from './appUrlOpen'
 import type { GoogleConnectionResult, PendingOAuth } from './googleConnect.model'
 import { randomBase64Url, sha256Base64Url } from './pkce'
 
@@ -70,22 +70,18 @@ export function watchNativeGoogleOAuth(
   onError: (err: unknown) => void,
 ): () => void {
   if (!Capacitor.isNativePlatform()) return () => undefined
-  let removed = false
-  let handle: { remove: () => Promise<void> } | undefined
-  void CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+  let stopped = false
+  const unsubscribe = onAppUrlOpen((url) => {
     void handleNativeGoogleCallback(url)
       .then((res) => {
-        if (res && !removed) onConnected(res)
+        if (res && !stopped) onConnected(res)
       })
       .catch((err) => {
-        if (!removed) onError(err)
+        if (!stopped) onError(err)
       })
-  }).then((h) => {
-    if (removed) void h.remove()
-    else handle = h
   })
   return () => {
-    removed = true
-    void handle?.remove()
+    stopped = true
+    unsubscribe()
   }
 }
