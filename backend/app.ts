@@ -9,6 +9,7 @@ import type { Entitlements } from './entitlementTypes.js'
 import type { PlayClient } from './playTypes.js'
 import type { StripeClient } from './stripe.model.js'
 import { openDb, type Db } from './db.js'
+import { errorSummary } from './errorSummary.js'
 import type { FeedbackNotifier } from './feedbackEmail.model.js'
 import { flagCalendarEvents } from './healthTerms.js'
 import { mountFollowUps } from './followUps.js'
@@ -87,7 +88,7 @@ export function createApp(
       const found = await importer(userId, input.data.now)
       return c.json({ found: found.length, added: db.putAppointments(userId, found) })
     } catch (err) {
-      console.error('import failed', err)
+      console.error('import failed', errorSummary(err))
       return c.json({ error: err instanceof GoogleError ? err.message : 'Could not read Gmail' }, 502)
     }
   })
@@ -102,7 +103,7 @@ export function createApp(
       const events = await calendar(userId, input.data.from, input.data.to)
       return c.json(flagCalendarEvents(db.listHealthTerms(), events))
     } catch (err) {
-      console.error('calendar failed', err)
+      console.error('calendar failed', errorSummary(err))
       return c.json({ error: err instanceof GoogleError ? err.message : 'Could not read Google Calendar' }, 502)
     }
   })

@@ -24,6 +24,9 @@ import { GUIDE_RULES, guide, screen, TOPIC_NAMES, weeksOld } from '../src/knowle
 import { APP_GUIDE_TOPICS, findAppGuide } from '../src/knowledge/appGuide.js'
 import type { RedFlag } from '../src/knowledge/red-flags.model.js'
 
+// OpenRouter then skips any provider that may keep prompts for training; with none left, the request fails.
+const PROVIDER_DATA_POLICY = { data_collection: 'deny' } as const
+
 export function apiKey(): string | undefined {
   return process.env.OPEN_ROUTER_API || process.env.OPENROUTER_API_KEY
 }
@@ -33,6 +36,7 @@ export function pickModel(): LanguageModel {
     name: 'openrouter',
     baseURL: 'https://openrouter.ai/api/v1',
     apiKey: apiKey(),
+    transformRequestBody: (body) => ({ ...body, provider: { ...body.provider, ...PROVIDER_DATA_POLICY } }),
   })
   return openrouter.chatModel(process.env.MODEL_NAME || 'openai/gpt-6-luna')
 }

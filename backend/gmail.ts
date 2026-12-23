@@ -5,6 +5,7 @@ import {
 } from './googleOAuth.js'
 import {
   GoogleError,
+  GoogleStatusError,
   InvalidGoogleGrantError,
   type GoogleTokenOptions,
 } from './googleOAuth.model.js'
@@ -13,13 +14,14 @@ import { sharedStore } from './sharedStore.js'
 export { GoogleError }
 
 export function googleStatusError(service: string, status: number): Error {
-  if (status === 401) return new GoogleError('Google access expired. Sign out of Calendaby and sign in again.')
+  if (status === 401) return new GoogleError('Google access expired. Sign out of Calendaby and sign in again.', status)
   if (status === 403) {
     return new GoogleError(
       `Google refused ${service} access. Sign in again and allow ${service}; also check that the ${service} API is enabled for the project and your account is a test user.`,
+      status,
     )
   }
-  return new Error(`${service} returned ${status}`)
+  return new GoogleStatusError(`${service} returned ${status}`, status)
 }
 
 export interface Mail {

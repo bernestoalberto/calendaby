@@ -3,6 +3,7 @@ import { googleFor } from '../agent/google.js'
 import { authenticate } from '../backend/auth.js'
 import { verifyHumanRequest } from '../backend/botid.js'
 import { sharedDb } from '../backend/app.js'
+import { errorSummary } from '../backend/errorSummary.js'
 import { entitlementsFrom, paywallDisabled } from '../backend/entitlement.js'
 import { playConfigFromEnv } from '../backend/play.js'
 import { stripeConfigFromEnv } from '../backend/stripe.js'
@@ -65,7 +66,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     return Response.json(AgentResponse.parse(await runAgent(parsed.data, sharedDb(), undefined, auth.userId ? googleFor(auth.userId) : undefined)), { headers })
   } catch (err) {
-    console.error('agent failed', err)
+    console.error('agent failed', errorSummary(err))
     return Response.json({ error: 'Agent unavailable' }, { status: 502, headers })
   }
 }

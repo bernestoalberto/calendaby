@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   GoogleError,
+  GoogleStatusError,
   InvalidGoogleGrantError,
   type ExchangeCodeParams,
   type ExchangedGoogleToken,
@@ -79,7 +80,7 @@ export async function exchangeGoogleAuthCode(
       grant_type: 'authorization_code',
     }),
   })
-  if (!res.ok) throw new GoogleError('Could not connect your Google account. Please try again.')
+  if (!res.ok) throw new GoogleError('Could not connect your Google account. Please try again.', res.status)
   const parsed = ExchangeResponse.safeParse(await res.json())
   if (!parsed.success) throw new GoogleError('Google returned an unexpected response. Please try again.')
   if (!parsed.data.refresh_token) {
@@ -110,11 +111,11 @@ export async function refreshGoogleAccessToken(
   if (res.status === 400 || res.status === 401) {
     const errBody = TokenErrorResponse.safeParse(await res.json().catch(() => null))
     if (errBody.success && errBody.data.error === 'invalid_grant') {
-      throw new InvalidGoogleGrantError('Google access expired. Connect Gmail again.')
+      throw new InvalidGoogleGrantError('Google access expired. Connect Gmail again.', res.status)
     }
-    throw new GoogleError('Google access expired. Connect Gmail again.')
+    throw new GoogleError('Google access expired. Connect Gmail again.', res.status)
   }
-  if (!res.ok) throw new Error(`Google token refresh returned ${res.status}`)
+  if (!res.ok) throw new GoogleStatusError(`Google token refresh returned ${res.status}`, res.status)
   const parsed = RefreshResponse.safeParse(await res.json())
   if (!parsed.success) throw new Error('Google token refresh returned an invalid payload')
   return parsed.data.access_token
