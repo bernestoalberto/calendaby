@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { APP_BASE_URL } from '../domain/appUrl.js'
 import { BabyEvent, DraftEventSchema, MeasureEvent, MilestoneEvent, VaccineEvent, type DraftEvent } from '../domain/events.js'
 import { InsightCard } from '../domain/insights.js'
 import { ScheduleInput } from '../domain/sharedSettings.js'
@@ -8,7 +9,6 @@ import { WHATS_NEW_TABS } from '../domain/whatsNew.model.js'
 import { parseLog, type CaptureAgent, type CaptureResult } from './capture.js'
 import type { FollowUp, TokenSource } from './remote.model.js'
 
-const NATIVE_BASE_URL = 'https://calendaby.vercel.app'
 /** Sync and list calls answer in well under a second; this only catches a request that will never return. */
 const BACKEND_TIMEOUT_MS = 20_000
 /** Reads Gmail and asks a model per message on the server, which has no limit of its own (Vercel default). */
@@ -124,7 +124,7 @@ async function readToken(signal: AbortSignal | undefined): Promise<string | null
 
 async function post(path: string, body: unknown, fetchImpl: typeof fetch, signal?: AbortSignal): Promise<Response> {
   const cap = (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor
-  const base = cap?.isNativePlatform?.() ? NATIVE_BASE_URL : ''
+  const base = cap?.isNativePlatform?.() ? APP_BASE_URL : ''
   const token = await readToken(signal)
   const res = await bounded(
     fetchImpl(`${base}${path}`, {

@@ -15,6 +15,24 @@ Status: phase 1 (Play server entitlement) built 2026-11-30; phase 1b (Stripe bac
    - Both write to the same Turso `entitlement` table keyed by Clerk `user_id` / household, so a subscription bought on either platform unlocks both Android and the PWA for the whole household.
 5. Terms: Play's own "grace period" is the retry window after a failed renewal. It is not the 3-day trial. In this plan "trial" means the free-trial offer and "grace" means payment retry.
 
+## Confirmed and decided (owner, 2026-12-23)
+
+- **Confirmed:** 3-day trial with a card first, $7.99 monthly and $59.99 yearly, Stripe on the web.
+- **New decision:** when web payment goes live, only the web app is locked. Android stays free until Play Billing is built. This replaces "The restrictions apply to Android and the web app" below for that period.
+- The server can tell the two apart by the Android sign-in token (`isOAuthAccessToken` and `clerkVerifier` in `backend/auth.ts`). Not built: the check returns only the user id, so `requireEntitlement` and `api/agent.ts` cannot see which app is calling yet.
+
+**Warning:** do not set all four `STRIPE_*` values in Production before the screens exist. Doing so locks sync and the assistant for every signed-in parent without a subscription in their household, Android included. `DISABLE_PAYWALL=1` does not help there: it is ignored in Vercel production.
+
+### Must fix before launch
+
+Each was checked by reading the code on 2026-12-23. None was tried against Stripe.
+
+- [ ] `backend/entitlement.ts` reads `current_period_end` from the subscription, but Stripe moved it to the subscription items in version 2025-03-31. On a newer Stripe account the end date is stored as 0, so paying parents would stay locked.
+- [ ] Webhook fields that Stripe sends as `null` would be refused as "Invalid signature". `backend/stripe.model.ts` accepts `null` only for `trial_end`; `customer`, `subscription` and `client_reference_id` must accept it too, and a payload that does not parse needs its own error.
+- [ ] Webhook events can arrive out of order, so an older one could undo a newer one. The event's `created` time is not read, and `updated_at` is the time of arrival.
+- [ ] `getEntitlement` reports the lock as active even with `DISABLE_PAYWALL=1`, while the paid routes are open. This affects local dev and previews only.
+- [ ] Delete my data also erases the record that a trial was used (`stripe_customer`, in `FORGET_USER_SQL` of `backend/household.ts`), so the same person could get another. It erases the Stripe customer id too, and does not cancel the Stripe subscription.
+
 ## What is paid (default, change in the `features` table, rule 9)
 
 Paid: family sharing and sync, the assistant (Ask and Agent), insights, Gmail and Calendar import. Free: logging, Timeline, Today, handoff, Activity, Custom Trackers, growth and milestone screens, vaccine record, on-device Smart Rhythm nap predictions, and notifications on the phone. The owner can change this list; it is a `paid` flag per feature in the on-device `features` table, not a constant.
@@ -36,7 +54,7 @@ Paid: family sharing and sync, the assistant (Ask and Agent), insights, Gmail an
 ## Honest limits
 
 - Google decides eligibility per Google account. Someone who makes a new Google account can get another trial. Play also applies its own abuse checks. We do not try to out-guess that with device ids.
-- "Delete all my data" erases our copy only. It cannot cancel a Play subscription; the screen must say so and link to Play's subscription settings. Google still remembers the trial, so the ledger problem does not come back.
+- "Delete all my data" erases our copy only. It cannot cancel a Play subscription; the screen must say so and link to Play's subscription settings. Google still remembers a Play trial. A Stripe trial is remembered only by us, so deleting forgets it (see Must fix before launch).
 
 ## Phases
 
@@ -66,7 +84,7 @@ Paid: family sharing and sync, the assistant (Ask and Agent), insights, Gmail an
   - `POST /createPortalSession` (Clerk session required): looks up `customer_id` for `userId`, creates a Stripe Billing Portal session, returns `{ url }`.
 - [x] **Webhook route (`backend/entitlement.ts` + `api/stripe/webhook.ts`):**
   - `POST /api/stripe/webhook` (no Clerk auth; verifies `stripe-signature` against raw body using `STRIPE_WEBHOOK_SECRET`).
-  - Maps `checkout.session.completed` (marks `trial_used = 1` if trialing), `customer.subscription.created/updated/deleted`, and `invoice.payment_failed` to `EntitlementState` (`active`, `canceled`, `grace`, `expired`) and writes to Turso `entitlement` with `source = 'stripe'`.
+  - Maps `checkout.session.completed` (always marks `trial_used = 1`) and `customer.subscription.created/updated/deleted` to `EntitlementState` (`active`, `canceled`, `grace`, `expired`) and writes to Turso `entitlement` with `source = 'stripe'`. `invoice.payment_failed` is not handled; a failed renewal arrives as a subscription update with status `past_due`, which maps to `grace`.
 - [x] **Unified `getEntitlement` & `requireEntitlement` (`backend/entitlement.ts`, `backend/app.ts`):**
   - Gate (`requireEntitlement`) and `getEntitlement` enforce when *either* Play or Stripe is configured (`enforced: true`).
   - `getEntitlement` returns `source` (`'play' | 'stripe'`) alongside `entitled`, `state`, `expiresAt`, and `autoRenewing`.

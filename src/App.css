@@ -3017,3 +3017,16 @@ label.pill:focus-within {
   outline: 2px solid currentcolor;
   outline-offset: 2px;
 }
+
+/* The connection address wraps on a narrow phone and one tap selects all of it. */
+.gemini-address {
+  display: block;
+  overflow-wrap: anywhere;
+  -webkit-user-select: all;
+  user-select: all;
+}
+
+.gemini-list {
+  margin: 0;
+  padding-inline-start: 1.4em;
+}

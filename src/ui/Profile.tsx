@@ -30,6 +30,8 @@ import { isAndroidNative } from '../platform'
 import { FeedbackForm } from './FeedbackForm'
 import { Family } from './Family'
 import type { SyncStatus } from '../domain/sync.model'
+import { GEMINI_ID, geminiVisible } from './geminiGuide'
+import { GeminiSection } from './GeminiSection'
 import { FaceIcon, MoonIcon, ShareIcon } from './icons'
 import { PRIVACY_URL, TERMS_URL } from './legalLinks'
 import { PhotoPicker } from './PhotoPicker'
@@ -120,12 +122,13 @@ function reminderStatusLabel(reminders: boolean, access: NotificationAccess): st
   return reminders ? 'On' : 'Off'
 }
 
-function visibleSectionIds(showAccount: boolean, showFamily: boolean, hasDashboard: boolean, hasWhatsNew: boolean, hasWidget: boolean): string[] {
+function visibleSectionIds(showAccount: boolean, showFamily: boolean, showGemini: boolean, hasDashboard: boolean, hasWhatsNew: boolean, hasWidget: boolean): string[] {
   return [
     'baby',
     'sleep',
     ...(showAccount ? ['account'] : []),
     ...(showFamily ? ['family'] : []),
+    ...(showGemini ? [GEMINI_ID] : []),
     'caregiver',
     'analytics',
     'reminders',
@@ -156,7 +159,8 @@ export function Profile(p: Readonly<Props>) {
   }, [p.openSection])
   const showAccount = Boolean(clerkPublishableKey() || signedIn || signIn)
   const showFamily = Boolean(householdReady || signedIn)
-  const sectionIds = visibleSectionIds(showAccount, showFamily, Boolean(p.dashboardCards), Boolean(p.onOpenWhatsNew), widgetAvailable)
+  const showGemini = geminiVisible(signedIn, p.features)
+  const sectionIds = visibleSectionIds(showAccount, showFamily, showGemini, Boolean(p.dashboardCards), Boolean(p.onOpenWhatsNew), widgetAvailable)
   const allOpen = sectionIds.every((id) => Boolean(openSections[id]))
   const isOpen = (id: string) => Boolean(openSections[id])
   const toggleSection = (id: string, open: boolean) => setOpenSections((prev) => ({ ...prev, [id]: open }))
@@ -198,6 +202,8 @@ export function Profile(p: Readonly<Props>) {
           <Family caregiver={p.caregiver} status={p.syncStatus} onSyncNow={p.onSyncNow} onMembership={p.onMembership} joinCode={p.joinCode} />
         </ProfileSection>
       ) : null}
+
+      <GeminiSection visible={showGemini} open={isOpen(GEMINI_ID)} onToggle={toggleSection} />
 
       <ProfileSection id="caregiver" title="Caregiver on this phone" open={isOpen('caregiver')} onToggle={toggleSection}>
         <PhotoPicker

@@ -7,6 +7,7 @@ export type AppGuideTopic =
   | 'growth-vaccines'
   | 'sharing'
   | 'reminders-appearance'
+  | 'gemini'
 
 export interface AppGuideEntry {
   readonly topic: AppGuideTopic

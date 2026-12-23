@@ -1,4 +1,5 @@
 import type { AppGuideEntry, AppGuideTopic } from './appGuide.model.js'
+import { GEMINI_DISCONNECT, GEMINI_LIMITS, GEMINI_STEPS } from './geminiGuide.js'
 
 export const APP_GUIDE_TOPICS = [
   'today',
@@ -9,6 +10,7 @@ export const APP_GUIDE_TOPICS = [
   'growth-vaccines',
   'sharing',
   'reminders-appearance',
+  'gemini',
 ] as const satisfies readonly AppGuideTopic[]
 
 const APP_GUIDE: readonly AppGuideEntry[] = [
@@ -98,6 +100,17 @@ const APP_GUIDE: readonly AppGuideEntry[] = [
       'Open Profile > Look & feel to switch Light/Night mode, accent color, gingham vs plain or your own Background photo, and section styles.',
       'Open Profile > Features to show or hide individual cards, tabs, and notification types.',
       'Turn Nursing or Pumping off in Profile > Features to hide their buttons; logs already saved are kept.',
+    ],
+  },
+  {
+    topic: 'gemini',
+    title: 'Connect Gemini',
+    where: 'Profile > Gemini',
+    steps: [
+      'Sign in to Calendaby and open Profile > Gemini. If you do not see it, turn on Gemini in Profile > Features.',
+      ...GEMINI_STEPS,
+      GEMINI_LIMITS,
+      GEMINI_DISCONNECT,
     ],
   },
 ]

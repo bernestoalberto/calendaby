@@ -123,6 +123,10 @@ const renameFeatureSql = (r: FeatureLabelRename) =>
 const insertUiChoiceSql = (c: UiChoiceSeedRow) =>
   `INSERT OR IGNORE INTO ui_choice (grp, value, label, hint, icon, features, sort, enabled) VALUES (${[c.grp, c.value, c.label, c.hint, c.icon, c.features].map(sqlText).join(', ')}, ${c.sort}, 1)`
 
+/** Last in the list and on; a phone that already has the row keeps the parent's choice. */
+const INSERT_GEMINI_FEATURE_SQL = `INSERT OR IGNORE INTO features (id, label, hint, grp, sort, enabled) SELECT 'gemini', 'Gemini', 'Shows the Gemini card. To stop access, disconnect Calendaby in Gemini.', 'Profile', COALESCE(MAX(sort), 0) + 1, 1 FROM features`
+const INSERT_GEMINI_WHATS_NEW_SQL = `INSERT OR IGNORE INTO whats_new (id, title, body, tab, target, where_path, sort) VALUES ('gemini-guide', 'Use Calendaby from Gemini', 'Log a feed or ask when baby last ate from Gemini. Sign in, then follow the steps on the Gemini card. If you do not see it, turn on Gemini in Profile > Features.', 'profile', 'gemini', 'Profile > Gemini', 220)`
+
 export const SEEDS: Seed[] = [
   // Exception to "never edit a shipped seed": lastCards left DEFAULT_FEATURES (the Today cards are now the way to log, so they cannot be hidden); schema v16 deletes the stored row.
   {
@@ -717,5 +721,15 @@ export const SEEDS: Seed[] = [
     id: 'todayCards-v12',
     since: Infinity,
     statements: [FULL_WIDTH_TRACKERS_CARD_SQL],
+  },
+  {
+    id: 'features-gemini-v1',
+    since: Infinity,
+    statements: [INSERT_GEMINI_FEATURE_SQL],
+  },
+  {
+    id: 'whatsNew-v16',
+    since: Infinity,
+    statements: [INSERT_GEMINI_WHATS_NEW_SQL],
   },
 ]
